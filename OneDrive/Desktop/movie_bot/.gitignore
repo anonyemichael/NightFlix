@@ -1,0 +1,53 @@
+# ─── Python ───────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+*.egg-info/
+
+# ─── Node / Frontend ──────────────────────────────────────────────────────────
+node_modules/
+dist/
+dist-electron/
+.parcel-cache/
+
+# ─── Flutter / Android build artefacts ───────────────────────────────────────
+movie_app_android/build/
+movie_app_android/.dart_tool/
+movie_app_android/.flutter-plugins
+movie_app_android/.flutter-plugins-dependencies
+movie_app_android/.idea/
+movie_app_android/*.iml
+
+# ─── Databases & caches ───────────────────────────────────────────────────────
+*.db
+*.db-shm
+*.db-wal
+cinemeta_cache.json
+history.json
+movies_cache.*
+
+# ─── Deploy archives (too large for git) ──────────────────────────────────────
+*.tar.gz
+*.zip
+update.tar.gz
+
+# ─── Secrets (NEVER commit these) ─────────────────────────────────────────────
+serviceAccountKey.json
+*.env
+.env*
+config.json
+session.dat
+
+# ─── Binaries bundled locally ─────────────────────────────────────────────────
+aria2/
+Senpwai/
+
+# ─── OS / Editor junk ─────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.DS_Store
+Thumbs.db
+desktop.ini

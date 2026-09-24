@@ -1,0 +1,1 @@
+const fs = require('fs'); const file = 'C:\\Users\\atubt\\OneDrive\\Desktop\\movie_bot\\web\\frontend\\src\\App.jsx'; let content = fs.readFileSync(file, 'utf8'); content = content.replace(/'https:\\/\\/us-central1-cesa-dues-9a267\\.cloudfunctions\\.net',\\s*/, ''); fs.writeFileSync(file, content, 'utf8'); console.log('Done');

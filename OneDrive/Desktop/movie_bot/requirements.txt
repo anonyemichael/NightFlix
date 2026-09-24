@@ -1,0 +1,6 @@
+cloudscraper
+beautifulsoup4
+fastapi
+uvicorn
+pydantic
+firebase-admin
