@@ -1,5 +1,7 @@
 # Movie Bot Architecture & Deployment Guide
 
+> **VPS migration (2026-11-14):** This backend now runs on its own Oracle Always-Free VPS at **84.8.152.134** (SSH alias **`nightflex`**, user `ubuntu`, key `~/.ssh/nightflex.key`). It was previously co-hosted with the FXAlexG trading bot on `152.67.157.192`; that box is now **trading-only** and this project no longer has anything deployed there. The retired aliases `stayhub-gh` / `stayhub-bot` both map to the new `nightflex` box.
+
 ## 1. System Architecture
 MovieBot operates using a Hybrid Load-Balanced Backend to minimize request pressure and bypass Firebase free tier quotas. 
 

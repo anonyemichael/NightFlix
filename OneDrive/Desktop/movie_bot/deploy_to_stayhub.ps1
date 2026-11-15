@@ -1,3 +1,6 @@
+# NOTE (2026-11-14): NightFlix/movie_bot moved to its own Oracle VPS 84.8.152.134 (SSH alias: nightflex).
+# It used to be co-hosted with the trading bot on 152.67.157.192; that box is now trading-only.
+# The old 'stayhub-bot' / 'stayhub-gh' aliases are retired — deploys now target 'nightflex'.
 $ErrorActionPreference = "Stop"
 
 Write-Host "Building frontend..."
@@ -10,15 +13,15 @@ Write-Host "Packaging movie_bot..."
 # Package the necessary files, excluding the large virtual environment and db
 tar -czvf movie_bot_deploy_new.tar.gz --exclude=".venv" --exclude="__pycache__" --exclude=".git" --exclude="*.db" --exclude="*.db-shm" --exclude="*.db-wal" --exclude="node_modules" --exclude="dist-electron" --exclude="*.exe" --exclude="*.dll" --exclude="*.pak" --exclude="*.7z" --exclude="*.asar" web/backend web/frontend/dist requirements.txt movie_bot.py serviceAccountKey.json Senpwai
 
-Write-Host "Uploading to stayhub-bot..."
-scp movie_bot_deploy_new.tar.gz stayhub-bot:~
+Write-Host "Uploading to nightflex (84.8.152.134)..."
+scp movie_bot_deploy_new.tar.gz nightflex:~
 
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Failed to upload. Please try running this script again."
     exit $LASTEXITCODE
 }
 
-Write-Host "Connecting to stayhub-bot to set up and start the bot..."
+Write-Host "Connecting to nightflex to set up and start the bot..."
 $remote_commands = @"
 mkdir -p ~/movie_bot
 tar -xzf movie_bot_deploy_new.tar.gz -C ~/movie_bot
@@ -57,6 +60,6 @@ sudo systemctl restart movie_bot
 echo `"Movie Bot deployed and started successfully!`"
 "@
 
-ssh stayhub-bot $remote_commands
+ssh nightflex $remote_commands
 
 Write-Host "Deployment script finished."

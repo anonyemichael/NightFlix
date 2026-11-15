@@ -13,8 +13,12 @@ import sys, os, json, urllib.request, urllib.parse, ssl, subprocess
 import threading, time, re, datetime, difflib, xml.etree.ElementTree as ET
 from pathlib import Path
 import msvcrt
-import cloudscraper
-from bs4 import BeautifulSoup
+try:
+    import cloudscraper
+    from bs4 import BeautifulSoup
+except ImportError:
+    cloudscraper = None
+    BeautifulSoup = None
 
 # Fix encoding for Windows Command Prompt
 if sys.stdout.encoding.lower() != 'utf-8':
@@ -23,8 +27,8 @@ if sys.stdout.encoding.lower() != 'utf-8':
 # ─────────────────────────────────────────────────────────────────────
 # Config
 # ─────────────────────────────────────────────────────────────────────
-BOT_DIR = Path(r"C:\Users\atubt\movie_bot")
-DL_DIR = Path(r"C:\Users\atubt\downloads\movies")
+BOT_DIR = Path(__file__).parent.resolve()
+DL_DIR = BOT_DIR / "downloads"
 HISTORY_F = BOT_DIR / "history.json"
 SEARCH_F = BOT_DIR / "search_history.json"
 WATCH_F = BOT_DIR / "watchlist.json"
@@ -385,9 +389,59 @@ def search_netnaija(query, limit=10):
         pass
     return results
 
+
+def search_engine(query):
+    """Query the integrated Dart Movie & Anime Engine."""
+    results = []
+    engine_dir = BOT_DIR / "movie_download_engine"
+    if not engine_dir.exists():
+        engine_dir = BOT_DIR.parent / "movie_download_engine"
+    if not engine_dir.exists():
+        return results
+
+    try:
+        import shutil
+        dart_bin = shutil.which('dart') or 'dart'
+        cmd = [dart_bin, "run", "bin/movie_downloader.dart", "json-search", query]
+        proc = subprocess.run(
+            cmd,
+            cwd=str(engine_dir),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding='utf-8',
+            timeout=15,
+            shell=True,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            items = json.loads(proc.stdout)
+            for item in items:
+                source = item.get('source', '')
+                detail = item.get('detailPath', '')
+                title = item.get('title', 'Unknown')
+                ctype = 'anime' if source in ['nyaa', 'anilist'] else 'movie'
+                results.append({
+                    'name': f"[{source.upper()}] {title}",
+                    'infohash': item.get('id', ''),
+                    'size_bytes': 0,
+                    'size': 'Stream/Torrent',
+                    'seeders': 100 if source in ['omnisave', 'archive'] else 50,
+                    'quality': equal(title) or 'HD',
+                    'year': eyear(title) or (item.get('releaseDate') or '2024')[:4],
+                    'magnet': detail,
+                    'downloaded': False,
+                    'type': ctype,
+                    'is_direct_http': not detail.endswith('.torrent') and not detail.startswith('magnet:'),
+                    'score': 1500,
+                })
+    except Exception:
+        pass
+    return results
+
 def search_all(query, content_type='all'):
     """Unified search across all sources."""
     results = []
+    results.extend(search_engine(query))
     if content_type in ('all', 'movie', 'series', 'netnaija'):
         results.extend(search_csv(query))
     if content_type in ('all', 'anime'):
