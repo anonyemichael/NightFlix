@@ -31,11 +31,18 @@ dependencies:
   flutter:
     sdk: flutter
 
+  movie_download_engine:
+    path: ../movie_download_engine
+
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   webview_flutter: ^4.14.1
   flutter_inappwebview: ^6.1.5
+  # Native player: libmpv + ffmpeg, plays Dolby/DTS audio the WebView can't
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_video: ^1.0.7
 
 dev_dependencies:
   flutter_test:
@@ -63,6 +70,8 @@ flutter:
   assets:
     - assets/dist/
     - assets/dist/assets/
+    - assets/dist/vendor/
+    - assets/branding/
 
 
   # An image asset can refer to one or more resolution-specific "variants", see
