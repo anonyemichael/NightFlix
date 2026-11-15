@@ -1,0 +1,93 @@
+# ─── NightFlix Root Gitignore ────────────────────────────────────────────────
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+
+# Node / Frontend / Vite / Electron
+node_modules/
+dist-electron/
+.parcel-cache/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Dart & Flutter
+.dart_tool/
+**/.dart_tool/
+.packages
+**/.packages
+*.dill
+**/*.dill
+*.snapshot
+**/*.snapshot
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+**/build/
+
+# Media & User Downloads (NEVER commit downloaded media)
+downloads/
+**/downloads/
+*.aria2
+*.mkv
+*.mp4
+*.avi
+*.mov
+*.mp3
+
+# Databases, Local State, and Caches
+*.db
+*.db-shm
+*.db-wal
+*.log
+cinemeta_cache.json
+history.json
+movies_cache.*
+audio_fix.json
+**/audio_fix.json
+aria2_state/
+**/aria2_state/
+stream_cache/
+**/stream_cache/
+tmdb_key.txt
+
+# Secrets & Credentials
+serviceAccountKey.json
+*.env
+.env*
+config.json
+session.dat
+
+# Archives
+*.tar.gz
+*.zip
+*.7z
+*.rar
+update.tar.gz
+
+# OS and Editor Files
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+*.DS_Store
+
+# Android / Local Build Artefacts
+*.apk
+*.aab
+local.properties
+.gradle/
+Captures/
+
+# Keep Flutter bundled offline web assets
+!**/movie_app_android/assets/dist/
+!**/movie_app_android/assets/dist/**

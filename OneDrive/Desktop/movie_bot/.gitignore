@@ -51,3 +51,21 @@ Senpwai/
 *.DS_Store
 Thumbs.db
 desktop.ini
+
+# ─── Runtime state: aria2 session/DHT, stream engine cache ────────────────────
+aria2_state/
+stream_cache/
+tmdb_key.txt
+
+# ─── Media & User Downloads ───────────────────────────────────────────────────
+downloads/
+*.aria2
+
+# ─── Local fix and cache files ────────────────────────────────────────────────
+audio_fix.json
+
+# ─── Dart engine build artifacts ──────────────────────────────────────────────
+movie_download_engine/.dart_tool/
+movie_download_engine/build/
+*.dill
+*.snapshot
