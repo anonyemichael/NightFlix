@@ -32,14 +32,17 @@
     "wait-on": "^8.0.2"
   },
   "build": {
-    "appId": "com.moviebot.app",
-    "productName": "MovieBot",
+    "appId": "com.nightflix.app",
+    "productName": "NightFlix",
     "npmRebuild": false,
     "directories": {
       "output": "dist-electron"
     },
     "win": {
-      "target": "portable"
+      "target": [
+        "portable"
+      ],
+      "icon": "public/app_icon.ico"
     },
     "files": [
       "dist/**/*",

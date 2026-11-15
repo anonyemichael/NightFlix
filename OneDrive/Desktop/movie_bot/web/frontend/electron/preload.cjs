@@ -5,5 +5,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   trending: (page) => ipcRenderer.invoke('api:trending', page),
   torrents: (imdbId) => ipcRenderer.invoke('api:torrents', imdbId),
   download: (magnet) => ipcRenderer.invoke('api:download', magnet),
-  getDownloads: () => ipcRenderer.invoke('api:getDownloads')
+  getDownloads: () => ipcRenderer.invoke('api:getDownloads'),
+  stream: (magnet) => ipcRenderer.invoke('api:stream', magnet),
+  openLogs: () => ipcRenderer.invoke('api:openLogs'),
+  getLogPath: () => ipcRenderer.invoke('api:getLogPath')
 });

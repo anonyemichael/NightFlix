@@ -1,19 +1,131 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
 const https = require('https');
+const http = require('http');
+const { spawn } = require('child_process');
 
-app.disableHardwareAcceleration(); // Fix for black screenshots
+// ─── FILE LOGGING SYSTEM ─────────────────────────────────────────────
+const appDataDir = process.env.APPDATA ? path.join(process.env.APPDATA, 'NightFlix') : path.join(os.homedir(), '.nightflix');
+const logsDir = path.join(appDataDir, 'logs');
+try { fs.mkdirSync(logsDir, { recursive: true }); } catch (e) {}
+const logFilePath = path.join(logsDir, 'nightflix.log');
+
+function writeLog(level, message, extra = null) {
+  const ts = new Date().toISOString();
+  let text = typeof message === 'object' ? JSON.stringify(message) : String(message);
+  if (extra) {
+    text += ' ' + (typeof extra === 'object' ? JSON.stringify(extra) : String(extra));
+  }
+  const line = `[${ts}] [${level}] ${text}\n`;
+  try {
+    fs.appendFileSync(logFilePath, line, 'utf8');
+  } catch (e) {}
+  console.log(`[${level}]`, text);
+}
+
+const logger = {
+  info: (msg, ex) => writeLog('INFO', msg, ex),
+  warn: (msg, ex) => writeLog('WARN', msg, ex),
+  error: (msg, ex) => writeLog('ERROR', msg, ex),
+  getLogPath: () => logFilePath
+};
+
+process.on('uncaughtException', (err) => {
+  logger.error('Uncaught Exception:', err ? (err.stack || err.message) : err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  logger.error('Unhandled Promise Rejection:', reason);
+});
+
+logger.info('=== NightFlix Desktop App Started ===');
+logger.info(`Version: ${app.getVersion()}, Electron: ${process.versions.electron}, Node: ${process.versions.node}`);
+logger.info(`Log File: ${logFilePath}`);
+logger.info(`Downloads Dir: ${path.join(os.homedir(), 'Downloads', 'NightFlix')}`);
+
+
+if (process.env.DISABLE_GPU) {
+  app.disableHardwareAcceleration();
+}
 
 let mainWindow;
 let WebTorrent;
 let client;
-const downloadsDir = path.join(os.homedir(), 'Downloads', 'MovieBot');
+let pyBackendProcess = null;
+const downloadsDir = path.join(os.homedir(), 'Downloads', 'NightFlix');
+
+// NightFlix uses the first of these ports that is free; the UI finds it the same way
+// (8002 is skipped: the stream engine lives there)
+const BACKEND_PORTS = [8000, 8001, 8003, 8004, 8005, 8006, 8007, 8008, 8009];
+
+// Another app on the port (any HTTP server) must not count as our backend
+function isNightflix(port) {
+  return new Promise(resolve => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/health', timeout: 1500 }, res => {
+      let body = '';
+      res.on('data', c => { body += c; });
+      res.on('end', () => {
+        try { resolve(JSON.parse(body).service === 'nightflix'); } catch { resolve(false); }
+      });
+    });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => { req.destroy(); resolve(false); });
+  });
+}
+
+function isFree(port) {
+  return new Promise(resolve => {
+    const srv = require('net').createServer();
+    srv.once('error', () => resolve(false));
+    srv.listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
+  });
+}
+
+async function checkAndStartBackend() {
+  for (const port of BACKEND_PORTS) {
+    if (await isNightflix(port)) {
+      logger.info(`NightFlix backend already running on port ${port}.`);
+      return;
+    }
+  }
+  let port = null;
+  for (const p of BACKEND_PORTS) {
+    if (await isFree(p)) { port = p; break; }
+  }
+  if (!port) {
+    logger.error('No free port for the NightFlix backend (8000-8009 are all taken).');
+    return;
+  }
+  {
+    logger.warn(`NightFlix backend not running, launching it on port ${port}...`);
+    try {
+      const rootDir = path.resolve(__dirname, '../../..');
+      pyBackendProcess = spawn('python', ['-m', 'uvicorn', 'web.backend.api:app', '--host', '127.0.0.1', '--port', String(port)], {
+        cwd: rootDir,
+        detached: false,
+        stdio: 'ignore',
+        windowsHide: true
+      });
+      pyBackendProcess.unref();
+      logger.info('Spawned Python backend process with PID: ' + (pyBackendProcess.pid || 'unknown'));
+    } catch (e) {
+      logger.error('Failed to launch background python process:', e.message);
+    }
+  }
+}
 
 function createWindow() {
+  const iconPath = path.join(__dirname, '../public/app_icon.ico');
+
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: 1240,
+    height: 820,
+    minWidth: 900,
+    minHeight: 600,
+    icon: iconPath,
+    backgroundColor: '#0a0f16',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
@@ -30,6 +142,7 @@ function createWindow() {
     mainWindow.loadURL('http://localhost:5173');
     mainWindow.webContents.openDevTools();
   } else {
+    logger.info('Loading production bundle from dist/index.html');
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
 }
@@ -39,16 +152,10 @@ let wtServer;
 let wtPort = 0;
 
 app.whenReady().then(async () => {
-  const webtorrentModule = await import('webtorrent');
-  WebTorrent = webtorrentModule.default || webtorrentModule;
-  client = new WebTorrent();
-  
-  wtServer = client.createServer();
-  wtServer.server.listen(0, () => {
-    wtPort = wtServer.server.address().port;
-    console.log('WebTorrent HTTP Server listening on port', wtPort);
-  });
-  
+  // Streaming and downloads run in the Python backend (aria2 + its WebTorrent
+  // stream engine); a second torrent client here would only compete for peers.
+  checkAndStartBackend();
+
   createWindow();
 
   app.on('activate', () => {
@@ -211,6 +318,7 @@ ipcMain.handle('api:torrents', async (event, imdbId) => {
 
 // 4. Download (WebTorrent)
 ipcMain.handle('api:download', async (event, magnet) => {
+  if (!client) return { status: 'error', message: 'Use the backend /api/download endpoint' };
   return new Promise((resolve) => {
     try {
       client.add(magnet, { path: downloadsDir }, (torrent) => {
@@ -240,6 +348,7 @@ ipcMain.handle('api:getDownloads', async () => {
 
 // 6. Stream (WebTorrent)
 ipcMain.handle('api:stream', async (event, magnet) => {
+  if (!client) return { status: 'error', message: 'Use the backend /api/prepare_stream endpoint' };
   return new Promise((resolve) => {
     try {
       let torrent = client.get(magnet);
@@ -271,4 +380,18 @@ ipcMain.handle('api:stream', async (event, magnet) => {
       resolve({ status: 'error', message: e.message });
     }
   });
+});
+
+// 7. Log Management IPC
+ipcMain.handle('api:getLogPath', () => {
+  return logFilePath;
+});
+
+ipcMain.handle('api:openLogs', () => {
+  try {
+    shell.openPath(logFilePath);
+    return { status: 'success', path: logFilePath };
+  } catch (err) {
+    return { status: 'error', message: err.message };
+  }
 });
