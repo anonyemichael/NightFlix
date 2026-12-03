@@ -2,6 +2,11 @@ name: Build NightFlix Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "OneDrive/Desktop/movie_bot/movie_app_android/**"
+      - "OneDrive/Desktop/movie_bot/movie_download_engine/**"
+      - ".github/workflows/build-android-apk.yml"
   push:
     paths:
       - "OneDrive/Desktop/movie_bot/movie_app_android/**"
