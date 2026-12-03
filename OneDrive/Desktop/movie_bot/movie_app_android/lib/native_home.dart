@@ -196,7 +196,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
 
   Widget homePage() => CustomScrollView(controller: scroll, slivers: [
     SliverToBoxAdapter(child: header('Movies • Series • Anime', showSettings: true)),
-    SliverToBoxAdapter(child: _chips(['For You', 'Trending', 'Movies', 'Series', 'New Releases'], homeCategory, (v) {
+    SliverToBoxAdapter(child: _chips(['For You', 'Popular', 'Movies', 'Series', 'New Releases'], homeCategory, (v) {
       setState(() => homeCategory = v);
       if (v == 'Movies') loadCatalog(reset: true, kind: 'movie');
       else if (v == 'Series') loadCatalog(reset: true, kind: 'series');
@@ -213,7 +213,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
       else if (homeCategory == 'Series')
         _posterGrid(shows)
       else ...[
-        if (movies.isNotEmpty) SliverToBoxAdapter(child: section(homeCategory == 'Trending' ? 'Trending movies' : 'Popular movies', movies)),
+        if (movies.isNotEmpty) SliverToBoxAdapter(child: section('Popular movies', movies)),
         if (shows.isNotEmpty) SliverToBoxAdapter(child: section('Popular series', shows)),
         if (homeCategory == 'New Releases') SliverToBoxAdapter(child: section('Recently added', [...movies.reversed, ...shows.reversed])),
       ],
@@ -496,7 +496,7 @@ class _ExplorePageState extends State<ExplorePage> {
       final fetched = await Future.wait(kinds.map((k) => widget.request(
         k == 'anime'
           ? '/anime/catalog?page=${page + 1}&perPage=24${controller.text.trim().isEmpty ? '' : '&query=${Uri.encodeQueryComponent(controller.text.trim())}'}'
-          : '/catalog?kind=$k&skip=${page * 20}${controller.text.trim().isEmpty ? '' : '&query=${Uri.encodeQueryComponent(controller.text.trim())}'}',
+          : '/catalog?kind=$k&skip=${page * 24}${controller.text.trim().isEmpty ? '' : '&query=${Uri.encodeQueryComponent(controller.text.trim())}'}',
       )));
       final items = fetched.expand((r) => List<Map<String, dynamic>>.from(r['metas'] ?? [])).toList();
       final filtered = items.where((m) {
@@ -512,7 +512,7 @@ class _ExplorePageState extends State<ExplorePage> {
       if (mounted) setState(() {
         final ids = results.map((e) => '${e['id']}').toSet();
         results = [...results, ...filtered.where((e) => ids.add('${e['id']}'))];
-        page++; more = items.length >= 10; loading = false;
+        page++; more = items.length >= 24; loading = false;
       });
     } catch (_) { if (mounted) setState(() => loading = false); }
   }
@@ -895,7 +895,7 @@ class _NightFlixSettingsState extends State<NightFlixSettings> {
         downloadDir=(s['downloadDir']??'Download/NightFlix').toString();
         cacheDir=(s['streamCacheDir']??'').toString();loading=false;error=null;
       });
-    }catch(_){if(mounted)setState(()=>{loading=false,error='Settings could not be loaded.'});}
+    }catch(_){if(mounted)setState(() { loading=false; error='Settings could not be loaded.'; });}
   }
   Future<void> save() async {
     setState(()=>saving=true);
