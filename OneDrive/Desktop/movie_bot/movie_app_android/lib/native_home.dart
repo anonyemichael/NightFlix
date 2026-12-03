@@ -790,7 +790,8 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
   void toggleSave() { widget.onSave(); setState(() => saved = !saved); }
   String get imdbIdForBulk {
     final m = meta ?? widget.item;
-    final raw = (m['imdbId'] ?? m['imdb_id'] ?? m['imdb'] ?? widget.item['imdbId'] ?? widget.item['imdb_id'] ?? widget.item['id'] ?? '').toString();
+    final externalIds = m['externalIds'] is Map ? Map<String,dynamic>.from(m['externalIds'] as Map) : <String,dynamic>{};
+    final raw = (m['imdbId'] ?? m['imdb_id'] ?? m['imdb'] ?? externalIds['imdb_id'] ?? widget.item['imdbId'] ?? widget.item['imdb_id'] ?? widget.item['id'] ?? '').toString();
     return RegExp(r'^tt\\d+$').hasMatch(raw) ? raw : '';
   }
 
@@ -906,7 +907,8 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
   Widget build(BuildContext context) {
     final m = meta ?? widget.item;
     final title = (m['name'] ?? 'Title').toString();
-    final rawImdb = (m['imdbId'] ?? m['imdb_id'] ?? m['imdb'] ?? widget.item['imdbId'] ?? widget.item['imdb_id'] ?? widget.item['id'] ?? '').toString();
+    final externalIds = m['externalIds'] is Map ? Map<String,dynamic>.from(m['externalIds'] as Map) : <String,dynamic>{};
+    final rawImdb = (m['imdbId'] ?? m['imdb_id'] ?? m['imdb'] ?? externalIds['imdb_id'] ?? widget.item['imdbId'] ?? widget.item['imdb_id'] ?? widget.item['id'] ?? '').toString();
     final imdbId = RegExp(r'^tt\d+$').hasMatch(rawImdb) ? rawImdb : '';
     final image = (m['background'] ?? m['poster'] ?? '').toString();
     final logo = (m['logo'] ?? '').toString();
