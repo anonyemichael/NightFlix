@@ -1,0 +1,174 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:movie_download_engine/movie_download_engine.dart';
+
+class _DirectTask {
+  final String id;
+  final String name;
+  final String url;
+  final File target;
+  final String engineName;
+  final DateTime addedAt = DateTime.now();
+  HttpRangeDownloadEngine? httpEngine;
+  HlsStreamDownloadEngine? hlsEngine;
+  DownloadJob? job;
+  DownloadProgress? httpProgress;
+  HlsStreamProgress? hlsProgress;
+  DownloadStatus status = DownloadStatus.probing;
+  String? error;
+  Future<void>? running;
+
+  _DirectTask({required this.id, required this.name, required this.url, required this.target, required this.engineName});
+}
+
+/// Coordinates the existing HTTP range and HLS download engines for direct,
+/// user/provider-supplied URLs. It deliberately does not discover media sources.
+class DirectTransferManager {
+  final Map<String, _DirectTask> _tasks = {};
+
+  String _safeName(String input) {
+    var name = input.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]+'), ' ').trim();
+    if (name.isEmpty) name = 'NightFlix download';
+    return name;
+  }
+
+  Future<Map<String, dynamic>> start({
+    required String url,
+    required String name,
+    required String downloadDirectory,
+    Map<String, dynamic> headers = const {},
+  }) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty) {
+      return {'status': 'error', 'message': 'A direct HTTP or HTTPS media URL is required.'};
+    }
+    final directory = Directory(downloadDirectory);
+    await directory.create(recursive: true);
+    var safeName = _safeName(name);
+    final isHls = uri.path.toLowerCase().endsWith('.m3u8');
+    if (isHls) {
+      safeName = safeName.replaceFirst(RegExp(r'\.[^.]+$'), '');
+      safeName = '$safeName.ts';
+    } else if (!safeName.contains('.')) {
+      safeName = '$safeName.mp4';
+    }
+    final target = File('${directory.path}/$safeName');
+    final id = 'hx_${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
+    final task = _DirectTask(
+      id: id, name: safeName, url: uri.toString(), target: target,
+      engineName: isHls ? 'HLS segment engine' : 'HTTP range engine',
+    );
+    _tasks[id] = task;
+
+    if (isHls) {
+      final engine = HlsStreamDownloadEngine();
+      task.hlsEngine = engine;
+      engine.progressStream.listen((progress) {
+        task.hlsProgress = progress;
+        task.status = progress.status;
+      });
+      task.running = engine.download(m3u8Url: uri.toString(), targetFile: target)
+          .then((_) { task.status = DownloadStatus.completed; })
+          .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; });
+    } else {
+      final job = DownloadJob(
+        id: id, title: safeName, url: uri.toString(), targetFile: target,
+        headers: headers, numberOfConnections: 8,
+      );
+      final engine = HttpRangeDownloadEngine();
+      task.job = job;
+      task.httpEngine = engine;
+      engine.progressStream.listen((progress) {
+        task.httpProgress = progress;
+        task.status = progress.status;
+        task.error = progress.errorMessage;
+      });
+      task.running = engine.start(job)
+          .then((_) { task.status = job.status; })
+          .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; });
+    }
+    return {'status': 'success', 'gid': id, 'engine': task.engineName, 'play_url': uri.toString()};
+  }
+
+  _DirectTask? get(String id) => _tasks[id];
+
+  Future<void> pause(String id) async {
+    final task = _tasks[id];
+    if (task?.httpEngine == null) return;
+    task!.httpEngine!.pause();
+  }
+
+  Future<void> resume(String id) async {
+    final task = _tasks[id];
+    if (task == null || task.httpEngine == null || task.job == null) return;
+    task.running = task.httpEngine!.start(task.job!)
+        .then((_) { task.status = task.job!.status; })
+        .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; });
+  }
+
+  Future<void> cancel(String id, {bool deleteFile = false}) async {
+    final task = _tasks.remove(id);
+    if (task == null) return;
+    task.httpEngine?.cancel();
+    task.hlsEngine?.cancel();
+    if (deleteFile) {
+      for (final f in [task.target, File('${task.target.path}.download-part'), File('${task.target.path}.checkpoint.json')]) {
+        if (await f.exists()) await f.delete();
+      }
+    }
+    task.httpEngine?.dispose();
+    task.hlsEngine?.dispose();
+  }
+
+  Future<void> pauseAll() async {
+    for (final task in _tasks.values) {
+      if (task.httpEngine != null) task.httpEngine!.pause();
+    }
+  }
+
+  Future<void> resumeAll() async {
+    for (final task in _tasks.values) {
+      if (task.httpEngine != null && task.job != null && task.status == DownloadStatus.paused) {
+        await resume(task.id);
+      }
+    }
+  }
+
+  Future<void> clearFinished() async {
+    final ids = _tasks.values
+        .where((t) => t.status == DownloadStatus.completed || t.status == DownloadStatus.failed)
+        .map((t) => t.id).toList();
+    for (final id in ids) {
+      await cancel(id, deleteFile: false);
+    }
+  }
+
+  List<Map<String, dynamic>> list() => _tasks.values.map((task) {
+    final http = task.httpProgress;
+    final hls = task.hlsProgress;
+    final done = http?.downloadedBytes ?? hls?.downloadedBytes ?? 0;
+    final total = http?.totalBytes ?? 0;
+    final pct = http?.percentage ?? hls?.percentage ?? 0.0;
+    final speed = http?.speedBytesPerSec ?? hls?.speedBytesPerSec ?? 0.0;
+    final eta = http?.eta?.inSeconds ?? -1;
+    final status = switch (task.status) {
+      DownloadStatus.completed => 'complete',
+      DownloadStatus.failed => 'error',
+      DownloadStatus.paused => 'paused',
+      DownloadStatus.probing => 'connecting',
+      DownloadStatus.downloading => 'downloading',
+      DownloadStatus.idle => 'queued',
+    };
+    return <String, dynamic>{
+      'id': task.id, 'gid': task.id, 'kind': 'direct',
+      'name': task.name, 'status': status,
+      'pct': pct.clamp(0, 100), 'totalBytes': total, 'completedBytes': done,
+      'downloadSpeed': speed.round(), 'etaSeconds': eta,
+      'error': task.error, 'addedAt': task.addedAt.millisecondsSinceEpoch / 1000,
+      'file_path': task.target.path, 'source_url': task.url,
+      'canPlayWhileDownloading': status == 'downloading' || status == 'connecting',
+      'canPause': task.httpEngine != null, 'engine': task.engineName,
+    }..removeWhere((k, v) => v == null);
+  }).toList();
+}
