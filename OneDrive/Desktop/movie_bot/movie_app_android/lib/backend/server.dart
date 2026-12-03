@@ -108,6 +108,9 @@ class LocalBackend {
     }
 
     switch ('${req.method} $path') {
+      case 'GET /api/catalog':
+        final kind = p['kind'] == 'series' ? 'series' : 'movie';
+        return _json(req, {'metas': await sources.catalog(kind, query: p['query']?.toString())});
       case 'GET /api/health':
         return _json(req, {'status': 'ok', 'platform': 'android'});
       case 'GET /api/searchMovie':
