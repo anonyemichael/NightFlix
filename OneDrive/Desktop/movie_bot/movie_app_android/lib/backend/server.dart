@@ -154,6 +154,7 @@ class LocalBackend {
         return _json(req, {'status': 'success', ...s});
       case 'POST /api/settings/choose_folder':
         return _json(req, {'status': 'error', 'message': 'On Android, downloads are saved to Download/NightFlix.'});
+      case 'POST /api/prepare_stream':
       case 'GET /api/prepare_stream':
         return _json(req, await _prepareStream(p));
       case 'GET /api/probe':
