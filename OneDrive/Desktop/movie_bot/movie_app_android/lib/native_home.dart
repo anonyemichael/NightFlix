@@ -428,7 +428,11 @@ class _NightFlixHomeState extends State<NightFlixHome> {
                   ])),
                   if(complete) IconButton(tooltip:'Play local file',onPressed:()=>openDownloaded(d),
                     icon:const Icon(Icons.play_circle_fill,color:Colors.white,size:29))
-                  else if(status=='paused' || status=='downloading' || status=='connecting' || status=='queued')
+                  else if(d['canPlayWhileDownloading']==true)
+                    IconButton(tooltip:'Watch while downloading',onPressed:()=>openDownloaded(d),
+                      icon:const Icon(Icons.play_circle_outline,color:Colors.white,size:27))
+                  if(!complete && d['canPause'] != false &&
+                    (status=='paused' || status=='downloading' || status=='connecting' || status=='queued'))
                     IconButton(tooltip:status=='paused'?'Resume':'Pause',
                       onPressed:()=>downloadAction(status=='paused'?'/downloads/resume':'/downloads/pause',{'gid':gid}),
                       icon:Icon(status=='paused'?Icons.play_arrow:Icons.pause,color:Colors.white70)),
