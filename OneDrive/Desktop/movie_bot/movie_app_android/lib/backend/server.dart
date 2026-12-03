@@ -4,16 +4,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'direct_transfer_manager.dart';
 import 'sandbox.dart';
 import 'sources.dart';
 
 typedef PlayCallback = void Function(String url, String title);
 
 const _videoExts = {'.mkv', '.mp4', '.webm', '.avi', '.m4v', '.mov', '.ts'};
-const _cdnHeaders = {
-  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-  'Referer': 'https://videodownloader.site/',
-};
 // Only the bundled UI may drive the API (it is served from localhost:8080)
 final _allowedOrigin = RegExp(r'^https?://(localhost|127\.0\.0\.1)(:\d+)?$');
 
@@ -22,6 +19,7 @@ class LocalBackend {
   static const origin = 'http://127.0.0.1:$port';
 
   final Sources sources = Sources();
+  final DirectTransferManager directTransfers = DirectTransferManager();
   final PlayCallback onPlayNative;
   HttpServer? _server;
   Timer? _janitor;
@@ -173,17 +171,23 @@ class LocalBackend {
       case 'POST /api/cancel':
         return _json(req, await _cancel('${p['gid'] ?? ''}', p['delete_files'] != false));
       case 'POST /api/downloads/pause':
-        await Sandbox.pause('${p['gid']}');
+        final gid = '${p['gid']}';
+        if (gid.startsWith('hx_')) { await directTransfers.pause(gid); }
+        else { await Sandbox.pause(gid); }
         return _json(req, {'status': 'success'});
       case 'POST /api/downloads/resume':
       case 'POST /api/downloads/retry':
-        await Sandbox.resume('${p['gid']}');
+        final gid = '${p['gid']}';
+        if (gid.startsWith('hx_')) { await directTransfers.resume(gid); }
+        else { await Sandbox.resume(gid); }
         return _json(req, {'status': 'success'});
       case 'POST /api/downloads/pause_all':
         await Sandbox.pauseAll();
+        await directTransfers.pauseAll();
         return _json(req, {'status': 'success'});
       case 'POST /api/downloads/resume_all':
         await Sandbox.resumeAll();
+        await directTransfers.resumeAll();
         return _json(req, {'status': 'success'});
       case 'POST /api/downloads/clear':
         return _json(req, await _clearFinished());
@@ -332,6 +336,10 @@ class LocalBackend {
         'downloadSpeed': 0, 'error': st == 16 ? 'Download failed (code ${h['reason']})' : null, 'index': items.length,
       });
     }
+    for (final direct in directTransfers.list()) {
+      items.add(direct);
+      if (direct['file_path'] != null) claimed.add('${direct['file_path']}');
+    }
     final lib = await _library();
     final settings = await Sandbox.settings();
     final root = '${settings['downloadDir']}';
@@ -366,30 +374,31 @@ class LocalBackend {
       final r = await Sandbox.add(magnet, mode: 'download', fileIdx: (p['fileIdx'] as num?)?.toInt(), name: p['name'] as String?);
       return {'status': 'success', 'gid': r['hash'], 'existing': r['existing'] == true};
     }
-    var url = '${p['url'] ?? magnet ?? ''}';
-    var name = p['name'] as String?;
-    var headers = <String, String>{};
-    final u = Uri.tryParse(url);
-    if (u != null && u.path == '/api/omnisave/download') {
-      url = u.queryParameters['url'] ?? '';
-      name ??= u.queryParameters['filename'];
-      headers = _cdnHeaders;
-    }
+    final url = '${p['url'] ?? magnet ?? ''}';
+    final name = p['name'] as String?;
     final target = Uri.tryParse(url);
     if (target == null || !(target.scheme == 'http' || target.scheme == 'https') || target.host.isEmpty ||
         target.host == 'localhost' || target.host == '127.0.0.1') {
-      return {'status': 'error', 'message': 'Unsupported download link'};
+      return {'status': 'error', 'message': 'A direct HTTP or HTTPS media URL is required'};
     }
     var out = (name ?? (target.pathSegments.isNotEmpty ? target.pathSegments.last : 'video.mp4'))
         .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]+'), ' ')
         .trim();
     if (!out.contains('.')) out += '.mp4';
-    final id = await Sandbox.httpDownload(url, out, headers);
-    return {'status': 'success', 'gid': 'dm_$id'};
+    final settings = await Sandbox.settings();
+    final result = await directTransfers.start(
+      url: url, name: out, downloadDirectory: '${settings['downloadDir']}',
+    );
+    if (result['status'] == 'success' && p['playWhileDownloading'] == true) {
+      onPlayNative(url, out);
+    }
+    return result;
   }
 
   Future<Map<String, dynamic>> _cancel(String gid, bool deleteFiles) async {
-    if (gid.startsWith('dm_')) {
+    if (gid.startsWith('hx_')) {
+      await directTransfers.cancel(gid, deleteFile: deleteFiles);
+    } else if (gid.startsWith('dm_')) {
       await Sandbox.httpRemove(int.parse(gid.substring(3)));
     } else if (gid.startsWith('file_')) {
       for (final f in await _library()) {
@@ -402,6 +411,7 @@ class LocalBackend {
   }
 
   Future<Map<String, dynamic>> _clearFinished() async {
+    await directTransfers.clearFinished();
     for (final j in await Sandbox.list()) {
       if (j['mode'] == 'download' && (j['finished'] == true || j['error'] != null)) {
         await Sandbox.remove('${j['hash']}'); // files stay in the library
@@ -414,7 +424,16 @@ class LocalBackend {
     final gid = '${p['gid'] ?? ''}';
     final name = '${p['name'] ?? ''}';
     String? url;
-    if (gid.startsWith('file_')) {
+    if (gid.startsWith('hx_')) {
+      final direct = directTransfers.item(gid);
+      if (direct == null) return {'status': 'error', 'message': 'Download task not found'};
+      if (direct['status'] == 'complete') {
+        final file = File('${direct['file_path']}');
+        url = '$origin/api/stream_file/${Uri.encodeComponent(file.uri.pathSegments.last)}';
+      } else {
+        url = directTransfers.sourceUrl(gid);
+      }
+    } else if (gid.startsWith('file_')) {
       for (final f in await _library()) {
         if (_fileId(f.path) == gid) url = '$origin/api/stream_file/${Uri.encodeComponent(f.uri.pathSegments.last)}';
       }
