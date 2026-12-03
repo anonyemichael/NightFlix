@@ -1,51 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:media_kit/media_kit.dart';
-import 'dart:io';
-import 'dart:async';
 
 import 'backend/server.dart';
+import 'native_home.dart';
 import 'player/native_player.dart';
 
-final InAppLocalhostServer localhostServer = InAppLocalhostServer(
-  documentRoot: 'assets/dist',
-);
-
 final navigatorKey = GlobalKey<NavigatorState>();
+final backend = LocalBackend(onPlayNative: (url, title) {
+  final context = navigatorKey.currentContext;
+  if (context != null) {
+    NativePlayerPage.open(context, url: url, title: title);
+  }
+});
 
-void playNative(String url, String title, [String? subtitle]) {
-  final ctx = navigatorKey.currentContext;
-  if (ctx != null) NativePlayerPage.open(ctx, url: url, title: title, subtitle: subtitle);
-}
-
-// The phone's own backend (same API as the PC one) on 127.0.0.1:8000
-final backend = LocalBackend(onPlayNative: (url, title) => playNative(url, title));
-
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  
-  // Set system UI to immersive cinematic dark style
+
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Color(0xFF07080C),
+    systemNavigationBarColor: Color(0xFF090B10),
     systemNavigationBarIconBrightness: Brightness.light,
   ));
 
-  if (Platform.isAndroid) {
-    await InAppWebViewController.setWebContentsDebuggingEnabled(true);
+  String? startupError;
+  try {
+    await backend.start();
+  } catch (error) {
+    startupError = error.toString();
   }
-
-  await localhostServer.start();
-  await backend.start();
-
-  runApp(const MyApp());
+  runApp(MyApp(startupError: startupError));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final String? startupError;
+  const MyApp({super.key, this.startupError});
 
   @override
   Widget build(BuildContext context) {
@@ -53,136 +45,53 @@ class MyApp extends StatelessWidget {
       title: 'NightFlix',
       navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF07080C),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFFE50914),
-          surface: Color(0xFF07080C),
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF090B10),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFFE50914),
+          brightness: Brightness.dark,
+          surface: const Color(0xFF090B10),
         ),
+        useMaterial3: true,
       ),
-      home: const NightFlixWebView(),
+      home: startupError == null
+          ? NightFlixHome(onPlay: (url, title) {
+              final context = navigatorKey.currentContext;
+              if (context != null) {
+                NativePlayerPage.open(context, url: url, title: title);
+              }
+            })
+          : StartupErrorPage(message: startupError!),
     );
   }
 }
 
-class NightFlixWebView extends StatefulWidget {
-  const NightFlixWebView({super.key});
-
-  @override
-  State<NightFlixWebView> createState() => _NightFlixWebViewState();
-}
-
-class _NightFlixWebViewState extends State<NightFlixWebView>
-    with SingleTickerProviderStateMixin {
-  final GlobalKey webViewKey = GlobalKey();
-  InAppWebViewController? webViewController;
-  bool _isLoading = true;
-  double _opacity = 1.0;
-  Timer? _fallbackTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    // Maximum splash display safety timeout of 2.5s
-    _fallbackTimer = Timer(const Duration(milliseconds: 2500), _hideSplash);
-  }
-
-  @override
-  void dispose() {
-    _fallbackTimer?.cancel();
-    super.dispose();
-  }
-
-  void _hideSplash() {
-    if (!_isLoading) return;
-    setState(() {
-      _opacity = 0.0;
-    });
-    Future.delayed(const Duration(milliseconds: 600), () {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    });
-  }
+class StartupErrorPage extends StatelessWidget {
+  final String message;
+  const StartupErrorPage({super.key, required this.message});
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        if (await webViewController?.canGoBack() ?? false) {
-          await webViewController?.goBack();
-        } else {
-          SystemNavigator.pop();
-        }
-      },
-      child: Scaffold(
-        backgroundColor: const Color(0xFF07080C),
-        body: SafeArea(
-          child: Stack(
-            children: [
-              // 1. Core Web App
-              InAppWebView(
-                key: webViewKey,
-                initialUrlRequest:
-                    URLRequest(url: WebUri("http://localhost:8080/index.html")),
-                initialSettings: InAppWebViewSettings(
-                  isInspectable: true,
-                  javaScriptEnabled: true,
-                  transparentBackground: true,
-                  allowFileAccessFromFileURLs: true,
-                  allowUniversalAccessFromFileURLs: true,
-                  useWideViewPort: true,
-                  supportZoom: false,
-                ),
-                onWebViewCreated: (controller) {
-                  webViewController = controller;
-                  // The web UI hands videos to the native player, which decodes
-                  // every codec (the WebView can't play Dolby/DTS audio)
-                  controller.addJavaScriptHandler(
-                    handlerName: 'playNative',
-                    callback: (args) {
-                      final a = args.isNotEmpty && args.first is Map ? Map<String, dynamic>.from(args.first as Map) : {};
-                      final url = '${a['url'] ?? ''}';
-                      if (url.isEmpty) return false;
-                      playNative(url, '${a['title'] ?? 'NightFlix'}', a['subtitle'] as String?);
-                      return true;
-                    },
-                  );
-                },
-                onLoadStop: (controller, url) {
-                  _hideSplash();
-                },
-              ),
-
-              // 2. Cinematic Splash Screen Overlay (fades out smoothly)
-              if (_isLoading)
-                AnimatedOpacity(
-                  opacity: _opacity,
-                  duration: const Duration(milliseconds: 500),
-                  curve: Curves.easeOutCubic,
-                  child: Container(
-                    color: const Color(0xFF07080C),
-                    width: double.infinity,
-                    height: double.infinity,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // High-res splash graphic
-                        Image.asset(
-                          'assets/branding/splash_screen.png',
-                          width: double.infinity,
-                          height: double.infinity,
-                          fit: BoxFit.cover,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+    return Scaffold(
+      backgroundColor: const Color(0xFF090B10),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, color: Color(0xFFE50914), size: 48),
+                const SizedBox(height: 16),
+                const Text('NightFlix could not start its local services',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                Text(message, textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70)),
+              ],
+            ),
           ),
         ),
       ),
