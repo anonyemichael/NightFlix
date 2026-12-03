@@ -29,6 +29,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   Timer? timer;
   int movieSkip = 0, seriesSkip = 0;
   bool moreMovies = true, moreSeries = true;
+  bool tmdbActive = false;
   String? activeKind;
   String homeCategory = 'For You';
 
@@ -90,17 +91,35 @@ class _NightFlixHomeState extends State<NightFlixHome> {
     }
     try {
       final kinds = kind == null ? ['movie', 'series'] : [kind];
-      final results = await Future.wait(kinds.map((k) => request(
-        '/catalog?kind=$k&skip=${k == 'movie' ? movieSkip : seriesSkip}'
-        '${search == null || search.trim().isEmpty ? '' : '&query=${Uri.encodeQueryComponent(search.trim())}'}',
-      )));
+      final results = await Future.wait(kinds.map((k) async {
+        final skip = k == 'movie' ? movieSkip : seriesSkip;
+        if (search == null || search.trim().isEmpty) {
+          final trending = await request('/trending?kind=${k == 'series' ? 'tv' : 'movie'}&window=week&page=${(skip ~/ 20) + 1}');
+          if (trending['configured'] == true && (trending['metas'] as List? ?? []).isNotEmpty) return trending;
+        }
+        return request(
+          '/catalog?kind=$k&skip=$skip'
+          '${search == null || search.trim().isEmpty ? '' : '&query=${Uri.encodeQueryComponent(search.trim())}'}',
+        );
+      }));
       if (!mounted) return;
       setState(() {
+        tmdbActive = results.any((r) => r['configured'] == true && (r['metas'] as List? ?? []).isNotEmpty);
         for (var i = 0; i < kinds.length; i++) {
           final k = kinds[i];
           final items = List<Map<String, dynamic>>.from(results[i]['metas'] ?? []);
-          if (k == 'movie') { movies = reset ? items : _merge(movies, items); movieSkip += items.length; moreMovies = items.length >= 20; }
-          else { shows = reset ? items : _merge(shows, items); seriesSkip += items.length; moreSeries = items.length >= 20; }
+          final isTmdb = results[i]['configured'] == true && items.isNotEmpty;
+          final page = (results[i]['page'] as num?)?.toInt() ?? 1;
+          final totalPages = (results[i]['totalPages'] as num?)?.toInt() ?? 1;
+          if (k == 'movie') {
+            movies = reset ? items : _merge(movies, items);
+            movieSkip += items.length;
+            moreMovies = isTmdb ? page < totalPages : items.length >= 20;
+          } else {
+            shows = reset ? items : _merge(shows, items);
+            seriesSkip += items.length;
+            moreSeries = isTmdb ? page < totalPages : items.length >= 20;
+          }
         }
         loading = false; loadingMore = false;
       });
@@ -216,8 +235,8 @@ class _NightFlixHomeState extends State<NightFlixHome> {
       else if (homeCategory == 'Series')
         _posterGrid(shows)
       else ...[
-        if (movies.isNotEmpty) SliverToBoxAdapter(child: section('Popular movies', movies)),
-        if (shows.isNotEmpty) SliverToBoxAdapter(child: section('Popular series', shows)),
+        if (movies.isNotEmpty) SliverToBoxAdapter(child: section(tmdbActive ? 'Trending movies' : 'Popular movies', movies)),
+        if (shows.isNotEmpty) SliverToBoxAdapter(child: section(tmdbActive ? 'Trending series' : 'Popular series', shows)),
       ],
       SliverToBoxAdapter(child: Padding(
         padding: const EdgeInsets.all(20),
@@ -941,7 +960,10 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
             )),
             if (seasons.isNotEmpty) ...[
               Builder(builder: (_) {
-                final season = seasons.whereType<Map>().where((s)=>int.tryParse('${s['season']}')==currentSeason).firstOrNull;
+                Map? season;
+                for (final item in seasons.whereType<Map>()) {
+                  if (int.tryParse('${item['season']}') == currentSeason) { season = item; break; }
+                }
                 return season == null ? const SizedBox.shrink() : Padding(
                   padding: const EdgeInsets.only(bottom:8),
                   child: Text('${season['name'] ?? 'Season $currentSeason'} • ${season['episodeCount'] ?? seasonEpisodes.length} episodes',
