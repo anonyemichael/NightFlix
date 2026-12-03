@@ -429,7 +429,7 @@ class LocalBackend {
       if (direct == null) return {'status': 'error', 'message': 'Download task not found'};
       if (direct['status'] == 'complete') {
         final file = File('${direct['file_path']}');
-        url = '$origin/api/stream_file/${Uri.encodeComponent(file.uri.pathSegments.last)}';
+        url = file.uri.toString();
       } else {
         url = directTransfers.sourceUrl(gid);
       }
