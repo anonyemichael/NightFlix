@@ -28,7 +28,8 @@ Future<void> main() async {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  final bool testMode;
+  const MyApp({super.key, this.testMode = false});
   @override
   State<MyApp> createState() => _MyAppState();
 }
@@ -58,7 +59,12 @@ class _MyAppState extends State<MyApp> {
         ),
         useMaterial3: true,
       ),
-      home: !ready
+      home: widget.testMode
+          ? NightFlixHome(testMode: true, onPlay: (url, title) {
+              final context = navigatorKey.currentContext;
+              if (context != null) NativePlayerPage.open(context, url: url, title: title);
+            })
+          : !ready
           ? CinematicSplash(onComplete: finishStartup)
           : startupError == null
               ? NightFlixHome(onPlay: (url, title) {
