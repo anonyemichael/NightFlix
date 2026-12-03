@@ -3,6 +3,7 @@ name: Build NightFlix Android APK
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "OneDrive/Desktop/movie_bot/movie_app_android/**"
       - "OneDrive/Desktop/movie_bot/movie_download_engine/**"
@@ -68,14 +69,14 @@ jobs:
         run: flutter test
 
       - name: Build installable debug APK
-        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true)
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: flutter build apk --debug --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
 
       - name: Upload APK artifact
-        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true)
         uses: actions/upload-artifact@v4
         with:
           name: NightFlix-Android-APK
