@@ -49,6 +49,14 @@ jobs:
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter pub get
 
+      - name: Analyze Android Dart code
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        run: flutter analyze
+
+      - name: Run Android Flutter tests
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        run: flutter test
+
       - name: Build installable debug APK
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter build apk --debug
