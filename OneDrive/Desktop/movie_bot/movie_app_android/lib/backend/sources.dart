@@ -80,19 +80,274 @@ class Sources {
   }
 
   // ── Native Android catalogue ──
-  Future<List<Map<String, dynamic>>> catalog(String kind, {String? query}) async {
+  Future<List<Map<String, dynamic>>> catalog(String kind, {String? query, int skip = 0}) async {
     final safeKind = kind == 'series' ? 'series' : 'movie';
     final search = query == null || query.trim().isEmpty
         ? ''
         : '/search=${Uri.encodeComponent(query.trim())}';
     try {
-      final data = await getJson('https://v3-cinemeta.strem.io/catalog/$safeKind/top$search.json');
+      final data = await getJson('https://v3-cinemeta.strem.io/catalog/$safeKind/top$search.json?skip=${skip.clamp(0, 5000)}');
       return ((data['metas'] as List?) ?? [])
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
     } catch (_) {
       return <Map<String, dynamic>>[];
+    }
+  }
+
+
+  // TMDB provides catalogue metadata and editorial charts only.
+  // The key is injected by GitHub Actions; no credential is committed.
+  static const String _tmdbApiKey = String.fromEnvironment('TMDB_API_KEY');
+  bool get tmdbConfigured => _tmdbApiKey.trim().isNotEmpty;
+  static const String _tmdbImageBase = 'https://image.tmdb.org/t/p/';
+
+  Future<dynamic> _tmdbJson(String path, [Map<String, String> query = const {}]) async {
+    if (!tmdbConfigured) throw StateError('TMDB_API_KEY is not configured');
+    final params = <String, String>{...query, 'api_key': _tmdbApiKey};
+    final uri = Uri.https('api.themoviedb.org', '/3/$path', params);
+    return getJson(uri.toString());
+  }
+
+  String _tmdbImage(Object? path, [String size = 'w500']) {
+    final value = path?.toString() ?? '';
+    return value.isEmpty ? '' : '$_tmdbImageBase$size$value';
+  }
+
+  Future<Map<String, dynamic>> tmdbTrending({String kind = 'movie', String window = 'week', int page = 1}) async {
+    if (!tmdbConfigured) return {'configured': false, 'metas': <Map<String, dynamic>>[]};
+    final safeKind = const {'movie', 'tv', 'all'}.contains(kind) ? kind : 'movie';
+    final safeWindow = window == 'day' ? 'day' : 'week';
+    try {
+      final data = await _tmdbJson('trending/$safeKind/$safeWindow', {'page': '${page.clamp(1, 500)}'});
+      final results = (data['results'] as List? ?? []).whereType<Map>();
+      final metas = results.map((raw) {
+        final item = Map<String, dynamic>.from(raw);
+        final type = (item['media_type'] ?? safeKind) == 'tv' ? 'series' : 'movie';
+        final id = item['id'];
+        final name = item['title'] ?? item['name'] ?? 'Untitled';
+        final date = item['release_date'] ?? item['first_air_date'] ?? '';
+        final score = item['vote_average'];
+        return <String, dynamic>{
+          'id': 'tmdb:$type:$id', 'tmdbId': id, 'type': type, 'name': name,
+          'poster': _tmdbImage(item['poster_path']),
+          'background': _tmdbImage(item['backdrop_path'], 'w1280'),
+          'description': item['overview'] ?? '',
+          'year': date.toString().length >= 4 ? date.toString().substring(0, 4) : '',
+          'releaseInfo': date,
+          'imdbRating': score is num ? score.toStringAsFixed(1) : null,
+          'source': 'TMDB',
+        }..removeWhere((k, v) => v == null || v == '');
+      }).toList();
+      return {'configured': true, 'page': data['page'] ?? page, 'totalPages': data['total_pages'] ?? 1, 'metas': metas};
+    } catch (_) {
+      return {'configured': true, 'metas': <Map<String, dynamic>>[]};
+    }
+  }
+
+  Future<Map<String, dynamic>> tmdbMeta(String kind, int id) async {
+    if (!tmdbConfigured || id < 1) return {};
+    final isSeries = kind == 'series' || kind == 'tv';
+    final type = isSeries ? 'tv' : 'movie';
+    try {
+      final data = Map<String, dynamic>.from(await _tmdbJson('$type/$id', {
+        'append_to_response': 'credits,videos,recommendations,external_ids',
+      }) as Map);
+      final credits = data['credits'] as Map? ?? {};
+      final crew = (credits['crew'] as List? ?? []).whereType<Map>();
+      final directors = crew.where((x) => x['job'] == 'Director').map((x) => x['name'].toString()).toList();
+      final cast = (credits['cast'] as List? ?? []).whereType<Map>()
+          .take(12).map((x) => x['name'].toString()).toList();
+      final videos = (data['videos'] as Map? ?? {})['results'] as List? ?? [];
+      Map? trailer;
+      for (final v in videos.whereType<Map>()) {
+        if (v['site'] == 'YouTube' && v['type'] == 'Trailer') { trailer = v; break; }
+      }
+      final recs = ((data['recommendations'] as Map? ?? {})['results'] as List? ?? [])
+          .whereType<Map>().take(10).map((x) {
+            final date = x['release_date'] ?? x['first_air_date'] ?? '';
+            final recType = isSeries ? 'series' : 'movie';
+            return {
+              'id': 'tmdb:$recType:${x['id']}', 'tmdbId': x['id'], 'type': recType,
+              'name': x['title'] ?? x['name'] ?? 'Title',
+              'poster': _tmdbImage(x['poster_path']),
+              'imdbRating': x['vote_average'] is num ? (x['vote_average'] as num).toStringAsFixed(1) : null,
+              'year': date.toString().length >= 4 ? date.toString().substring(0, 4) : '',
+            }..removeWhere((k, v) => v == null || v == '');
+          }).toList();
+      final date = data['release_date'] ?? data['first_air_date'] ?? '';
+      final seasons = isSeries ? ((data['seasons'] as List? ?? []).whereType<Map>().map((s) => {
+        'season': s['season_number'], 'name': s['name'], 'episodeCount': s['episode_count'],
+        'overview': s['overview'], 'thumbnail': _tmdbImage(s['poster_path']),
+      }).where((s) => (s['season'] as num? ?? 0) > 0).toList()) : <Map<String, dynamic>>[];
+      final genres = (data['genres'] as List? ?? []).whereType<Map>().map((g) => g['name'].toString()).toList();
+      return <String, dynamic>{
+        'id': 'tmdb:$kind:$id', 'tmdbId': id, 'type': isSeries ? 'series' : 'movie',
+        'name': data['title'] ?? data['name'] ?? 'Untitled',
+        'description': data['overview'] ?? '',
+        'year': date.toString().length >= 4 ? date.toString().substring(0, 4) : '',
+        'releaseInfo': date, 'runtime': isSeries ? null : data['runtime'] == null ? null : '${data['runtime']} min',
+        'genres': genres, 'cast': cast, 'director': directors.isEmpty ? null : directors.join(', '),
+        'imdbRating': data['vote_average'] is num ? (data['vote_average'] as num).toStringAsFixed(1) : null,
+        'poster': _tmdbImage(data['poster_path']),
+        'background': _tmdbImage(data['backdrop_path'], 'w1280'),
+        'logo': null, 'trailer': trailer == null ? null : {'site': 'YouTube', 'id': trailer['key']},
+        'seasons': seasons, 'recommendations': recs,
+        'episodes': isSeries ? (data['number_of_episodes'] ?? 0) : null,
+        'externalIds': data['external_ids'], 'source': 'TMDB',
+      }..removeWhere((k, v) => v == null || v == '' || (v is List && v.isEmpty));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<Map<String, dynamic>> tmdbSeason(int id, int seasonNumber) async {
+    if (!tmdbConfigured || id < 1 || seasonNumber < 0) return {};
+    try {
+      final data = Map<String, dynamic>.from(await _tmdbJson('tv/$id/season/$seasonNumber') as Map);
+      final episodes = (data['episodes'] as List? ?? []).whereType<Map>().map((e) => {
+        'season': seasonNumber, 'episode': e['episode_number'],
+        'name': e['name'] ?? 'Episode ${e['episode_number']}',
+        'overview': e['overview'] ?? '', 'thumbnail': _tmdbImage(e['still_path'], 'w500'),
+        'released': e['air_date'] ?? '',
+      }).toList();
+      return {'season': seasonNumber, 'name': data['name'], 'episodes': episodes};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  // AniList metadata catalogue for anime discovery (never resolves video sources).
+  Future<Map<String, dynamic>> animeCatalog({
+    int page = 1, int perPage = 24, String? search, String? season,
+    int? seasonYear, String sort = 'TRENDING_DESC', String? genre, String? format, String? status,
+  }) async {
+    const gql = r'''
+query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
+       $seasonYear: Int, $sort: [MediaSort], $genre: String, $format: MediaFormat, $status: MediaStatus) {
+  Page(page: $page, perPage: $perPage) {
+    pageInfo { currentPage hasNextPage total }
+    media(type: ANIME, search: $search, season: $season, seasonYear: $seasonYear,
+          sort: $sort, genre: $genre, format: $format, status: $status) {
+      id title { romaji english native } description(asHtml: false)
+      episodes status averageScore popularity genres countryOfOrigin
+      format season seasonYear startDate { year }
+      coverImage { large extraLarge } bannerImage
+    }
+  }
+}''';
+    try {
+      final variables = <String, dynamic>{
+        'page': page.clamp(1, 100), 'perPage': perPage.clamp(1, 50), 'sort': [sort],
+      };
+      if (search != null && search.trim().isNotEmpty) variables['search'] = search.trim();
+      if (season != null && season.isNotEmpty) variables['season'] = season;
+      if (seasonYear != null) variables['seasonYear'] = seasonYear;
+      if (genre != null && genre.isNotEmpty) variables['genre'] = genre;
+      if (format != null && format.isNotEmpty) variables['format'] = format;
+      if (status != null && status.isNotEmpty) variables['status'] = status;
+      final req = await _http.postUrl(Uri.parse('https://graphql.anilist.co')).timeout(const Duration(seconds: 15));
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({'query': gql, 'variables': variables}));
+      final res = await req.close().timeout(const Duration(seconds: 25));
+      final raw = await res.transform(utf8.decoder).join();
+      if (res.statusCode >= 400) throw HttpException('AniList HTTP ${res.statusCode}');
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final pageData = decoded['data']?['Page'] as Map<String, dynamic>? ?? {};
+      final media = (pageData['media'] as List?) ?? [];
+      final metas = media.whereType<Map>().map((m) {
+        final title = m['title'] as Map? ?? {};
+        final date = m['startDate'] as Map? ?? {};
+        final score = m['averageScore'];
+        return <String, dynamic>{
+          'id': 'anilist:${m['id']}', 'anilistId': m['id'], 'type': 'anime',
+          'name': title['english'] ?? title['romaji'] ?? title['native'] ?? 'Untitled anime',
+          'poster': (m['coverImage'] as Map?)?['extraLarge'] ?? (m['coverImage'] as Map?)?['large'],
+          'background': m['bannerImage'], 'description': m['description'] ?? '',
+          'year': m['seasonYear'] ?? date['year'],
+          'releaseInfo': m['seasonYear']?.toString() ?? date['year']?.toString() ?? '',
+          'imdbRating': score == null ? null : (score / 10).toStringAsFixed(1),
+          'genres': m['genres'] ?? [], 'country': m['countryOfOrigin'] ?? 'JP',
+          'format': m['format'], 'episodes': m['episodes'], 'status': m['status'],
+          'season': m['season'], 'popularity': m['popularity'],
+        }..removeWhere((k, v) => v == null || v == '');
+      }).toList();
+      return {'pageInfo': pageData['pageInfo'] ?? {}, 'metas': metas};
+    } catch (_) {
+      return {'pageInfo': {'currentPage': page, 'hasNextPage': false}, 'metas': <Map<String, dynamic>>[]};
+    }
+  }
+
+  // Full AniList metadata for the title detail screen. Metadata only.
+  Future<Map<String, dynamic>> animeMeta(int id) async {
+    const gql = r'''
+query ($id: Int) {
+  Media(id: $id, type: ANIME) {
+    id title { romaji english native } description(asHtml: false)
+    episodes duration status format season seasonYear countryOfOrigin
+    averageScore popularity favourites genres
+    coverImage { large extraLarge } bannerImage
+    studios(isMain: true) { nodes { name } }
+    staff(perPage: 8, sort: [RELEVANCE, ID]) { edges { role node { name { full } } } }
+    tags { name rank }
+    trailer { id site }
+    recommendations(perPage: 8, sort: [RATING_DESC]) { nodes { mediaRecommendation {
+      id title { romaji english } coverImage { large } averageScore
+    } } }
+  }
+}''';
+    try {
+      final req = await _http.postUrl(Uri.parse('https://graphql.anilist.co'))
+          .timeout(const Duration(seconds: 15));
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({'query': gql, 'variables': {'id': id}}));
+      final res = await req.close().timeout(const Duration(seconds: 25));
+      final raw = await res.transform(utf8.decoder).join();
+      if (res.statusCode >= 400) throw HttpException('AniList HTTP ${res.statusCode}');
+      final media = (jsonDecode(raw) as Map<String, dynamic>)['data']?['Media'] as Map<String, dynamic>?;
+      if (media == null) return {};
+      final title = media['title'] as Map? ?? {};
+      final date = media['seasonYear'] ?? media['startDate']?['year'];
+      final cover = media['coverImage'] as Map? ?? {};
+      final studios = ((media['studios'] as Map?)?['nodes'] as List? ?? [])
+          .whereType<Map>().map((x) => x['name'].toString()).toList();
+      final staff = ((media['staff'] as Map?)?['edges'] as List? ?? [])
+          .whereType<Map>().map((x) {
+            final node = x['node'] as Map? ?? {};
+            final name = (node['name'] as Map?)?['full'] ?? '';
+            return {'name': name, 'role': x['role'] ?? ''};
+          }).toList();
+      final recs = ((media['recommendations'] as Map?)?['nodes'] as List? ?? [])
+          .whereType<Map>().map((x) => x['mediaRecommendation']).whereType<Map>().map((x) {
+            final t = x['title'] as Map? ?? {};
+            final image = x['coverImage'] as Map? ?? {};
+            return {
+              'id': 'anilist:${x['id']}', 'type': 'anime',
+              'name': t['english'] ?? t['romaji'] ?? 'Anime',
+              'poster': image['large'], 'imdbRating': x['averageScore'] == null ? null : ((x['averageScore'] as num) / 10).toStringAsFixed(1),
+            }..removeWhere((k,v) => v == null || v == '');
+          }).toList();
+      final trailer = media['trailer'] as Map?;
+      final out = <String, dynamic>{
+        'id': 'anilist:$id', 'anilistId': id, 'type': 'anime',
+        'name': title['english'] ?? title['romaji'] ?? title['native'] ?? 'Anime',
+        'description': media['description'] ?? '',
+        'year': date, 'releaseInfo': date?.toString(),
+        'runtime': media['duration'] == null ? null : '${media['duration']} min/ep',
+        'genres': media['genres'] ?? [], 'country': media['countryOfOrigin'],
+        'imdbRating': media['averageScore'] == null ? null : ((media['averageScore'] as num) / 10).toStringAsFixed(1),
+        'popularity': media['popularity'], 'favourites': media['favourites'],
+        'episodes': media['episodes'], 'status': media['status'], 'format': media['format'],
+        'season': media['season'], 'seasonYear': media['seasonYear'],
+        'poster': cover['extraLarge'] ?? cover['large'], 'background': media['bannerImage'],
+        'studios': studios, 'staff': staff, 'tags': media['tags'] ?? [],
+        'trailer': trailer == null ? null : {'id': trailer['id'], 'site': trailer['site']},
+        'recommendations': recs,
+      }..removeWhere((k,v) => v == null || v == '' || (v is List && v.isEmpty));
+      return out;
+    } catch (_) {
+      return {};
     }
   }
 

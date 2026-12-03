@@ -84,6 +84,7 @@ class HlsStreamDownloadEngine {
     final totalSegments = segments.length;
     var downloadedSegments = 0;
     var totalDownloadedBytes = 0;
+    var failedSegments = 0;
 
     final segmentDataMap = <int, Uint8List>{};
     var nextSegmentToWrite = 0;
@@ -104,19 +105,22 @@ class HlsStreamDownloadEngine {
         currentIdx = segmentIndex++;
 
         final segUrl = segments[currentIdx];
-        try {
-          final res = await _dio.get<List<int>>(
-            segUrl,
-            options: Options(responseType: ResponseType.bytes),
-          );
-
-          if (res.data != null) {
-            final bytes = Uint8List.fromList(res.data!);
+        var downloaded = false;
+        for (var attempt = 0; attempt < 3 && !downloaded && !_isCancelled; attempt++) {
+          try {
+            final res = await _dio.get<List<int>>(
+              segUrl,
+              options: Options(responseType: ResponseType.bytes),
+            );
+            final data = res.data;
+            if (data == null || data.isEmpty) throw StateError('Empty HLS segment');
+            final bytes = Uint8List.fromList(data);
             segmentDataMap[currentIdx] = bytes;
             totalDownloadedBytes += bytes.length;
             downloadedSegments++;
+            downloaded = true;
 
-            // Stream contiguous segments to disk
+            // Write only in playlist order, even when workers finish out of order.
             while (segmentDataMap.containsKey(nextSegmentToWrite)) {
               final readyBytes = segmentDataMap.remove(nextSegmentToWrite)!;
               fileSink.add(readyBytes);
@@ -141,8 +145,13 @@ class HlsStreamDownloadEngine {
                 status: DownloadStatus.downloading,
               ),
             );
+          } catch (_) {
+            if (attempt < 2 && !_isCancelled) {
+              await Future.delayed(Duration(milliseconds: 350 * (attempt + 1)));
+            }
           }
-        } catch (_) {}
+        }
+        if (!downloaded && !_isCancelled) failedSegments++;
       }
     }
 
@@ -159,15 +168,21 @@ class HlsStreamDownloadEngine {
     await fileSink.flush();
     await fileSink.close();
 
+    final complete = !_isCancelled && failedSegments == 0 && downloadedSegments == totalSegments;
     _progressController.add(
       HlsStreamProgress(
         downloadedSegments: downloadedSegments,
         totalSegments: totalSegments,
         downloadedBytes: totalDownloadedBytes,
         speedBytesPerSec: 0.0,
-        status: DownloadStatus.completed,
+        status: complete ? DownloadStatus.completed : DownloadStatus.failed,
       ),
     );
+    if (!complete) {
+      throw StateError(_isCancelled
+          ? 'HLS download cancelled before completion.'
+          : 'HLS download incomplete: $failedSegments segments failed.');
+    }
   }
 
   Future<String> _resolveMediaPlaylist(String m3u8Url, int preferredResolution) async {
