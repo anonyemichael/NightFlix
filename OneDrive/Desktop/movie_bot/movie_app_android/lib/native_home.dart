@@ -788,6 +788,11 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
   void initState() { super.initState(); saved = widget.isSaved; load(); }
 
   void toggleSave() { widget.onSave(); setState(() => saved = !saved); }
+  String get imdbIdForBulk {
+    final m = meta ?? widget.item;
+    final raw = (m['imdbId'] ?? m['imdb_id'] ?? m['imdb'] ?? widget.item['imdbId'] ?? widget.item['imdb_id'] ?? widget.item['id'] ?? '').toString();
+    return RegExp(r'^tt\\d+$').hasMatch(raw) ? raw : '';
+  }
 
   Future<void> load() async {
     final id = (widget.item['id'] ?? '').toString();
@@ -851,32 +856,40 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
   }
 
   Future<void> _downloadSelected(List<dynamic> episodes) async {
-    if (downloadingSelected) return;
+    if (downloadingSelected || selectedEpisodes.isEmpty || imdbIdForBulk.isEmpty) return;
     final chosen = selectedEpisodes.where((i) => i >= 0 && i < episodes.length)
         .map((i) => episodes[i]).whereType<Map>().toList();
-    final urls = chosen.map((e) => '${e['downloadUrl'] ?? e['url'] ?? ''}').toList();
-    if (chosen.isEmpty || urls.any((u) {
-      final uri = Uri.tryParse(u);
-      return uri == null || !{'http','https'}.contains(uri.scheme) || uri.host.isEmpty;
-    })) return;
     setState(() => downloadingSelected = true);
     var added = 0;
+    var unavailable = 0;
     try {
-      for (var i = 0; i < chosen.length; i++) {
+      for (final episode in chosen) {
+        final season = int.tryParse('${episode['season'] ?? selectedSeason ?? 1}') ?? 1;
+        final number = int.tryParse('${episode['episode'] ?? ''}') ?? 0;
+        if (number < 1) { unavailable++; continue; }
+        final result = await widget.request('/episodeSources?imdb_id=' +
+          Uri.encodeQueryComponent(imdbIdForBulk) + '&season=' + season.toString() + '&episode=' + number.toString());
+        final options = List<Map<String,dynamic>>.from(result['torrents'] ?? []);
+        if (options.isEmpty) { unavailable++; continue; }
+        final source = options.first;
+        final magnet = (source['magnet'] ?? source['url'] ?? '').toString();
+        if (!magnet.startsWith('magnet:')) { unavailable++; continue; }
         await widget.request('/download', body: {
-          'url': urls[i],
-          'name': '${titleForDownload(chosen[i])}.mp4',
+          'magnet': magnet, 'fileIdx': source['fileIdx'], 'name': titleForDownload(episode),
         });
         added++;
       }
       if (mounted) {
         setState(() { downloadingSelected = false; selectedEpisodes.clear(); });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$added episode downloads queued.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          added.toString() + ' episodes queued using the top-ranked available source' +
+          (unavailable > 0 ? ' • ' + unavailable.toString() + ' unavailable' : '') + '.')));
       }
-    } catch (e) {
+    } catch (error) {
       if (mounted) {
         setState(() => downloadingSelected = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Queued $added episodes; one or more could not be added.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          'Queued ' + added.toString() + ' episodes before an error: ' + error.toString())));
       }
     }
   }
@@ -913,12 +926,7 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
     final episodes = rawEpisodes.isNotEmpty ? rawEpisodes :
       (tmdbEpisodes[currentSeason] ?? <Map<String,dynamic>>[]);
     final seasonEpisodes = episodes.where((e)=>e is Map && (int.tryParse('${e['season']}')??1)==currentSeason).toList();
-    final selectedAreDownloadable = selectedEpisodes.isNotEmpty &&
-      selectedEpisodes.every((i) => i >= 0 && i < seasonEpisodes.length && (() {
-        final ep = seasonEpisodes[i] as Map;
-        final u = Uri.tryParse('${ep['downloadUrl'] ?? ep['url'] ?? ''}');
-        return u != null && {'http','https'}.contains(u.scheme) && u.host.isNotEmpty;
-      })());
+    final selectedAreDownloadable = selectedEpisodes.isNotEmpty && imdbId.isNotEmpty;
     return Scaffold(backgroundColor:bg, body: loading
       ? const Center(child:CircularProgressIndicator(color:red))
       : CustomScrollView(slivers: [
