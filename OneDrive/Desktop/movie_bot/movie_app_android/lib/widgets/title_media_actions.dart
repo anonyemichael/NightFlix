@@ -76,7 +76,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
                 Flexible(
                   child: ListView.separated(
                     shrinkWrap: true,
-                    itemCount: sources.length.clamp(0, 30),
+                    itemCount: sources.length > 30 ? 30 : sources.length,
                     separatorBuilder: (_, __) => const Divider(color: Colors.white12),
                     itemBuilder: (_, index) {
                       final source = sources[index];
