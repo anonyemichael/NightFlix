@@ -79,6 +79,23 @@ class Sources {
     }
   }
 
+  // ── Native Android catalogue ──
+  Future<List<Map<String, dynamic>>> catalog(String kind, {String? query}) async {
+    final safeKind = kind == 'series' ? 'series' : 'movie';
+    final search = query == null || query.trim().isEmpty
+        ? ''
+        : '/search=${Uri.encodeComponent(query.trim())}';
+    try {
+      final data = await getJson('https://v3-cinemeta.strem.io/catalog/$safeKind/top$search.json');
+      return ((data['metas'] as List?) ?? [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    } catch (_) {
+      return <Map<String, dynamic>>[];
+    }
+  }
+
   // ── Details (Cinemeta) ──
   Future<Map<String, dynamic>> cinemetaMeta(String kind, String id) => _cached('meta:$kind:$id', _metaTtl, () async {
         try {
