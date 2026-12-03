@@ -1054,7 +1054,7 @@ class NightFlixSettings extends StatefulWidget {
 }
 
 class _NightFlixSettingsState extends State<NightFlixSettings> {
-  bool loading=true,saving=false,wifiOnly=false,onMetered=false;
+  bool loading=true,saving=false,wifiOnly=false,onMetered=false,tmdbConfigured=false;
   String apiStatus='Checking';
   int maxConcurrent=3,speedLimit=0;
   String downloadDir='Download/NightFlix',cacheDir='';
@@ -1071,7 +1071,7 @@ class _NightFlixSettingsState extends State<NightFlixSettings> {
         speedLimit=(s['speedLimitKBps'] as num?)?.toInt()??0;
         wifiOnly=s['wifiOnly']==true;onMetered=s['onMetered']==true;
         downloadDir=(s['downloadDir']??'Download/NightFlix').toString();
-        cacheDir=(s['streamCacheDir']??'').toString();apiStatus=health['status']=='ok'?'Connected':'Unavailable';loading=false;error=null;
+        cacheDir=(s['streamCacheDir']??'').toString();tmdbConfigured=health['tmdbConfigured']==true;apiStatus=health['status']=='ok'?'Connected':'Unavailable';loading=false;error=null;
       });
     }catch(_){if(mounted)setState(() { loading=false; apiStatus='Unavailable'; error='Settings could not be loaded.'; });}
   }
@@ -1114,7 +1114,7 @@ class _NightFlixSettingsState extends State<NightFlixSettings> {
           const Text('Catalogue: Cinemeta • Anime discovery: AniList • Playback: native media player.',
             style:TextStyle(color:muted,fontSize:11,height:1.4)),
           const SizedBox(height:6),
-          Text(health['tmdbConfigured'] == true
+          Text(tmdbConfigured
             ? 'TMDB API • Connected. Weekly movie and series trends and expanded metadata are enabled.'
             : 'TMDB API • Not configured. Add the TMDB_API_KEY Actions secret to enable live charts; Cinemeta remains the fallback.',
             style:const TextStyle(color:muted,fontSize:10,height:1.4)),
