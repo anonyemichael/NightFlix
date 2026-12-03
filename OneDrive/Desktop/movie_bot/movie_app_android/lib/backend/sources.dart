@@ -80,19 +80,80 @@ class Sources {
   }
 
   // ── Native Android catalogue ──
-  Future<List<Map<String, dynamic>>> catalog(String kind, {String? query}) async {
+  Future<List<Map<String, dynamic>>> catalog(String kind, {String? query, int skip = 0}) async {
     final safeKind = kind == 'series' ? 'series' : 'movie';
     final search = query == null || query.trim().isEmpty
         ? ''
         : '/search=${Uri.encodeComponent(query.trim())}';
     try {
-      final data = await getJson('https://v3-cinemeta.strem.io/catalog/$safeKind/top$search.json');
+      final data = await getJson('https://v3-cinemeta.strem.io/catalog/$safeKind/top$search.json?skip=${skip.clamp(0, 500)}');
       return ((data['metas'] as List?) ?? [])
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
     } catch (_) {
       return <Map<String, dynamic>>[];
+    }
+  }
+
+
+  // AniList metadata catalogue for anime discovery (never resolves video sources).
+  Future<Map<String, dynamic>> animeCatalog({
+    int page = 1, int perPage = 24, String? search, String? season,
+    int? seasonYear, String sort = 'TRENDING_DESC', String? genre, String? format,
+  }) async {
+    const gql = r'''
+query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
+       $seasonYear: Int, $sort: [MediaSort], $genre: String, $format: MediaFormat) {
+  Page(page: $page, perPage: $perPage) {
+    pageInfo { currentPage hasNextPage total }
+    media(type: ANIME, search: $search, season: $season, seasonYear: $seasonYear,
+          sort: $sort, genre: $genre, format: $format) {
+      id title { romaji english native } description(asHtml: false)
+      episodes status averageScore popularity genres countryOfOrigin
+      format season seasonYear startDate { year }
+      coverImage { large extraLarge } bannerImage
+    }
+  }
+}''';
+    try {
+      final variables = <String, dynamic>{
+        'page': page.clamp(1, 100), 'perPage': perPage.clamp(1, 50), 'sort': [sort],
+      };
+      if (search != null && search.trim().isNotEmpty) variables['search'] = search.trim();
+      if (season != null && season.isNotEmpty) variables['season'] = season;
+      if (seasonYear != null) variables['seasonYear'] = seasonYear;
+      if (genre != null && genre.isNotEmpty) variables['genre'] = genre;
+      if (format != null && format.isNotEmpty) variables['format'] = format;
+      final req = await _http.postUrl(Uri.parse('https://graphql.anilist.co')).timeout(const Duration(seconds: 15));
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({'query': gql, 'variables': variables}));
+      final res = await req.close().timeout(const Duration(seconds: 25));
+      final raw = await res.transform(utf8.decoder).join();
+      if (res.statusCode >= 400) throw HttpException('AniList HTTP ${res.statusCode}');
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final pageData = decoded['data']?['Page'] as Map<String, dynamic>? ?? {};
+      final media = (pageData['media'] as List?) ?? [];
+      final metas = media.whereType<Map>().map((m) {
+        final title = m['title'] as Map? ?? {};
+        final date = m['startDate'] as Map? ?? {};
+        final score = m['averageScore'];
+        return <String, dynamic>{
+          'id': 'anilist:${m['id']}', 'anilistId': m['id'], 'type': 'anime',
+          'name': title['english'] ?? title['romaji'] ?? title['native'] ?? 'Untitled anime',
+          'poster': (m['coverImage'] as Map?)?['extraLarge'] ?? (m['coverImage'] as Map?)?['large'],
+          'background': m['bannerImage'], 'description': m['description'] ?? '',
+          'year': m['seasonYear'] ?? date['year'],
+          'releaseInfo': m['seasonYear']?.toString() ?? date['year']?.toString() ?? '',
+          'imdbRating': score == null ? null : (score / 10).toStringAsFixed(1),
+          'genres': m['genres'] ?? [], 'country': m['countryOfOrigin'] ?? 'JP',
+          'format': m['format'], 'episodes': m['episodes'], 'status': m['status'],
+          'season': m['season'], 'popularity': m['popularity'],
+        }..removeWhere((k, v) => v == null || v == '');
+      }).toList();
+      return {'pageInfo': pageData['pageInfo'] ?? {}, 'metas': metas};
+    } catch (_) {
+      return {'pageInfo': {'currentPage': page, 'hasNextPage': false}, 'metas': <Map<String, dynamic>>[]};
     }
   }
 
