@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'widgets/title_media_actions.dart';
 
 const api = 'http://127.0.0.1:8000/api';
 const bg = Color(0xFF090B10);
@@ -158,7 +159,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   void openDetails(Map<String, dynamic> item) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => NightFlixDetails(
       item: item, isSaved: saved.any((x) => '${x['id']}' == '${item['id']}'),
-      onSave: () => toggleSaved(item), onOpen: openDetails, request: request,
+      onSave: () => toggleSaved(item), onOpen: openDetails, request: request, onPlay: widget.onPlay,
     )));
   }
 
@@ -744,7 +745,8 @@ class NightFlixDetails extends StatefulWidget {
   final VoidCallback onSave;
   final void Function(Map<String,dynamic>)? onOpen;
   final Future<Map<String,dynamic>> Function(String,{Map<String,dynamic>? body}) request;
-  const NightFlixDetails({super.key, required this.item, required this.isSaved, required this.onSave, required this.request, this.onOpen});
+  final void Function(String, String) onPlay;
+  const NightFlixDetails({super.key, required this.item, required this.isSaved, required this.onSave, required this.request, required this.onPlay, this.onOpen});
   @override
   State<NightFlixDetails> createState() => _NightFlixDetailsState();
 }
@@ -866,6 +868,324 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
   Widget build(BuildContext context) {
     final m = meta ?? widget.item;
     final title = (m['name'] ?? 'Title').toString();
+    final rawImdb = (m['imdbId'] ?? m['imdb_id'] ?? m['imdb'] ?? widget.item['imdbId'] ?? widget.item['imdb_id'] ?? widget.item['id'] ?? '').toString();
+    final imdbId = RegExp(r'^tt\\d+ (m['background'] ?? m['poster'] ?? '').toString();
+    final logo = (m['logo'] ?? '').toString();
+    final genres = (m['genres'] is List ? m['genres'] as List : []).map((e) => '$e').toList();
+    final cast = (m['cast'] is List ? m['cast'] as List : []).map((e) => '$e').toList();
+    final studios = (m['studios'] is List ? m['studios'] as List : []).map((e) => '$e').toList();
+    final staff = (m['staff'] is List ? m['staff'] as List : []);
+    final tags = (m['tags'] is List ? m['tags'] as List : []);
+    final recommendations = (m['recommendations'] is List ? m['recommendations'] as List : []);
+    final seasons = (m['seasons'] is List ? m['seasons'] as List : []);
+    final rawEpisodes = (m['episodes'] is List ? m['episodes'] as List : []);
+    final seasonNumbers = (seasons.isNotEmpty
+      ? seasons.whereType<Map>().map((s)=>int.tryParse('${s['season']}')??0)
+      : rawEpisodes.whereType<Map>().map((e)=>int.tryParse('${e['season']}')??1))
+      .where((s)=>s>=0).toSet().toList()..sort();
+    final currentSeason = selectedSeason ?? (seasonNumbers.isNotEmpty ? seasonNumbers.first : 1);
+    final episodes = rawEpisodes.isNotEmpty ? rawEpisodes :
+      (tmdbEpisodes[currentSeason] ?? <Map<String,dynamic>>[]);
+    final seasonEpisodes = episodes.where((e)=>e is Map && (int.tryParse('${e['season']}')??1)==currentSeason).toList();
+    final selectedAreDownloadable = selectedEpisodes.isNotEmpty && imdbId.isNotEmpty;
+    return Scaffold(backgroundColor:bg, body: loading
+      ? const Center(child:CircularProgressIndicator(color:red))
+      : CustomScrollView(slivers: [
+        SliverAppBar(pinned:true, expandedHeight:285, backgroundColor:bg, foregroundColor:Colors.white,
+          actions:[IconButton(onPressed:toggleSave, icon:Icon(saved?Icons.bookmark:Icons.bookmark_add_outlined))],
+          flexibleSpace:FlexibleSpaceBar(background:Stack(fit:StackFit.expand, children:[
+            if(image.isNotEmpty) Image.network(image, fit:BoxFit.cover, errorBuilder:(_,__,___)=>Container(color:panel))
+            else Container(color:panel),
+            const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
+              colors:[Color(0x22000000),bg], stops:[.2,1]))),
+            Align(alignment:Alignment.bottomLeft, child:Padding(padding:const EdgeInsets.fromLTRB(18,0,18,22),
+              child:logo.isNotEmpty
+                ? Image.network(logo,width:210,height:76,alignment:Alignment.centerLeft,fit:BoxFit.contain,
+                    errorBuilder:(_,__,___)=>Text(title,maxLines:3,overflow:TextOverflow.ellipsis,
+                      style:const TextStyle(color:Colors.white,fontSize:27,fontWeight:FontWeight.w900)))
+                : Text(title, maxLines:3, overflow:TextOverflow.ellipsis,
+                    style:const TextStyle(color:Colors.white,fontSize:27,fontWeight:FontWeight.w900)))),
+          ]))),
+        SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(18,8,18,30), child:Column(crossAxisAlignment:CrossAxisAlignment.start, children:[
+          Wrap(spacing:8, runSpacing:8, children:[
+            _pill((m['year'] ?? m['releaseInfo'] ?? '').toString()),
+            _pill((m['type'] ?? m['format'] ?? 'TITLE').toString().toUpperCase()),
+            if(m['imdbRating']!=null) _pill('★ ${m['imdbRating']}'),
+            if(m['runtime']!=null) _pill('${m['runtime']}'),
+            if(m['country']!=null) _pill('${m['country']}'),
+          ]),
+          const SizedBox(height:16),
+          Text((m['description'] ?? 'No synopsis is available for this title.').toString().replaceAll(RegExp(r'<[^>]*>'), ''),
+            style:const TextStyle(color:Colors.white70,height:1.55,fontSize:14)),
+          if(message!=null) Padding(padding:const EdgeInsets.only(top:8), child:Text(message!,style:const TextStyle(color:muted))),
+          if (seasonNumbers.isEmpty || '${m['type'] ?? ''}' != 'series') ...[
+            const SizedBox(height:18),
+            TitleMediaActions(title: title, imdbId: imdbId, request: widget.request, onPlay: widget.onPlay),
+            if (imdbId.isEmpty) const Padding(padding:EdgeInsets.only(top:6),child:Text('Media source lookup needs an IMDb identifier for this title.',style:TextStyle(color:muted,fontSize:10))),
+          ],
+          if(genres.isNotEmpty) ...[
+            const SizedBox(height:20), const Text('GENRES',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            const SizedBox(height:8), Wrap(spacing:7,runSpacing:7,children:genres.map(_pill).toList()),
+          ],
+          if(cast.isNotEmpty) ...[
+            const SizedBox(height:22), const Text('CAST',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            const SizedBox(height:8), Text(cast.take(10).join('  •  '),style:const TextStyle(color:Colors.white70,height:1.5)),
+          ],
+          if(m['director']!=null) ...[
+            const SizedBox(height:16), Text('Director  ${m['director']}',style:const TextStyle(color:Colors.white70)),
+          ],
+          if(studios.isNotEmpty) ...[
+            const SizedBox(height:18), const Text('STUDIOS',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            const SizedBox(height:8), Wrap(spacing:7,children:studios.map((s)=>_pill(s)).toList()),
+          ],
+          if(staff.isNotEmpty) ...[
+            const SizedBox(height:18), const Text('CREW',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            const SizedBox(height:8),
+            for(final person in staff.take(8)) if(person is Map) Padding(
+              padding:const EdgeInsets.only(bottom:6),
+              child:Text('${person['name'] ?? 'Crew'}  •  ${person['role'] ?? ''}',style:const TextStyle(color:Colors.white70)),
+            ),
+          ],
+          if(tags.isNotEmpty) ...[
+            const SizedBox(height:18), const Text('TAGS',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            const SizedBox(height:8), Wrap(spacing:7,runSpacing:7,children:tags.take(12).whereType<Map>().map((t)=>_pill('${t['name']}')).toList()),
+          ],
+          if(m['trailer'] is Map) ...[
+            const SizedBox(height:14), _pill('Trailer available: ${(m['trailer'] as Map)['site'] ?? 'Video'}'),
+          ],
+          if(seasonNumbers.isNotEmpty || rawEpisodes.isNotEmpty) ...[
+            const SizedBox(height:24), const Text('EPISODES & SEASONS',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w900)),
+            const SizedBox(height:9),
+            if(seasonNumbers.length>1) Align(alignment:Alignment.centerLeft,child:DropdownButton<int>(
+              value:currentSeason,dropdownColor:panel,style:const TextStyle(color:Colors.white),
+              items:seasonNumbers.map((s)=>DropdownMenuItem(value:s,child:Text('Season $s'))).toList(),
+              onChanged:(v) {
+                if (v == null) return;
+                setState(() { selectedSeason=v; selectedEpisodes.clear(); });
+                if (m['source'] == 'TMDB') _loadTmdbSeason(v);
+              },
+            )),
+            if (seasons.isNotEmpty) ...[
+              Builder(builder: (_) {
+                Map? season;
+                for (final item in seasons.whereType<Map>()) {
+                  if (int.tryParse('${item['season']}') == currentSeason) { season = item; break; }
+                }
+                return season == null ? const SizedBox.shrink() : Padding(
+                  padding: const EdgeInsets.only(bottom:8),
+                  child: Text('${season['name'] ?? 'Season $currentSeason'} • ${season['episodeCount'] ?? seasonEpisodes.length} episodes',
+                    style: const TextStyle(color:muted,fontSize:11)),
+                );
+              }),
+            ],
+            if (loadingEpisodes && seasonEpisodes.isEmpty)
+              const Padding(padding:EdgeInsets.all(20),child:Center(child:CircularProgressIndicator(color:red))),
+            if (!loadingEpisodes && seasonEpisodes.isEmpty)
+              const Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text('Episode details are not available from this metadata source.',style:TextStyle(color:muted))),
+            if (seasonEpisodes.isNotEmpty) Row(children:[
+              TextButton(onPressed:()=>setState(() {
+                if(selectedEpisodes.length==seasonEpisodes.length) selectedEpisodes.clear();
+                else { selectedEpisodes.clear(); selectedEpisodes.addAll(List.generate(seasonEpisodes.length,(i)=>i)); }
+              }), child:Text(selectedEpisodes.length==seasonEpisodes.length?'Clear selection':'Select all')),
+              const Spacer(),
+              FilledButton.icon(
+                onPressed:selectedAreDownloadable && !downloadingSelected ? ()=>_downloadSelected(seasonEpisodes) : null,
+                icon:downloadingSelected ? const SizedBox(width:15,height:15,child:CircularProgressIndicator(strokeWidth:2)) : const Icon(Icons.download),
+                label:Text('Download ${selectedEpisodes.length}'),
+                style:FilledButton.styleFrom(backgroundColor:red),
+              ),
+            ]),
+            for(var i=0;i<seasonEpisodes.take(60).length;i++)
+              Builder(builder: (_) {
+                final e=seasonEpisodes[i] as Map;
+                final selected=selectedEpisodes.contains(i);
+                return ListTile(
+                  onTap:()=>setState(()=>selected?selectedEpisodes.remove(i):selectedEpisodes.add(i)),
+                  contentPadding:EdgeInsets.zero,
+                  leading:ClipRRect(borderRadius:BorderRadius.circular(7),child:SizedBox(width:92,height:58,
+                    child:(e['thumbnail']??'').toString().isNotEmpty
+                      ? Image.network('${e['thumbnail']}',fit:BoxFit.cover,errorBuilder:(_,__,___)=>Container(color:panel))
+                      : Container(color:panel,child:const Icon(Icons.play_circle_outline,color:muted)))),
+                  title:Text((e['name']??'Episode ${e['episode']}').toString(),maxLines:1,overflow:TextOverflow.ellipsis,
+                    style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+                  subtitle:Text('S${e['season']??currentSeason} • E${e['episode']??'—'}',style:const TextStyle(color:muted,fontSize:11)),
+                  trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+                    IconButton(tooltip:'Watch or download episode',onPressed:() {
+                      final epNo = int.tryParse('${e['episode'] ?? ''}') ?? 0;
+                      if (epNo < 1 || imdbId.isEmpty) return;
+                      showModalBottomSheet<void>(context:context,backgroundColor:const Color(0xFF11151D),
+                        builder:(ctx)=>SafeArea(child:Padding(padding:const EdgeInsets.all(18),child:TitleMediaActions(
+                          title:title+' S'+currentSeason.toString().padLeft(2,'0')+'E'+epNo.toString().padLeft(2,'0'),
+                          imdbId:imdbId,season:currentSeason,episode:epNo,request:widget.request,onPlay:widget.onPlay,
+                        ))));
+                    },icon:const Icon(Icons.download_for_offline_outlined,color:Colors.white70,size:20)),
+                    Checkbox(value:selected,activeColor:red,onChanged:(v)=>setState(()=>v==true?selectedEpisodes.add(i):selectedEpisodes.remove(i))),
+                  ]),
+                );
+              }),
+            if (selectedEpisodes.isNotEmpty && !selectedAreDownloadable)
+              const Padding(padding:EdgeInsets.only(top:4),child:Text('Bulk download becomes available when an authorised provider supplies direct episode download links.',style:TextStyle(color:muted,fontSize:10))),
+          ],
+          if(m['episodes'] is num) ...[
+            const SizedBox(height:15), Text('${m['episodes']} episodes • ${m['status'] ?? 'Anime'}',style:const TextStyle(color:muted)),
+          ],
+          if(recommendations.isNotEmpty) ...[
+            const SizedBox(height:24), const Text('YOU MAY ALSO LIKE',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w900)),
+            const SizedBox(height:12), SizedBox(height:190, child:ListView.separated(
+              scrollDirection:Axis.horizontal, itemCount:recommendations.length,
+              separatorBuilder:(_,__)=>const SizedBox(width:10),
+              itemBuilder:(_,i) {
+                final rec=Map<String,dynamic>.from(recommendations[i] as Map);
+                return SizedBox(width:112, child:GestureDetector(
+                  onTap:()=>widget.onOpen?.call(rec),
+                  child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                    Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(9),child:Image.network(
+                      '${rec['poster'] ?? ''}',width:112,fit:BoxFit.cover,
+                      errorBuilder:(_,__,___)=>Container(color:panel,child:const Icon(Icons.movie,color:muted))))),
+                    const SizedBox(height:5),Text('${rec['name']}',maxLines:2,overflow:TextOverflow.ellipsis,
+                      style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w700)),
+                  ]),
+                ));
+              },
+            )),
+          ],
+          const SizedBox(height:24),
+          SizedBox(width:double.infinity, child: OutlinedButton.icon(
+            onPressed:toggleSave, icon:Icon(saved?Icons.bookmark:Icons.bookmark_add_outlined),
+            label:Text(saved?'Saved to My List':'Add to My List'),
+          )),
+        ]))),
+      ]));
+  }
+}
+
+Widget _pill(String value) => Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),
+  decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(30)),
+  child:Text(value,style:const TextStyle(color:Colors.white70,fontSize:11,fontWeight:FontWeight.w600)));
+
+
+class NightFlixSettings extends StatefulWidget {
+  final Future<Map<String,dynamic>> Function(String,{Map<String,dynamic>? body}) request;
+  const NightFlixSettings({super.key,required this.request});
+  @override
+  State<NightFlixSettings> createState()=>_NightFlixSettingsState();
+}
+
+class _NightFlixSettingsState extends State<NightFlixSettings> {
+  bool loading=true,saving=false,wifiOnly=false,onMetered=false,tmdbConfigured=false;
+  String apiStatus='Checking';
+  int maxConcurrent=3,speedLimit=0;
+  String downloadDir='Download/NightFlix',cacheDir='';
+  String? error;
+  @override
+  void initState(){super.initState();load();}
+  Future<void> load() async {
+    try{
+      final values=await Future.wait([widget.request('/settings'),widget.request('/health')]);
+      final s=values[0],health=values[1];
+      if(!mounted)return;
+      setState((){
+        maxConcurrent=(s['maxConcurrent'] as num?)?.toInt()??3;
+        speedLimit=(s['speedLimitKBps'] as num?)?.toInt()??0;
+        wifiOnly=s['wifiOnly']==true;onMetered=s['onMetered']==true;
+        downloadDir=(s['downloadDir']??'Download/NightFlix').toString();
+        cacheDir=(s['streamCacheDir']??'').toString();tmdbConfigured=health['tmdbConfigured']==true;apiStatus=health['status']=='ok'?'Connected':'Unavailable';loading=false;error=null;
+      });
+    }catch(_){if(mounted)setState(() { loading=false; apiStatus='Unavailable'; error='Settings could not be loaded.'; });}
+  }
+  Future<void> save() async {
+    setState(()=>saving=true);
+    try{
+      final s=await widget.request('/settings',body:{
+        'maxConcurrent':maxConcurrent,'speedLimitKBps':speedLimit,'wifiOnly':wifiOnly,
+      });
+      if(!mounted)return;
+      setState((){
+        saving=false;maxConcurrent=(s['maxConcurrent'] as num?)?.toInt()??maxConcurrent;
+        speedLimit=(s['speedLimitKBps'] as num?)?.toInt()??speedLimit;
+        wifiOnly=s['wifiOnly']==true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Settings saved on this device.')));
+    }catch(_){if(mounted)setState(()=>saving=false);}
+  }
+  @override
+  Widget build(BuildContext context)=>Scaffold(
+    backgroundColor:bg,
+    appBar:AppBar(backgroundColor:bg,foregroundColor:Colors.white,title:const Text('Settings',style:TextStyle(fontWeight:FontWeight.w800))),
+    body:loading?const Center(child:CircularProgressIndicator(color:red))
+      :ListView(padding:const EdgeInsets.all(16),children:[
+        Container(padding:const EdgeInsets.all(17),decoration:BoxDecoration(
+          borderRadius:BorderRadius.circular(17),gradient:const LinearGradient(
+            colors:[Color(0xFF40121A),Color(0xFF171B24)])),
+          child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('MAKE NIGHTFLIX YOURS',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            SizedBox(height:6),Text('Tune your offline library and network behaviour.',style:TextStyle(color:Colors.white70,fontSize:12)),
+          ])),
+        const SizedBox(height:18),
+        _settingsCard('LOCAL SERVICES',[
+          Row(children:[
+            Icon(Icons.circle,size:9,color:apiStatus=='Connected'?Colors.greenAccent:const Color(0xFFFF777D)),
+            const SizedBox(width:8),Expanded(child:Text('Android API • $apiStatus',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
+            Text('Android',style:const TextStyle(color:muted,fontSize:10)),
+          ]),
+          const SizedBox(height:9),
+          const Text('Catalogue: TMDB + Cinemeta • Anime discovery: AniList • Playback: libmpv/FFmpeg.',
+            style:TextStyle(color:muted,fontSize:11,height:1.4)),
+          const SizedBox(height:6),
+          Text(tmdbConfigured
+            ? 'TMDB API • Connected. Weekly movie and series trends and expanded metadata are enabled.'
+            : 'TMDB API • Not configured. Add the TMDB_API_KEY Actions secret to enable live charts; Cinemeta remains the fallback.',
+            style:const TextStyle(color:muted,fontSize:10,height:1.4)),
+        ]),
+        const SizedBox(height:13),
+        _settingsCard('DOWNLOAD BEHAVIOUR',[
+          Row(children:[
+            const Expanded(child:Text('Simultaneous tasks',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
+            Text('$maxConcurrent',style:const TextStyle(color:Color(0xFFFF777D),fontWeight:FontWeight.w900)),
+          ]),
+          Slider(value:maxConcurrent.toDouble(),min:1,max:10,divisions:9,
+            activeColor:red,onChanged:(v)=>setState(()=>maxConcurrent=v.round())),
+          Row(children:[
+            const Expanded(child:Text('Speed limit',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
+            Text(speedLimit==0?'Unlimited':'$speedLimit KB/s',style:const TextStyle(color:Color(0xFFFF777D),fontWeight:FontWeight.w800)),
+          ]),
+          Slider(value:speedLimit.clamp(0,10000).toDouble(),min:0,max:10000,divisions:40,
+            activeColor:red,onChanged:(v)=>setState(()=>speedLimit=v.round())),
+          SwitchListTile(contentPadding:EdgeInsets.zero,value:wifiOnly,activeThumbColor:red,
+            title:const Text('Wi-Fi only',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+            subtitle:Text(onMetered?'Current network is metered.':'Pause network downloads on mobile data.',
+              style:const TextStyle(color:muted,fontSize:11)),
+            onChanged:(v)=>setState(()=>wifiOnly=v)),
+        ]),
+        const SizedBox(height:13),
+        _settingsCard('STORAGE',[
+          const Text('Download location',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+          const SizedBox(height:5),Text(downloadDir,style:const TextStyle(color:muted,fontSize:11)),
+          const SizedBox(height:12),const Text('Temporary streaming cache',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+          const SizedBox(height:5),Text(cacheDir.isEmpty?'Managed by Android':cacheDir,style:const TextStyle(color:muted,fontSize:11)),
+          const SizedBox(height:8),const Text('Android manages these locations. Folder selection is not available in this build.',
+            style:TextStyle(color:muted,fontSize:10)),
+        ]),
+        const SizedBox(height:18),
+        if(error!=null)Text(error!,style:const TextStyle(color:Color(0xFFFF777D))),
+        SizedBox(height:50,child:FilledButton(
+          onPressed:saving?null:save,style:FilledButton.styleFrom(backgroundColor:red),
+          child:saving?const SizedBox(width:19,height:19,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white))
+            :const Text('Save settings',style:TextStyle(fontWeight:FontWeight.w800)),
+        )),
+        const SizedBox(height:10),
+        Center(child:Text('NIGHTFLIX • ANDROID',style:TextStyle(color:Colors.white.withValues(alpha:.25),fontSize:9,letterSpacing:2))),
+      ]),
+  );
+  Widget _settingsCard(String title,List<Widget> children)=>Container(
+    padding:const EdgeInsets.all(15),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(15)),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(title,style:const TextStyle(color:muted,fontSize:10,fontWeight:FontWeight.w900,letterSpacing:1.4)),
+      const SizedBox(height:14),...children,
+    ]),
+  );
+}
+).hasMatch(rawImdb) ? rawImdb : '';
     final image = (m['background'] ?? m['poster'] ?? '').toString();
     final logo = (m['logo'] ?? '').toString();
     final genres = (m['genres'] is List ? m['genres'] as List : []).map((e) => '$e').toList();
