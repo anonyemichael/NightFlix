@@ -764,6 +764,7 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
     final m = meta ?? widget.item;
     final title = (m['name'] ?? 'Title').toString();
     final image = (m['background'] ?? m['poster'] ?? '').toString();
+    final logo = (m['logo'] ?? '').toString();
     final genres = (m['genres'] is List ? m['genres'] as List : []).map((e) => '$e').toList();
     final cast = (m['cast'] is List ? m['cast'] as List : []).map((e) => '$e').toList();
     final studios = (m['studios'] is List ? m['studios'] as List : []).map((e) => '$e').toList();
@@ -785,8 +786,12 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
             const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
               colors:[Color(0x22000000),bg], stops:[.2,1]))),
             Align(alignment:Alignment.bottomLeft, child:Padding(padding:const EdgeInsets.fromLTRB(18,0,18,22),
-              child:Text(title, maxLines:3, overflow:TextOverflow.ellipsis,
-                style:const TextStyle(color:Colors.white,fontSize:27,fontWeight:FontWeight.w900)))),
+              child:logo.isNotEmpty
+                ? Image.network(logo,width:210,height:76,alignment:Alignment.centerLeft,fit:BoxFit.contain,
+                    errorBuilder:(_,__,___)=>Text(title,maxLines:3,overflow:TextOverflow.ellipsis,
+                      style:const TextStyle(color:Colors.white,fontSize:27,fontWeight:FontWeight.w900)))
+                : Text(title, maxLines:3, overflow:TextOverflow.ellipsis,
+                    style:const TextStyle(color:Colors.white,fontSize:27,fontWeight:FontWeight.w900)))),
           ]))),
         SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(18,8,18,30), child:Column(crossAxisAlignment:CrossAxisAlignment.start, children:[
           Wrap(spacing:8, runSpacing:8, children:[
