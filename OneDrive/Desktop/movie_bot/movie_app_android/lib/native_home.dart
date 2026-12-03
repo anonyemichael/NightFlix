@@ -136,7 +136,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   void openDetails(Map<String, dynamic> item) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => NightFlixDetails(
       item: item, isSaved: saved.any((x) => '${x['id']}' == '${item['id']}'),
-      onSave: () => toggleSaved(item),
+      onSave: () => toggleSaved(item), onOpen: openDetails,
     )));
   }
 
@@ -707,7 +707,8 @@ class NightFlixDetails extends StatefulWidget {
   final Map<String, dynamic> item;
   final bool isSaved;
   final VoidCallback onSave;
-  const NightFlixDetails({super.key, required this.item, required this.isSaved, required this.onSave});
+  final void Function(Map<String,dynamic>)? onOpen;
+  const NightFlixDetails({super.key, required this.item, required this.isSaved, required this.onSave, this.onOpen});
   @override
   State<NightFlixDetails> createState() => _NightFlixDetailsState();
 }
@@ -715,6 +716,7 @@ class NightFlixDetails extends StatefulWidget {
 class _NightFlixDetailsState extends State<NightFlixDetails> {
   Map<String, dynamic>? meta;
   bool loading = true, saved = false;
+  int? selectedSeason;
   String? message;
   @override
   void initState() { super.initState(); saved = widget.isSaved; load(); }
@@ -761,6 +763,9 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
     final tags = (m['tags'] is List ? m['tags'] as List : []);
     final recommendations = (m['recommendations'] is List ? m['recommendations'] as List : []);
     final episodes = (m['episodes'] is List ? m['episodes'] as List : []);
+    final seasonNumbers = episodes.whereType<Map>().map((e)=>int.tryParse('${e['season']}')??1).toSet().toList()..sort();
+    final currentSeason = selectedSeason ?? (seasonNumbers.isNotEmpty ? seasonNumbers.first : 1);
+    final seasonEpisodes = episodes.where((e)=>e is Map && (int.tryParse('${e['season']}')??1)==currentSeason).toList();
     return Scaffold(backgroundColor:bg, body: loading
       ? const Center(child:CircularProgressIndicator(color:red))
       : CustomScrollView(slivers: [
@@ -820,7 +825,12 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
           if(episodes.isNotEmpty) ...[
             const SizedBox(height:24), const Text('EPISODES & SEASONS',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w900)),
             const SizedBox(height:9),
-            for(final e in episodes.take(40)) ListTile(
+            if(seasonNumbers.length>1) Align(alignment:Alignment.centerLeft,child:DropdownButton<int>(
+              value:currentSeason,dropdownColor:panel,style:const TextStyle(color:Colors.white),
+              items:seasonNumbers.map((s)=>DropdownMenuItem(value:s,child:Text('Season $s'))).toList(),
+              onChanged:(v)=>setState(()=>selectedSeason=v),
+            )),
+            for(final e in seasonEpisodes.take(60)) ListTile(
               contentPadding:EdgeInsets.zero, leading:ClipRRect(borderRadius:BorderRadius.circular(7), child:SizedBox(width:92,height:58,
                 child:(e is Map && (e['thumbnail']??'').toString().isNotEmpty)
                   ? Image.network('${e['thumbnail']}',fit:BoxFit.cover,errorBuilder:(_,__,___)=>Container(color:panel))
@@ -842,8 +852,7 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
               itemBuilder:(_,i) {
                 final rec=Map<String,dynamic>.from(recommendations[i] as Map);
                 return SizedBox(width:112, child:GestureDetector(
-                  onTap:()=>Navigator.of(context).pushReplacement(MaterialPageRoute(builder:(_)=>NightFlixDetails(
-                    item:rec,isSaved:false,onSave:widget.onSave))),
+                  onTap:()=>widget.onOpen?.call(rec),
                   child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                     Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(9),child:Image.network(
                       '${rec['poster'] ?? ''}',width:112,fit:BoxFit.cover,
