@@ -100,7 +100,7 @@ class Sources {
   // AniList metadata catalogue for anime discovery (never resolves video sources).
   Future<Map<String, dynamic>> animeCatalog({
     int page = 1, int perPage = 24, String? search, String? season,
-    int? seasonYear, String sort = 'TRENDING_DESC', String? genre, String? format,
+    int? seasonYear, String sort = 'TRENDING_DESC', String? genre, String? format, String? status,
   }) async {
     const gql = r'''
 query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
@@ -108,7 +108,7 @@ query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
   Page(page: $page, perPage: $perPage) {
     pageInfo { currentPage hasNextPage total }
     media(type: ANIME, search: $search, season: $season, seasonYear: $seasonYear,
-          sort: $sort, genre: $genre, format: $format) {
+          sort: $sort, genre: $genre, format: $format, status: $status) {
       id title { romaji english native } description(asHtml: false)
       episodes status averageScore popularity genres countryOfOrigin
       format season seasonYear startDate { year }
@@ -125,6 +125,7 @@ query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
       if (seasonYear != null) variables['seasonYear'] = seasonYear;
       if (genre != null && genre.isNotEmpty) variables['genre'] = genre;
       if (format != null && format.isNotEmpty) variables['format'] = format;
+      if (status != null && status.isNotEmpty) variables['status'] = status;
       final req = await _http.postUrl(Uri.parse('https://graphql.anilist.co')).timeout(const Duration(seconds: 15));
       req.headers.contentType = ContentType.json;
       req.write(jsonEncode({'query': gql, 'variables': variables}));
