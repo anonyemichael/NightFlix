@@ -104,7 +104,7 @@ class Sources {
   }) async {
     const gql = r'''
 query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
-       $seasonYear: Int, $sort: [MediaSort], $genre: String, $format: MediaFormat) {
+       $seasonYear: Int, $sort: [MediaSort], $genre: String, $format: MediaFormat, $status: MediaStatus) {
   Page(page: $page, perPage: $perPage) {
     pageInfo { currentPage hasNextPage total }
     media(type: ANIME, search: $search, season: $season, seasonYear: $seasonYear,
