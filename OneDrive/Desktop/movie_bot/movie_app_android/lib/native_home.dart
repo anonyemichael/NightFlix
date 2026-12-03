@@ -430,7 +430,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
                     icon:const Icon(Icons.play_circle_fill,color:Colors.white,size:29))
                   else if(d['canPlayWhileDownloading']==true)
                     IconButton(tooltip:'Watch while downloading',onPressed:()=>openDownloaded(d),
-                      icon:const Icon(Icons.play_circle_outline,color:Colors.white,size:27))
+                      icon:const Icon(Icons.play_circle_outline,color:Colors.white,size:27)),
                   if(!complete && d['canPause'] != false &&
                     (status=='paused' || status=='downloading' || status=='connecting' || status=='queued'))
                     IconButton(tooltip:status=='paused'?'Resume':'Pause',
