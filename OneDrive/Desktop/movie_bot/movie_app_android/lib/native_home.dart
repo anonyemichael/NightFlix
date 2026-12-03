@@ -22,6 +22,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   bool loading = true, loadingMore = false;
   String? error;
   List<Map<String, dynamic>> movies = [], shows = [], downloads = [], saved = [];
+  Map<String, dynamic> downloadStats = {};
   final query = TextEditingController();
   final scroll = ScrollController();
   Timer? timer;
@@ -121,8 +122,15 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   Future<void> loadDownloads() async {
     try {
       final r = await request('/downloads');
-      if (mounted) setState(() => downloads = List<Map<String, dynamic>>.from(r['downloads'] ?? []));
+      if (mounted) setState(() {
+        downloads = List<Map<String, dynamic>>.from(r['downloads'] ?? []);
+        downloadStats = Map<String, dynamic>.from(r['stats'] ?? {});
+      });
     } catch (_) {}
+  }
+
+  void openSettings() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => NightFlixSettings(request: request)));
   }
 
   void openDetails(Map<String, dynamic> item) {
@@ -157,7 +165,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
     ),
   );
 
-  Widget header(String subtitle, {bool showRefresh = true}) => Padding(
+  Widget header(String subtitle, {bool showRefresh = true, bool showSettings = false}) => Padding(
     padding: const EdgeInsets.fromLTRB(17, 15, 17, 12),
     child: Row(children: [
       Container(
@@ -182,11 +190,12 @@ class _NightFlixHomeState extends State<NightFlixHome> {
         Text(subtitle, style: const TextStyle(color: muted, fontSize: 11)),
       ])),
       if (showRefresh) IconButton(onPressed: () => loadCatalog(reset: true), icon: const Icon(Icons.refresh, color: Colors.white70)),
+      if (showSettings) IconButton(tooltip: 'Settings', onPressed: openSettings, icon: const Icon(Icons.settings_outlined, color: Colors.white70)),
     ]),
   );
 
   Widget homePage() => CustomScrollView(controller: scroll, slivers: [
-    SliverToBoxAdapter(child: header('Movies • Series • Anime')),
+    SliverToBoxAdapter(child: header('Movies • Series • Anime', showSettings: true)),
     SliverToBoxAdapter(child: _chips(['For You', 'Trending', 'Movies', 'Series', 'New Releases'], homeCategory, (v) {
       setState(() => homeCategory = v);
       if (v == 'Movies') loadCatalog(reset: true, kind: 'movie');
@@ -384,9 +393,11 @@ class _ExplorePageState extends State<ExplorePage> {
     if (!next) { page = 0; results = []; }
     setState(() => loading = true);
     try {
-      final kinds = kind == 'all' ? ['movie','series'] : [kind];
+      final kinds = kind == 'all' ? ['movie','series','anime'] : [kind];
       final fetched = await Future.wait(kinds.map((k) => widget.request(
-        '/catalog?kind=$k&skip=${page * 20}${controller.text.trim().isEmpty ? '' : '&query=${Uri.encodeQueryComponent(controller.text.trim())}'}',
+        k == 'anime'
+          ? '/anime/catalog?page=${page + 1}&perPage=24${controller.text.trim().isEmpty ? '' : '&query=${Uri.encodeQueryComponent(controller.text.trim())}'}'
+          : '/catalog?kind=$k&skip=${page * 20}${controller.text.trim().isEmpty ? '' : '&query=${Uri.encodeQueryComponent(controller.text.trim())}'}',
       )));
       final items = fetched.expand((r) => List<Map<String, dynamic>>.from(r['metas'] ?? [])).toList();
       final filtered = items.where((m) {
@@ -428,7 +439,7 @@ class _ExplorePageState extends State<ExplorePage> {
     )),
     const SizedBox(height: 10),
     SizedBox(height: 44, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 15), children: [
-      _filter('Type', kind, ['all','movie','series'], (v) => kind=v),
+      _filter('Type', kind, ['all','movie','series','anime'], (v) => kind=v),
       _filter('Genre', genre, genres, (v) => genre=v),
       _filter('Country', country, countries, (v) => country=v),
       _filter('Sort', sort, ['Relevance','Newest','Highest rated'], (v) => sort=v),
@@ -616,7 +627,14 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
     try {
       Map<String,dynamic> result;
       if (id.startsWith('anilist:')) {
-        result = widget.item;
+        final client = HttpClient();
+        try {
+          final animeId = id.substring('anilist:'.length);
+          final res = await client.getUrl(Uri.parse('$api/anime/meta/$animeId'));
+          final response = await (await res.close()).transform(utf8.decoder).join();
+          final full = Map<String,dynamic>.from(jsonDecode(response) as Map);
+          result = full.isEmpty ? widget.item : full;
+        } finally { client.close(force:true); }
       } else if (RegExp(r'^tt\d+$').hasMatch(id)) {
         final kind = widget.item['type'] == 'series' ? 'series' : 'movie';
         final client = HttpClient();
@@ -639,6 +657,10 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
     final image = (m['background'] ?? m['poster'] ?? '').toString();
     final genres = (m['genres'] is List ? m['genres'] as List : []).map((e) => '$e').toList();
     final cast = (m['cast'] is List ? m['cast'] as List : []).map((e) => '$e').toList();
+    final studios = (m['studios'] is List ? m['studios'] as List : []).map((e) => '$e').toList();
+    final staff = (m['staff'] is List ? m['staff'] as List : []);
+    final tags = (m['tags'] is List ? m['tags'] as List : []);
+    final recommendations = (m['recommendations'] is List ? m['recommendations'] as List : []);
     final episodes = (m['episodes'] is List ? m['episodes'] as List : []);
     return Scaffold(backgroundColor:bg, body: loading
       ? const Center(child:CircularProgressIndicator(color:red))
@@ -677,6 +699,25 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
           if(m['director']!=null) ...[
             const SizedBox(height:16), Text('Director  ${m['director']}',style:const TextStyle(color:Colors.white70)),
           ],
+          if(studios.isNotEmpty) ...[
+            const SizedBox(height:18), const Text('STUDIOS',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            const SizedBox(height:8), Wrap(spacing:7,children:studios.map((s)=>_pill(s)).toList()),
+          ],
+          if(staff.isNotEmpty) ...[
+            const SizedBox(height:18), const Text('CREW',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            const SizedBox(height:8),
+            for(final person in staff.take(8)) if(person is Map) Padding(
+              padding:const EdgeInsets.only(bottom:6),
+              child:Text('${person['name'] ?? 'Crew'}  •  ${person['role'] ?? ''}',style:const TextStyle(color:Colors.white70)),
+            ),
+          ],
+          if(tags.isNotEmpty) ...[
+            const SizedBox(height:18), const Text('TAGS',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            const SizedBox(height:8), Wrap(spacing:7,runSpacing:7,children:tags.take(12).whereType<Map>().map((t)=>_pill('${t['name']}')).toList()),
+          ],
+          if(m['trailer'] is Map) ...[
+            const SizedBox(height:14), _pill('Trailer available: ${(m['trailer'] as Map)['site'] ?? 'Video'}'),
+          ],
           if(episodes.isNotEmpty) ...[
             const SizedBox(height:24), const Text('EPISODES & SEASONS',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w900)),
             const SizedBox(height:9),
@@ -693,6 +734,27 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
           ],
           if(m['episodes'] is num) ...[
             const SizedBox(height:15), Text('${m['episodes']} episodes • ${m['status'] ?? 'Anime'}',style:const TextStyle(color:muted)),
+          ],
+          if(recommendations.isNotEmpty) ...[
+            const SizedBox(height:24), const Text('YOU MAY ALSO LIKE',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w900)),
+            const SizedBox(height:12), SizedBox(height:190, child:ListView.separated(
+              scrollDirection:Axis.horizontal, itemCount:recommendations.length,
+              separatorBuilder:(_,__)=>const SizedBox(width:10),
+              itemBuilder:(_,i) {
+                final rec=Map<String,dynamic>.from(recommendations[i] as Map);
+                return SizedBox(width:112, child:GestureDetector(
+                  onTap:()=>Navigator.of(context).pushReplacement(MaterialPageRoute(builder:(_)=>NightFlixDetails(
+                    item:rec,isSaved:false,onSave:widget.onSave))),
+                  child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                    Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(9),child:Image.network(
+                      '${rec['poster'] ?? ''}',width:112,fit:BoxFit.cover,
+                      errorBuilder:(_,__,___)=>Container(color:panel,child:const Icon(Icons.movie,color:muted))))),
+                    const SizedBox(height:5),Text('${rec['name']}',maxLines:2,overflow:TextOverflow.ellipsis,
+                      style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w700)),
+                  ]),
+                ));
+              },
+            )),
           ],
           const SizedBox(height:24),
           SizedBox(width:double.infinity, child: OutlinedButton.icon(
