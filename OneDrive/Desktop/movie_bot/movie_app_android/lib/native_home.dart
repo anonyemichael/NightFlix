@@ -905,6 +905,7 @@ class NightFlixSettings extends StatefulWidget {
 
 class _NightFlixSettingsState extends State<NightFlixSettings> {
   bool loading=true,saving=false,wifiOnly=false,onMetered=false;
+  String apiStatus='Checking';
   int maxConcurrent=3,speedLimit=0;
   String downloadDir='Download/NightFlix',cacheDir='';
   String? error;
@@ -912,16 +913,17 @@ class _NightFlixSettingsState extends State<NightFlixSettings> {
   void initState(){super.initState();load();}
   Future<void> load() async {
     try{
-      final s=await widget.request('/settings');
+      final values=await Future.wait([widget.request('/settings'),widget.request('/health')]);
+      final s=values[0],health=values[1];
       if(!mounted)return;
       setState((){
         maxConcurrent=(s['maxConcurrent'] as num?)?.toInt()??3;
         speedLimit=(s['speedLimitKBps'] as num?)?.toInt()??0;
         wifiOnly=s['wifiOnly']==true;onMetered=s['onMetered']==true;
         downloadDir=(s['downloadDir']??'Download/NightFlix').toString();
-        cacheDir=(s['streamCacheDir']??'').toString();loading=false;error=null;
+        cacheDir=(s['streamCacheDir']??'').toString();apiStatus=health['status']=='ok'?'Connected':'Unavailable';loading=false;error=null;
       });
-    }catch(_){if(mounted)setState(() { loading=false; error='Settings could not be loaded.'; });}
+    }catch(_){if(mounted)setState(() { loading=false; apiStatus='Unavailable'; error='Settings could not be loaded.'; });}
   }
   Future<void> save() async {
     setState(()=>saving=true);
@@ -952,6 +954,20 @@ class _NightFlixSettingsState extends State<NightFlixSettings> {
             SizedBox(height:6),Text('Tune your offline library and network behaviour.',style:TextStyle(color:Colors.white70,fontSize:12)),
           ])),
         const SizedBox(height:18),
+        _settingsCard('LOCAL SERVICES',[
+          Row(children:[
+            Icon(Icons.circle,size:9,color:apiStatus=='Connected'?Colors.greenAccent:const Color(0xFFFF777D)),
+            const SizedBox(width:8),Expanded(child:Text('Android API • $apiStatus',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
+            Text('Android',style:const TextStyle(color:muted,fontSize:10)),
+          ]),
+          const SizedBox(height:9),
+          const Text('Catalogue: Cinemeta • Anime discovery: AniList • Playback: native media player.',
+            style:TextStyle(color:muted,fontSize:11,height:1.4)),
+          const SizedBox(height:6),
+          const Text('Live movie/series trend charts require the desktop TMDB service key; the Android build does not currently have that key.',
+            style:TextStyle(color:muted,fontSize:10,height:1.4)),
+        ]),
+        const SizedBox(height:13),
         _settingsCard('DOWNLOAD BEHAVIOUR',[
           Row(children:[
             const Expanded(child:Text('Simultaneous tasks',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
