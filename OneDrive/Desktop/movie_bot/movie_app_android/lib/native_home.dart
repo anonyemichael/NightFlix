@@ -235,15 +235,18 @@ class _NightFlixHomeState extends State<NightFlixHome> {
         _posterGrid(movies)
       else if (homeCategory == 'Series')
         _posterGrid(shows)
-      else ...[
-        if (movies.isNotEmpty) SliverToBoxAdapter(child: section(tmdbActive ? 'Trending movies' : 'Popular movies', movies)),
-        if (shows.isNotEmpty) SliverToBoxAdapter(child: section(tmdbActive ? 'Trending series' : 'Popular series', shows)),
-      ],
-      SliverToBoxAdapter(child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Center(child: loadingMore ? const CircularProgressIndicator(color: red)
-          : OutlinedButton.icon(onPressed: loadMore, icon: const Icon(Icons.expand_more), label: const Text('Load more titles'))),
-      )),
+      else
+        _posterGrid(allTitles),
+      if (loadingMore)
+        const SliverToBoxAdapter(child: Padding(
+          padding: EdgeInsets.all(22),
+          child: Center(child: CircularProgressIndicator(color: red)),
+        )),
+      if (!loadingMore && !(moreMovies || moreSeries) && allTitles.isNotEmpty)
+        const SliverToBoxAdapter(child: Padding(
+          padding: EdgeInsets.all(20),
+          child: Center(child: Text('You are all caught up.', style: TextStyle(color: muted))),
+        )),
     ],
   ]);
 
