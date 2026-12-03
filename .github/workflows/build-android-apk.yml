@@ -63,7 +63,7 @@ jobs:
         run: flutter test
 
       - name: Build installable debug APK
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter build apk --debug
 
