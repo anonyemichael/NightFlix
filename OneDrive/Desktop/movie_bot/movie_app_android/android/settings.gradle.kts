@@ -19,9 +19,9 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    // Flutter 3.50 requires AGP 9.1.1+ and Kotlin Gradle Plugin 2.4.10+.
+    // Flutter 3.50 minimum: AGP 9.1.1 and Gradle 9.3.1.
+    // Kotlin is supplied by AGP 9 built-in Kotlin support.
     id("com.android.application") version "9.1.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.4.10" apply false
 }
 
 include(":app")
