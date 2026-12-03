@@ -423,7 +423,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
                     Text((d['name'] ?? 'Download').toString(),maxLines:2,overflow:TextOverflow.ellipsis,
                       style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
                     const SizedBox(height:4),
-                    Text('${d['folder'] ?? d['kind'] ?? 'Video'} • $status',
+                    Text('${d['engine'] ?? d['folder'] ?? d['kind'] ?? 'Video'} • $status',
                       style:TextStyle(color:failed?const Color(0xFFFF777D):muted,fontSize:11)),
                   ])),
                   if(complete) IconButton(tooltip:'Play local file',onPressed:()=>openDownloaded(d),
@@ -1115,7 +1115,7 @@ class _NightFlixSettingsState extends State<NightFlixSettings> {
             Text('Android',style:const TextStyle(color:muted,fontSize:10)),
           ]),
           const SizedBox(height:9),
-          const Text('Catalogue: Cinemeta • Anime discovery: AniList • Playback: native media player.',
+          const Text('Catalogue: TMDB + Cinemeta • Anime discovery: AniList • Playback: libmpv/FFmpeg.',
             style:TextStyle(color:muted,fontSize:11,height:1.4)),
           const SizedBox(height:6),
           Text(tmdbConfigured
