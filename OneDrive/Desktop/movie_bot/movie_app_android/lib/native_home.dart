@@ -12,7 +12,8 @@ const muted = Color(0xFF9AA3B2);
 
 class NightFlixHome extends StatefulWidget {
   final void Function(String, String) onPlay;
-  const NightFlixHome({super.key, required this.onPlay});
+  final bool testMode;
+  const NightFlixHome({super.key, required this.onPlay, this.testMode = false});
   @override
   State<NightFlixHome> createState() => _NightFlixHomeState();
 }
@@ -47,11 +48,13 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   @override
   void initState() {
     super.initState();
-    loadCatalog(reset: true);
-    loadDownloads();
-    loadSaved();
+    if (!widget.testMode) {
+      loadCatalog(reset: true);
+      loadDownloads();
+      loadSaved();
+      timer = Timer.periodic(const Duration(seconds: 8), (_) { if (tab == 4) loadDownloads(); });
+    }
     scroll.addListener(_onScroll);
-    timer = Timer.periodic(const Duration(seconds: 8), (_) { if (tab == 4) loadDownloads(); });
   }
 
   @override
@@ -146,7 +149,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: bg,
     body: SafeArea(child: IndexedStack(index: tab, children: [
-      homePage(), searchPage(), AnimePage(onOpen: openDetails, request: request),
+      homePage(), searchPage(), AnimePage(onOpen: openDetails, request: request, enabled: !widget.testMode),
       savedPage(), downloadsPage(),
     ])),
     bottomNavigationBar: NavigationBar(
@@ -585,7 +588,8 @@ class _ExplorePageState extends State<ExplorePage> {
 class AnimePage extends StatefulWidget {
   final void Function(Map<String, dynamic>) onOpen;
   final Future<Map<String, dynamic>> Function(String) request;
-  const AnimePage({super.key, required this.onOpen, required this.request});
+  final bool enabled;
+  const AnimePage({super.key, required this.onOpen, required this.request, this.enabled = true});
   @override
   State<AnimePage> createState() => _AnimePageState();
 }
@@ -605,7 +609,7 @@ class _AnimePageState extends State<AnimePage> {
     if (m <= 3) return 'WINTER'; if (m <= 6) return 'SPRING'; if (m <= 9) return 'SUMMER'; return 'FALL';
   }
   @override
-  void initState() { super.initState(); scroll.addListener(_onScroll); load(reset: true); }
+  void initState() { super.initState(); scroll.addListener(_onScroll); if (widget.enabled) load(reset: true); }
   @override
   void dispose() { scroll.dispose(); query.dispose(); super.dispose(); }
   void _onScroll() { if (scroll.hasClients && scroll.position.extentAfter < 600) load(); }
