@@ -1051,15 +1051,13 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
                     style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
                   subtitle:Text('S${e['season']??currentSeason} • E${e['episode']??'—'}',style:const TextStyle(color:muted,fontSize:11)),
                   trailing:Row(mainAxisSize:MainAxisSize.min,children:[
-                    IconButton(tooltip:'Watch or download episode',onPressed:() {
-                      final epNo=int.tryParse('${e['episode'] ?? ''}') ?? 0;
-                      if(epNo<1 || imdbId.isEmpty)return;
-                      showModalBottomSheet<void>(context:context,backgroundColor:const Color(0xFF11151D),
-                        builder:(ctx)=>SafeArea(child:Padding(padding:const EdgeInsets.all(18),child:TitleMediaActions(
-                          title:title+' S'+currentSeason.toString().padLeft(2,'0')+'E'+epNo.toString().padLeft(2,'0'),
-                          imdbId:imdbId,season:currentSeason,episode:epNo,request:widget.request,onPlay:widget.onPlay,
-                        ))));
-                    },icon:const Icon(Icons.download_for_offline_outlined,color:Colors.white70,size:20)),
+                    TitleMediaActions(
+                      compact:true,
+                      title:title+' S'+currentSeason.toString().padLeft(2,'0')+'E'+(int.tryParse('${e['episode'] ?? ''}') ?? 0).toString().padLeft(2,'0'),
+                      imdbId:imdbId,season:currentSeason,
+                      episode:int.tryParse('${e['episode'] ?? ''}') ?? 0,
+                      request:widget.request,onPlay:widget.onPlay,
+                    ),
                     Checkbox(value:selected,activeColor:red,onChanged:(v)=>setState(()=>v==true?selectedEpisodes.add(i):selectedEpisodes.remove(i))),
                   ]),
                 );
