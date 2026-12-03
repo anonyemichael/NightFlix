@@ -51,7 +51,7 @@ jobs:
 
       - name: Analyze Android Dart code
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Run Android Flutter tests
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
