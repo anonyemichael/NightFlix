@@ -86,7 +86,7 @@ class Sources {
         ? ''
         : '/search=${Uri.encodeComponent(query.trim())}';
     try {
-      final data = await getJson('https://v3-cinemeta.strem.io/catalog/$safeKind/top$search.json?skip=${skip.clamp(0, 500)}');
+      final data = await getJson('https://v3-cinemeta.strem.io/catalog/$safeKind/top$search.json?skip=${skip.clamp(0, 5000)}');
       return ((data['metas'] as List?) ?? [])
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
