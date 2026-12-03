@@ -160,8 +160,22 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   Widget header(String subtitle, {bool showRefresh = true}) => Padding(
     padding: const EdgeInsets.fromLTRB(17, 15, 17, 12),
     child: Row(children: [
-      Container(width: 40, height: 40, decoration: BoxDecoration(color: red, borderRadius: BorderRadius.circular(12)),
-        child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 31)),
+      Container(
+        width: 43, height: 43,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(13),
+          boxShadow: [BoxShadow(color: red.withValues(alpha: .22), blurRadius: 15, spreadRadius: 1)],
+          border: Border.all(color: Colors.white.withValues(alpha: .12)),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.asset('assets/branding/app_icon.png', fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const ColoredBox(
+              color: red, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 31),
+            ),
+          ),
+        ),
+      ),
       const SizedBox(width: 10),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('NIGHTFLIX', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
