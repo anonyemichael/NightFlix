@@ -1,0 +1,62 @@
+name: Build NightFlix Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "OneDrive/Desktop/movie_bot/movie_app_android/**"
+      - "OneDrive/Desktop/movie_bot/movie_download_engine/**"
+      - ".github/workflows/build-android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # The Android project does not currently track Gradle wrapper scripts.
+      # Generate a clean wrapper scaffold and copy only the wrapper launcher
+      # and JAR, preserving this project's existing Gradle configuration.
+      - name: Restore Gradle wrapper files
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        shell: bash
+        run: |
+          temp_dir="$(mktemp -d)"
+          flutter create --platforms=android --project-name wrapper_seed "$temp_dir/wrapper_seed"
+          cp "$temp_dir/wrapper_seed/android/gradlew" android/gradlew
+          cp "$temp_dir/wrapper_seed/android/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/gradle-wrapper.jar
+          chmod +x android/gradlew
+          rm -rf "$temp_dir"
+
+      - name: Install Flutter dependencies
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        run: flutter pub get
+
+      - name: Build installable debug APK
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        run: flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NightFlix-Android-APK
+          path: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
