@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'widgets/title_media_actions.dart';
@@ -189,32 +190,53 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   );
 
   Widget header(String subtitle, {bool showRefresh = true, bool showSettings = false}) => Padding(
-    padding: const EdgeInsets.fromLTRB(17, 15, 17, 12),
-    child: Row(children: [
-      Container(
-        width: 43, height: 43,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(13),
-          boxShadow: [BoxShadow(color: red.withValues(alpha: .22), blurRadius: 15, spreadRadius: 1)],
-          border: Border.all(color: Colors.white.withValues(alpha: .12)),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Image.asset('assets/branding/app_icon.png', fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const ColoredBox(
-              color: red, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 31),
+    padding: const EdgeInsets.fromLTRB(15, 12, 15, 12),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: .055),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withValues(alpha: .12)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Colors.white.withValues(alpha: .075), Colors.white.withValues(alpha: .018)],
             ),
           ),
+          child: Row(children: [
+            Container(
+              width: 40, height: 40,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white.withValues(alpha: .14)),
+                boxShadow: [BoxShadow(color: red.withValues(alpha: .16), blurRadius: 14)],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                child: Image.asset('assets/branding/app_icon.png', fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const ColoredBox(
+                    color: red, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 28),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('NIGHTFLIX', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1.35)),
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: muted, fontSize: 10)),
+            ])),
+            if (showRefresh) IconButton(visualDensity: VisualDensity.compact,
+              onPressed: () => loadCatalog(reset: true), icon: const Icon(Icons.refresh, color: Colors.white70)),
+            if (showSettings) IconButton(visualDensity: VisualDensity.compact, tooltip: 'Settings',
+              onPressed: openSettings, icon: const Icon(Icons.settings_outlined, color: Colors.white70)),
+          ]),
         ),
       ),
-      const SizedBox(width: 10),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('NIGHTFLIX', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
-        Text(subtitle, style: const TextStyle(color: muted, fontSize: 11)),
-      ])),
-      if (showRefresh) IconButton(onPressed: () => loadCatalog(reset: true), icon: const Icon(Icons.refresh, color: Colors.white70)),
-      if (showSettings) IconButton(tooltip: 'Settings', onPressed: openSettings, icon: const Icon(Icons.settings_outlined, color: Colors.white70)),
-    ]),
+    ),
   );
 
   Widget homePage() => CustomScrollView(controller: scroll, slivers: [
