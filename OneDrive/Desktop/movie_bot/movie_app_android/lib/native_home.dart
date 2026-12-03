@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const api = 'http://127.0.0.1:8000/api';
 const bg = Color(0xFF090B10);
 const panel = Color(0xFF171B24);
 const red = Color(0xFFE50914);
+const muted = Color(0xFF9AA3B2);
 
 class NightFlixHome extends StatefulWidget {
   final void Function(String, String) onPlay;
@@ -17,21 +19,14 @@ class NightFlixHome extends StatefulWidget {
 
 class _NightFlixHomeState extends State<NightFlixHome> {
   int tab = 0;
-  bool loading = true;
+  bool loading = true, loadingMore = false;
   String? error;
-  List<Map<String, dynamic>> movies = [], shows = [], downloads = [];
+  List<Map<String, dynamic>> movies = [], shows = [], downloads = [], saved = [];
   final query = TextEditingController();
+  final scroll = ScrollController();
   Timer? timer;
-
-  @override
-  void initState() {
-    super.initState();
-    loadCatalog();
-    loadDownloads();
-    timer = Timer.periodic(const Duration(seconds: 6), (_) { if (tab == 2) loadDownloads(); });
-  }
-  @override
-  void dispose() { timer?.cancel(); query.dispose(); super.dispose(); }
+  int movieSkip = 0, seriesSkip = 0;
+  String homeCategory = 'For You';
 
   Future<Map<String, dynamic>> request(String path, {Map<String, dynamic>? body}) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
@@ -39,30 +34,85 @@ class _NightFlixHomeState extends State<NightFlixHome> {
       final uri = Uri.parse(api + path);
       final req = body == null ? await client.getUrl(uri) : await client.postUrl(uri);
       if (body != null) { req.headers.contentType = ContentType.json; req.write(jsonEncode(body)); }
-      final res = await req.close().timeout(const Duration(seconds: 25));
+      final res = await req.close().timeout(const Duration(seconds: 30));
       final raw = await utf8.decoder.bind(res).join();
-      if (res.statusCode < 200 || res.statusCode >= 300) throw HttpException('HTTP ' + res.statusCode.toString());
+      if (res.statusCode < 200 || res.statusCode >= 300) throw HttpException('HTTP ${res.statusCode}');
       return Map<String, dynamic>.from(jsonDecode(raw) as Map);
     } finally { client.close(force: true); }
   }
 
-  Future<void> loadCatalog({String? search}) async {
-    if (mounted) setState(() { loading = true; error = null; });
+  @override
+  void initState() {
+    super.initState();
+    loadCatalog(reset: true);
+    loadDownloads();
+    loadSaved();
+    scroll.addListener(_onScroll);
+    timer = Timer.periodic(const Duration(seconds: 8), (_) { if (tab == 4) loadDownloads(); });
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel(); scroll.dispose(); query.dispose(); super.dispose();
+  }
+
+  void _onScroll() {
+    if (scroll.hasClients && scroll.position.extentAfter < 650) loadMore();
+  }
+
+  Future<void> loadSaved() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList('nightflix_my_list') ?? [];
+    if (!mounted) return;
+    setState(() => saved = raw.map((s) => Map<String, dynamic>.from(jsonDecode(s) as Map)).toList());
+  }
+
+  Future<void> toggleSaved(Map<String, dynamic> item) async {
+    final id = (item['id'] ?? '').toString();
+    final exists = saved.any((x) => (x['id'] ?? '').toString() == id);
+    final next = [...saved.where((x) => (x['id'] ?? '').toString() != id)];
+    if (!exists) next.insert(0, item);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('nightflix_my_list', next.map(jsonEncode).toList());
+    if (mounted) setState(() => saved = next);
+  }
+
+  Future<void> loadCatalog({bool reset = false, String? search, String? kind}) async {
+    if (reset) {
+      movieSkip = 0; seriesSkip = 0;
+      if (mounted) setState(() { movies = []; shows = []; loading = true; error = null; });
+    }
     try {
-      final suffix = search == null || search.trim().isEmpty ? '' : '&query=' + Uri.encodeQueryComponent(search.trim());
-      final results = await Future.wait([
-        request('/catalog?kind=movie' + suffix),
-        request('/catalog?kind=series' + suffix),
-      ]);
+      final kinds = kind == null ? ['movie', 'series'] : [kind];
+      final results = await Future.wait(kinds.map((k) => request(
+        '/catalog?kind=$k&skip=${k == 'movie' ? movieSkip : seriesSkip}'
+        '${search == null || search.trim().isEmpty ? '' : '&query=${Uri.encodeQueryComponent(search.trim())}'}',
+      )));
       if (!mounted) return;
       setState(() {
-        movies = List<Map<String, dynamic>>.from(results[0]['metas'] ?? []);
-        shows = List<Map<String, dynamic>>.from(results[1]['metas'] ?? []);
-        loading = false;
+        for (var i = 0; i < kinds.length; i++) {
+          final k = kinds[i];
+          final items = List<Map<String, dynamic>>.from(results[i]['metas'] ?? []);
+          if (k == 'movie') { movies = reset ? items : _merge(movies, items); movieSkip += items.length; }
+          else { shows = reset ? items : _merge(shows, items); seriesSkip += items.length; }
+        }
+        loading = false; loadingMore = false;
       });
     } catch (_) {
-      if (mounted) setState(() { loading = false; error = 'Could not load titles. Check your connection and retry.'; });
+      if (!mounted) return;
+      setState(() { loading = false; loadingMore = false; error = 'Could not load the catalogue. Check your connection and retry.'; });
     }
+  }
+
+  List<Map<String, dynamic>> _merge(List<Map<String, dynamic>> old, List<Map<String, dynamic>> next) {
+    final seen = old.map((e) => '${e['id']}').toSet();
+    return [...old, ...next.where((e) => seen.add('${e['id']}'))];
+  }
+
+  Future<void> loadMore() async {
+    if (loading || loadingMore || tab != 0 || (movies.isEmpty && shows.isEmpty)) return;
+    setState(() => loadingMore = true);
+    await loadCatalog();
   }
 
   Future<void> loadDownloads() async {
@@ -73,50 +123,79 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   }
 
   void openDetails(Map<String, dynamic> item) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => NightFlixDetails(item: item, onPlay: widget.onPlay)));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => NightFlixDetails(
+      item: item, isSaved: saved.any((x) => '${x['id']}' == '${item['id']}'),
+      onSave: () => toggleSaved(item),
+    )));
   }
+
+  List<Map<String, dynamic>> get allTitles => [...movies, ...shows];
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: bg,
-    body: SafeArea(child: IndexedStack(index: tab, children: [homePage(), searchPage(), downloadsPage()])),
+    body: SafeArea(child: IndexedStack(index: tab, children: [
+      homePage(), searchPage(), AnimePage(onOpen: openDetails, request: request),
+      savedPage(), downloadsPage(),
+    ])),
     bottomNavigationBar: NavigationBar(
-      backgroundColor: const Color(0xFF11151D), indicatorColor: red.withValues(alpha: .2),
-      selectedIndex: tab,
-      onDestinationSelected: (v) { setState(() => tab = v); if (v == 2) loadDownloads(); },
+      backgroundColor: const Color(0xFF11151D), indicatorColor: red.withValues(alpha: .20),
+      selectedIndex: tab, onDestinationSelected: (v) {
+        setState(() => tab = v);
+        if (v == 4) loadDownloads();
+      },
       destinations: const [
         NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-        NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
+        NavigationDestination(icon: Icon(Icons.travel_explore), selectedIcon: Icon(Icons.travel_explore), label: 'Explore'),
+        NavigationDestination(icon: Icon(Icons.animation_outlined), selectedIcon: Icon(Icons.animation), label: 'Anime'),
+        NavigationDestination(icon: Icon(Icons.bookmark_border), selectedIcon: Icon(Icons.bookmark), label: 'My List'),
         NavigationDestination(icon: Icon(Icons.download_outlined), selectedIcon: Icon(Icons.download), label: 'Downloads'),
       ],
     ),
   );
 
-  Widget header(String subtitle) => Padding(
-    padding: const EdgeInsets.fromLTRB(17, 17, 17, 13),
+  Widget header(String subtitle, {bool showRefresh = true}) => Padding(
+    padding: const EdgeInsets.fromLTRB(17, 15, 17, 12),
     child: Row(children: [
-      Container(width: 42, height: 42, decoration: BoxDecoration(color: red, borderRadius: BorderRadius.circular(13)),
-        child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32)),
-      const SizedBox(width: 11),
+      Container(width: 40, height: 40, decoration: BoxDecoration(color: red, borderRadius: BorderRadius.circular(12)),
+        child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 31)),
+      const SizedBox(width: 10),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('NIGHTFLIX', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
-        Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+        const Text('NIGHTFLIX', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+        Text(subtitle, style: const TextStyle(color: muted, fontSize: 11)),
       ])),
-      IconButton(onPressed: () => loadCatalog(), icon: const Icon(Icons.refresh, color: Colors.white70)),
+      if (showRefresh) IconButton(onPressed: () => loadCatalog(reset: true), icon: const Icon(Icons.refresh, color: Colors.white70)),
     ]),
   );
 
-  Widget homePage() => CustomScrollView(slivers: [
-    SliverToBoxAdapter(child: header('Movies, series and anime')),
-    if (loading && movies.isEmpty)
+  Widget homePage() => CustomScrollView(controller: scroll, slivers: [
+    SliverToBoxAdapter(child: header('Movies • Series • Anime')),
+    SliverToBoxAdapter(child: _chips(['For You', 'Trending', 'Movies', 'Series', 'New Releases'], homeCategory, (v) {
+      setState(() => homeCategory = v);
+      if (v == 'Movies') loadCatalog(reset: true, kind: 'movie');
+      else if (v == 'Series') loadCatalog(reset: true, kind: 'series');
+      else loadCatalog(reset: true);
+    })),
+    if (loading && movies.isEmpty && shows.isEmpty)
       const SliverFillRemaining(child: Center(child: CircularProgressIndicator(color: red)))
-    else if (error != null && movies.isEmpty)
-      SliverFillRemaining(child: empty(error!, loadCatalog))
+    else if (error != null && movies.isEmpty && shows.isEmpty)
+      SliverFillRemaining(child: _empty(error!, () => loadCatalog(reset: true)))
     else ...[
-      if (movies.isNotEmpty) SliverToBoxAdapter(child: featured(movies.first)),
-      if (movies.isNotEmpty) SliverToBoxAdapter(child: section('Popular movies', movies)),
-      if (shows.isNotEmpty) SliverToBoxAdapter(child: section('Popular series', shows)),
-      if (movies.isEmpty && shows.isEmpty) SliverFillRemaining(child: empty('No titles found.', loadCatalog)),
+      if (allTitles.isNotEmpty) SliverToBoxAdapter(child: featured(allTitles.first)),
+      if (homeCategory == 'Movies')
+        _posterGrid(movies)
+      else if (homeCategory == 'Series')
+        _posterGrid(shows)
+      else ...[
+        if (movies.isNotEmpty) SliverToBoxAdapter(child: section(homeCategory == 'Trending' ? 'Trending movies' : 'Popular movies', movies)),
+        if (shows.isNotEmpty) SliverToBoxAdapter(child: section('Popular series', shows)),
+        if (homeCategory == 'New Releases') SliverToBoxAdapter(child: section('Recently added', [...movies.reversed, ...shows.reversed])),
+      ],
+      SliverToBoxAdapter(child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Center(child: loadingMore ? const CircularProgressIndicator(color: red)
+          : OutlinedButton.icon(onPressed: loadMore, icon: const Icon(Icons.expand_more), label: const Text('Load more titles'))),
+      )),
     ],
   ]);
 
@@ -125,7 +204,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
     return GestureDetector(
       onTap: () => openDetails(item),
       child: Container(
-        height: 235, margin: const EdgeInsets.fromLTRB(16, 3, 16, 17),
+        height: 250, margin: const EdgeInsets.fromLTRB(16, 2, 16, 18),
         decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18),
           image: image.isEmpty ? null : DecorationImage(image: NetworkImage(image), fit: BoxFit.cover)),
         child: Container(
@@ -134,41 +213,62 @@ class _NightFlixHomeState extends State<NightFlixHome> {
             gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
               colors: [Colors.transparent, Color(0xF0000000)])),
           child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('FEATURED', style: TextStyle(color: Color(0xFFFF777D), fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 2)),
+            const Text('NIGHTFLIX PICK', style: TextStyle(color: Color(0xFFFF777D), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 2)),
             const SizedBox(height: 5),
-            Text((item['name'] ?? 'Discover NightFlix').toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
+            Text((item['name'] ?? 'Discover something new').toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: red),
-              onPressed: () => openDetails(item), icon: const Icon(Icons.play_arrow), label: const Text('Explore')),
+            const SizedBox(height: 7),
+            Row(children: [
+              FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: red),
+                onPressed: () => openDetails(item), icon: const Icon(Icons.info_outline), label: const Text('More info')),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(onPressed: () => toggleSaved(item), icon: Icon(
+                saved.any((x) => '${x['id']}' == '${item['id']}') ? Icons.bookmark : Icons.bookmark_add_outlined)),
+            ]),
           ]),
         ),
       ),
     );
   }
 
+  Widget _chips(List<String> values, String selected, ValueChanged<String> onTap) => SizedBox(
+    height: 45, child: ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 16), scrollDirection: Axis.horizontal,
+      itemCount: values.length, separatorBuilder: (_, __) => const SizedBox(width: 8),
+      itemBuilder: (_, i) {
+        final value = values[i], active = value == selected;
+        return ChoiceChip(label: Text(value), selected: active, onSelected: (_) => onTap(value),
+          selectedColor: red, backgroundColor: panel,
+          labelStyle: TextStyle(color: active ? Colors.white : Colors.white70, fontWeight: FontWeight.w700));
+      },
+    ),
+  );
+
   Widget section(String title, List<Map<String, dynamic>> items) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Padding(padding: const EdgeInsets.fromLTRB(17, 6, 17, 11),
-        child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
-      SizedBox(height: 210, child: ListView.separated(
+    crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(17, 8, 17, 11),
+        child: Row(children: [
+          Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
+          TextButton(onPressed: () => setState(() => tab = 1), child: const Text('See all')),
+        ]),
+      ),
+      SizedBox(height: 218, child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16), scrollDirection: Axis.horizontal,
         itemCount: items.length, separatorBuilder: (_, __) => const SizedBox(width: 11),
         itemBuilder: (_, i) => card(items[i]),
       )),
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
     ],
   );
 
   Widget card(Map<String, dynamic> item) => GestureDetector(
     onTap: () => openDetails(item),
-    child: SizedBox(width: 125, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    child: SizedBox(width: 126, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(11), child: poster((item['poster'] ?? '').toString()))),
       const SizedBox(height: 6),
       Text((item['name'] ?? 'Untitled').toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12)),
-      Text((item['releaseInfo'] ?? item['year'] ?? '').toString(), style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+      Text((item['releaseInfo'] ?? item['year'] ?? '').toString(), style: const TextStyle(color: muted, fontSize: 10)),
     ])),
   );
 
@@ -177,40 +277,40 @@ class _NightFlixHomeState extends State<NightFlixHome> {
     : Image.network(url, width: double.infinity, fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => Container(color: panel, child: const Center(child: Icon(Icons.broken_image_outlined, color: Colors.white38))));
 
-  Widget searchPage() => Column(children: [
-    header('Find something to watch'),
-    Padding(padding: const EdgeInsets.fromLTRB(16, 2, 16, 13), child: TextField(
-      controller: query, style: const TextStyle(color: Colors.white), textInputAction: TextInputAction.search,
-      onSubmitted: (v) => loadCatalog(search: v),
-      decoration: InputDecoration(
-        hintText: 'Search movies and series', hintStyle: const TextStyle(color: Colors.white38),
-        prefixIcon: const Icon(Icons.search, color: Colors.white54),
-        suffixIcon: IconButton(onPressed: () => loadCatalog(search: query.text), icon: const Icon(Icons.arrow_forward, color: Colors.white70)),
-        filled: true, fillColor: panel, border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide.none),
-      ),
-    )),
-    Expanded(child: loading ? const Center(child: CircularProgressIndicator(color: red))
-      : error != null ? empty(error!, () => loadCatalog(search: query.text))
-      : GridView.builder(padding: const EdgeInsets.all(14),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: .52, crossAxisSpacing: 10, mainAxisSpacing: 12),
-        itemCount: movies.length + shows.length, itemBuilder: (_, i) => card([...movies, ...shows][i]))),
+  Widget _posterGrid(List<Map<String, dynamic>> items) => SliverPadding(
+    padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+    sliver: SliverGrid.builder(
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: .53, crossAxisSpacing: 10, mainAxisSpacing: 13),
+      itemCount: items.length, itemBuilder: (_, i) => card(items[i]),
+    ),
+  );
+
+  Widget searchPage() => ExplorePage(onOpen: openDetails, request: request);
+
+  Widget savedPage() => CustomScrollView(slivers: [
+    SliverToBoxAdapter(child: header('Your personal collection', showRefresh: false)),
+    if (saved.isEmpty)
+      SliverFillRemaining(child: _empty('Save movies, series and anime to find them here.', () async => loadSaved()))
+    else
+      SliverPadding(padding: const EdgeInsets.all(14), sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: .53, crossAxisSpacing: 10, mainAxisSpacing: 13),
+        itemCount: saved.length, itemBuilder: (_, i) => card(saved[i]),
+      )),
   ]);
 
   Widget downloadsPage() => Column(children: [
-    header('Downloads and offline library'),
+    header('Downloads and offline library', showRefresh: false),
     Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: Row(children: [
-      Expanded(child: Text(downloads.length.toString() + ' items', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700))),
+      Expanded(child: Text('${downloads.length} items', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700))),
       IconButton(tooltip: 'Pause all', onPressed: () => request('/downloads/pause_all', body: {}).then((_) => loadDownloads()).catchError((_) {}), icon: const Icon(Icons.pause_circle_outline, color: Colors.white70)),
       IconButton(tooltip: 'Resume all', onPressed: () => request('/downloads/resume_all', body: {}).then((_) => loadDownloads()).catchError((_) {}), icon: const Icon(Icons.play_circle_outline, color: Colors.white70)),
       IconButton(onPressed: loadDownloads, icon: const Icon(Icons.refresh, color: Colors.white70)),
     ])),
-    Expanded(child: downloads.isEmpty ? empty('Your downloads will appear here.', loadDownloads)
+    Expanded(child: downloads.isEmpty ? _empty('Your downloads will appear here.', loadDownloads)
       : ListView.separated(padding: const EdgeInsets.fromLTRB(14, 0, 14, 18), itemCount: downloads.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 9),
-        itemBuilder: (_, i) {
-          final d = downloads[i]; final status = (d['status'] ?? 'unknown').toString();
-          final pct = ((d['pct'] as num?) ?? 0).toDouble().clamp(0, 100);
-          final gid = (d['gid'] ?? '').toString();
+        separatorBuilder: (_, __) => const SizedBox(height: 9), itemBuilder: (_, i) {
+          final d = downloads[i], status = (d['status'] ?? 'unknown').toString();
+          final pct = ((d['pct'] as num?) ?? 0).toDouble().clamp(0, 100), gid = (d['gid'] ?? '').toString();
           return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(13)),
             child: Row(children: [
               const Icon(Icons.movie_outlined, color: red, size: 29), const SizedBox(width: 10),
@@ -218,7 +318,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
                 Text((d['name'] ?? 'Download').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 6),
                 ClipRRect(borderRadius: BorderRadius.circular(5), child: LinearProgressIndicator(value: pct / 100, minHeight: 5, backgroundColor: Colors.white12, color: red)),
-                const SizedBox(height: 4), Text(status + ' • ' + pct.toStringAsFixed(0) + '%', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                const SizedBox(height: 4), Text('$status • ${pct.toStringAsFixed(0)}%', style: const TextStyle(color: muted, fontSize: 11)),
               ])),
               IconButton(onPressed: () {
                 request(status == 'paused' ? '/downloads/resume' : '/downloads/pause', body: {'gid': gid})
@@ -229,135 +329,362 @@ class _NightFlixHomeState extends State<NightFlixHome> {
         })),
   ]);
 
-  Widget empty(String text, Future<void> Function() retry) => Center(child: Padding(
+  Widget _empty(String message, Future<void> Function() retry) => Center(child: Padding(
     padding: const EdgeInsets.all(26), child: Column(mainAxisSize: MainAxisSize.min, children: [
       const Icon(Icons.movie_filter_outlined, color: Colors.white38, size: 45), const SizedBox(height: 12),
-      Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
       const SizedBox(height: 13), OutlinedButton.icon(onPressed: retry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
     ]),
   ));
 }
 
+class ExplorePage extends StatefulWidget {
+  final void Function(Map<String, dynamic>) onOpen;
+  final Future<Map<String, dynamic>> Function(String) request;
+  const ExplorePage({super.key, required this.onOpen, required this.request});
+  @override
+  State<ExplorePage> createState() => _ExplorePageState();
+}
+
+class _ExplorePageState extends State<ExplorePage> {
+  final controller = TextEditingController();
+  final scroll = ScrollController();
+  List<Map<String, dynamic>> results = [];
+  bool loading = false, more = false;
+  String kind = 'all', genre = 'Any genre', country = 'Any country', sort = 'Relevance';
+  String year = '';
+  int page = 0;
+  static const genres = ['Any genre','Action','Adventure','Animation','Comedy','Crime','Documentary','Drama','Fantasy','Horror','Mystery','Romance','Science Fiction','Thriller'];
+  static const countries = ['Any country','US','GB','JP','KR','IN','FR','DE','CA','AU'];
+  @override
+  void initState() { super.initState(); scroll.addListener(_onScroll); }
+  @override
+  void dispose() { controller.dispose(); scroll.dispose(); super.dispose(); }
+  void _onScroll() { if (scroll.hasClients && scroll.position.extentAfter < 500) search(next: true); }
+
+  Future<void> search({bool next = false}) async {
+    if (loading || (next && !more)) return;
+    if (!next) { page = 0; results = []; }
+    setState(() => loading = true);
+    try {
+      final kinds = kind == 'all' ? ['movie','series'] : [kind];
+      final fetched = await Future.wait(kinds.map((k) => widget.request(
+        '/catalog?kind=$k&skip=${page * 20}${controller.text.trim().isEmpty ? '' : '&query=${Uri.encodeQueryComponent(controller.text.trim())}'}',
+      )));
+      final items = fetched.expand((r) => List<Map<String, dynamic>>.from(r['metas'] ?? [])).toList();
+      final filtered = items.where((m) {
+        final gs = (m['genres'] is List ? m['genres'] as List : [m['genre']]).map((e) => '$e'.toLowerCase()).join('|');
+        final c = (m['country'] ?? m['countryOfOrigin'] ?? '').toString().toUpperCase();
+        final y = (m['year'] ?? m['releaseInfo'] ?? '').toString();
+        return (genre == 'Any genre' || gs.contains(genre.toLowerCase())) &&
+          (country == 'Any country' || c.contains(country)) &&
+          (year.isEmpty || y.contains(year));
+      }).toList();
+      if (sort == 'Newest') filtered.sort((a,b) => '${b['year']}'.compareTo('${a['year']}'));
+      if (sort == 'Highest rated') filtered.sort((a,b) => _rating(b).compareTo(_rating(a)));
+      if (mounted) setState(() {
+        final ids = results.map((e) => '${e['id']}').toSet();
+        results = [...results, ...filtered.where((e) => ids.add('${e['id']}'))];
+        page++; more = items.length >= 10; loading = false;
+      });
+    } catch (_) { if (mounted) setState(() => loading = false); }
+  }
+  double _rating(Map<String,dynamic> m) => double.tryParse('${m['imdbRating'] ?? 0}') ?? 0;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+    Padding(padding: const EdgeInsets.fromLTRB(17, 17, 17, 12), child: Row(children: [
+      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('EXPLORE', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 1)),
+        Text('Search across movies and series', style: TextStyle(color: muted, fontSize: 11)),
+      ])),
+      IconButton(onPressed: () => setState(() { kind='all'; genre='Any genre'; country='Any country'; year=''; sort='Relevance'; controller.clear(); results=[]; }),
+        icon: const Icon(Icons.restart_alt, color: Colors.white70)),
+    ])),
+    Padding(padding: const EdgeInsets.symmetric(horizontal: 15), child: TextField(
+      controller: controller, style: const TextStyle(color: Colors.white),
+      textInputAction: TextInputAction.search, onSubmitted: (_) => search(),
+      decoration: InputDecoration(hintText: 'Title, keyword, franchise…', hintStyle: const TextStyle(color: muted),
+        prefixIcon: const Icon(Icons.search, color: muted),
+        suffixIcon: IconButton(onPressed: search, icon: const Icon(Icons.arrow_forward, color: Colors.white)),
+        filled: true, fillColor: panel, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
+    )),
+    const SizedBox(height: 10),
+    SizedBox(height: 44, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 15), children: [
+      _filter('Type', kind, ['all','movie','series'], (v) => kind=v),
+      _filter('Genre', genre, genres, (v) => genre=v),
+      _filter('Country', country, countries, (v) => country=v),
+      _filter('Sort', sort, ['Relevance','Newest','Highest rated'], (v) => sort=v),
+    ])),
+    Padding(padding: const EdgeInsets.fromLTRB(15, 8, 15, 8), child: Row(children: [
+      const Text('Year', style: TextStyle(color: muted, fontSize: 12)),
+      const SizedBox(width: 10),
+      SizedBox(width: 90, height: 38, child: TextField(
+        style: const TextStyle(color: Colors.white, fontSize: 13), keyboardType: TextInputType.number,
+        decoration: InputDecoration(hintText: 'e.g. 2024', hintStyle: const TextStyle(color: muted, fontSize: 11),
+          filled: true, fillColor: panel, contentPadding: const EdgeInsets.symmetric(horizontal: 9),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide.none)),
+        onChanged: (v) => year=v,
+      )),
+      const Spacer(),
+      FilledButton(onPressed: search, style: FilledButton.styleFrom(backgroundColor: red), child: const Text('Apply filters')),
+    ])),
+    Expanded(child: results.isEmpty && !loading
+      ? Center(child: Text('Search titles or apply filters to explore.', style: const TextStyle(color: muted)))
+      : GridView.builder(controller: scroll, padding: const EdgeInsets.all(13),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: .53, crossAxisSpacing: 10, mainAxisSpacing: 12),
+        itemCount: results.length + (loading ? 1 : 0),
+        itemBuilder: (_, i) => i >= results.length
+          ? const Center(child: CircularProgressIndicator(color: red))
+          : _miniCard(results[i], widget.onOpen))),
+  ]);
+
+  Widget _filter(String label, String value, List<String> options, ValueChanged<String> set) => Padding(
+    padding: const EdgeInsets.only(right: 7), child: PopupMenuButton<String>(
+      onSelected: (v) { setState(() => set(v)); },
+      itemBuilder: (_) => options.map((v) => PopupMenuItem(value: v, child: Text(v))).toList(),
+      child: Chip(label: Text('$label: $value', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        backgroundColor: panel, side: BorderSide.none, avatar: const Icon(Icons.tune, size: 14, color: muted)),
+    ),
+  );
+}
+
+class AnimePage extends StatefulWidget {
+  final void Function(Map<String, dynamic>) onOpen;
+  final Future<Map<String, dynamic>> Function(String) request;
+  const AnimePage({super.key, required this.onOpen, required this.request});
+  @override
+  State<AnimePage> createState() => _AnimePageState();
+}
+
+class _AnimePageState extends State<AnimePage> {
+  final scroll = ScrollController();
+  final query = TextEditingController();
+  List<Map<String, dynamic>> items = [];
+  bool loading = true, loadingMore = false, hasMore = true;
+  int page = 1;
+  String section = 'Trending', season = _currentSeason(), genre = 'Any genre', format = 'Any format';
+  int seasonYear = DateTime.now().year;
+  static const genres = ['Any genre','Action','Adventure','Comedy','Drama','Fantasy','Horror','Mystery','Romance','Sci-Fi','Slice of Life','Sports'];
+  static const seasons = ['WINTER','SPRING','SUMMER','FALL'];
+  static String _currentSeason() {
+    final m = DateTime.now().month;
+    if (m <= 3) return 'WINTER'; if (m <= 6) return 'SPRING'; if (m <= 9) return 'SUMMER'; return 'FALL';
+  }
+  @override
+  void initState() { super.initState(); scroll.addListener(_onScroll); load(reset: true); }
+  @override
+  void dispose() { scroll.dispose(); query.dispose(); super.dispose(); }
+  void _onScroll() { if (scroll.hasClients && scroll.position.extentAfter < 600) load(); }
+
+  Future<void> load({bool reset = false}) async {
+    if (loadingMore || (!reset && (!hasMore || loading))) return;
+    if (reset) { page=1; hasMore=true; items=[]; }
+    setState(() { if (reset) loading=true; else loadingMore=true; });
+    try {
+      final params = <String>[
+        'page=$page','perPage=24',
+        'sort=${section == 'Popular' ? 'POPULARITY_DESC' : section == 'Upcoming' ? 'START_DATE' : 'TRENDING_DESC'}',
+        if (query.text.trim().isNotEmpty) 'query=${Uri.encodeQueryComponent(query.text.trim())}',
+        if (section == 'Seasonal') 'season=$season',
+        if (section == 'Seasonal') 'seasonYear=$seasonYear',
+        if (genre != 'Any genre') 'genre=${Uri.encodeQueryComponent(genre)}',
+        if (format != 'Any format') 'format=$format',
+      ];
+      final r = await widget.request('/anime/catalog?${params.join('&')}');
+      final incoming = List<Map<String, dynamic>>.from(r['metas'] ?? []);
+      final info = Map<String,dynamic>.from(r['pageInfo'] ?? {});
+      if (mounted) setState(() {
+        final ids = items.map((e) => '${e['id']}').toSet();
+        items = [...items, ...incoming.where((e) => ids.add('${e['id']}'))];
+        hasMore = info['hasNextPage'] == true && incoming.isNotEmpty;
+        page++; loading=false; loadingMore=false;
+      });
+    } catch (_) { if (mounted) setState(() { loading=false; loadingMore=false; }); }
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomScrollView(controller: scroll, slivers: [
+    SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(17,17,17,12), child: Row(children: [
+      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('ANIME UNIVERSE', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: .8)),
+        Text('Seasonal releases, classics and what is next', style: TextStyle(color: muted, fontSize: 11)),
+      ])),
+      IconButton(onPressed: () => load(reset: true), icon: const Icon(Icons.refresh, color: Colors.white70)),
+    ]))),
+    SliverToBoxAdapter(child: _chips()),
+    if (section == 'Seasonal') SliverToBoxAdapter(child: _seasonControls()),
+    SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(15, 10, 15, 10), child: TextField(
+      controller: query, style: const TextStyle(color: Colors.white), textInputAction: TextInputAction.search,
+      onSubmitted: (_) => load(reset: true),
+      decoration: InputDecoration(hintText: 'Search anime titles…', hintStyle: const TextStyle(color: muted),
+        prefixIcon: const Icon(Icons.search, color: muted), suffixIcon: IconButton(onPressed: () => load(reset: true), icon: const Icon(Icons.arrow_forward)),
+        filled: true, fillColor: panel, border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide.none)),
+    ))),
+    SliverToBoxAdapter(child: SizedBox(height: 43, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 15), children: [
+      _animeMenu('Genre', genre, genres, (v) => genre=v),
+      _animeMenu('Format', format, ['Any format','TV','MOVIE','OVA','ONA','SPECIAL'], (v) => format=v),
+    ]))),
+    if (loading && items.isEmpty) const SliverFillRemaining(child: Center(child: CircularProgressIndicator(color: red)))
+    else if (items.isEmpty) SliverFillRemaining(child: Center(child: Text('No anime results. Check your connection or change filters.', style: const TextStyle(color: muted))))
+    else SliverPadding(padding: const EdgeInsets.all(13), sliver: SliverGrid.builder(
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: .53, crossAxisSpacing: 10, mainAxisSpacing: 13),
+      itemCount: items.length + (loadingMore ? 3 : 0),
+      itemBuilder: (_, i) => i >= items.length ? const Center(child: CircularProgressIndicator(color: red)) : _miniCard(items[i], widget.onOpen),
+    )),
+    if (!hasMore && items.isNotEmpty) const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(20), child: Center(child: Text('You are all caught up.', style: TextStyle(color: muted))))),
+  ]);
+
+  Widget _chips() => SizedBox(height: 44, child: ListView(
+    padding: const EdgeInsets.symmetric(horizontal: 15), scrollDirection: Axis.horizontal,
+    children: ['Trending','Popular','Seasonal','Upcoming'].map((s) => Padding(padding: const EdgeInsets.only(right: 7),
+      child: ChoiceChip(label: Text(s), selected: section==s, selectedColor: red, backgroundColor: panel,
+        labelStyle: const TextStyle(color: Colors.white), onSelected: (_) => setState(() { section=s; load(reset:true); }))))
+      .toList(),
+  ));
+
+  Widget _seasonControls() => Padding(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8), child: Row(children: [
+    DropdownButton<String>(value: season, dropdownColor: panel, items: seasons.map((s) => DropdownMenuItem(value:s, child:Text(s))).toList(),
+      onChanged: (v) { if(v!=null) setState(() { season=v; load(reset:true); }); }),
+    const SizedBox(width: 10),
+    IconButton(onPressed: () => setState(() { seasonYear--; load(reset:true); }), icon: const Icon(Icons.chevron_left)),
+    Text('$seasonYear', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+    IconButton(onPressed: () => setState(() { seasonYear++; load(reset:true); }), icon: const Icon(Icons.chevron_right)),
+  ]));
+
+  Widget _animeMenu(String label, String value, List<String> options, ValueChanged<String> set) => Padding(
+    padding: const EdgeInsets.only(right: 7), child: PopupMenuButton<String>(
+      onSelected: (v) { setState(() { set(v); load(reset:true); }); },
+      itemBuilder: (_) => options.map((v) => PopupMenuItem(value:v, child:Text(v))).toList(),
+      child: Chip(label: Text('$label: $value', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        backgroundColor: panel, side: BorderSide.none),
+    ),
+  );
+}
+
+Widget _miniCard(Map<String, dynamic> item, void Function(Map<String,dynamic>) onOpen) {
+  final poster = (item['poster'] ?? '').toString();
+  return GestureDetector(onTap: () => onOpen(item), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(11), child: poster.isEmpty
+      ? Container(color: panel, child: const Center(child: Icon(Icons.movie, color: muted)))
+      : Image.network(poster, width: double.infinity, fit: BoxFit.cover,
+        errorBuilder: (_,__,___) => Container(color: panel, child: const Icon(Icons.broken_image, color: muted))))),
+    const SizedBox(height: 6),
+    Text((item['name'] ?? 'Untitled').toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+    Text((item['releaseInfo'] ?? item['year'] ?? '').toString(), style: const TextStyle(color: muted, fontSize: 10)),
+  ]));
+}
+
 class NightFlixDetails extends StatefulWidget {
   final Map<String, dynamic> item;
-  final void Function(String, String) onPlay;
-  const NightFlixDetails({super.key, required this.item, required this.onPlay});
+  final bool isSaved;
+  final VoidCallback onSave;
+  const NightFlixDetails({super.key, required this.item, required this.isSaved, required this.onSave});
   @override
   State<NightFlixDetails> createState() => _NightFlixDetailsState();
 }
 
 class _NightFlixDetailsState extends State<NightFlixDetails> {
   Map<String, dynamic>? meta;
-  List<Map<String, dynamic>> sources = [];
-  bool loading = true, busy = false;
+  bool loading = true;
   String? message;
-
-  Future<Map<String, dynamic>> request(String path, {Map<String, dynamic>? body}) async {
-    final client = HttpClient();
-    try {
-      final req = body == null ? await client.getUrl(Uri.parse(api + path)) : await client.postUrl(Uri.parse(api + path));
-      if (body != null) { req.headers.contentType = ContentType.json; req.write(jsonEncode(body)); }
-      final res = await req.close().timeout(const Duration(seconds: 25));
-      final raw = await utf8.decoder.bind(res).join();
-      if (res.statusCode >= 400) throw HttpException('HTTP ' + res.statusCode.toString());
-      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
-    } finally { client.close(force: true); }
-  }
-
   @override
   void initState() { super.initState(); load(); }
+
   Future<void> load() async {
     final id = (widget.item['id'] ?? '').toString();
-    final kind = widget.item['type'] == 'series' ? 'series' : 'movie';
     try {
-      if (!RegExp(r'^tt\d+$').hasMatch(id)) throw Exception('Invalid title ID');
-      final result = await request('/meta/' + kind + '/' + id);
-      if (mounted) setState(() { meta = result; loading = false; });
-    } catch (_) { if (mounted) setState(() { loading = false; message = 'Could not load title details.'; }); }
-  }
-
-  Future<void> findSources() async {
-    setState(() { busy = true; message = null; });
-    try {
-      final id = (widget.item['id'] ?? '').toString();
-      final kind = widget.item['type'] == 'series' ? 'series' : 'movie';
-      final r = await request('/searchMovie?imdb_id=' + Uri.encodeQueryComponent(id) + '&type=' + kind);
-      if (mounted) setState(() { sources = List<Map<String, dynamic>>.from(r['torrents'] ?? []); busy = false; });
-    } catch (_) { if (mounted) setState(() { busy = false; message = 'Could not load sources. Try again.'; }); }
-  }
-
-  Future<void> download(Map<String, dynamic> source) async {
-    try {
-      await request('/download', body: {'magnet': source['magnet'] ?? source['url'], 'name': source['name'], 'fileIdx': source['fileIdx']});
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Added to downloads')));
-    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Download failed: ' + e.toString()))); }
-  }
-
-  Future<void> watch(Map<String, dynamic> source) async {
-    setState(() { busy = true; message = 'Preparing stream…'; });
-    try {
-      final magnet = (source['magnet'] ?? source['url'] ?? '').toString();
-      var r = await request('/prepare_stream', body: {'magnet': magnet, 'name': source['name'], 'fileIdx': source['fileIdx']});
-      var state = (r['status'] ?? '').toString(), url = (r['streamUrl'] ?? '').toString();
-      for (var i = 0; state != 'ready' && state != 'error' && i < 30; i++) {
-        await Future.delayed(const Duration(seconds: 2));
-        final path = '/prepare_stream?magnet=' + Uri.encodeQueryComponent(magnet) +
-          '&name=' + Uri.encodeQueryComponent((source['name'] ?? '').toString()) + '&fileIdx=' + (source['fileIdx'] ?? '').toString();
-        r = await request(path);
-        state = (r['status'] ?? '').toString(); url = (r['streamUrl'] ?? '').toString();
-        if (mounted) setState(() => message = (r['message'] ?? 'Buffering video…').toString());
+      Map<String,dynamic> result;
+      if (id.startsWith('anilist:')) {
+        result = widget.item;
+      } else if (RegExp(r'^tt\d+$').hasMatch(id)) {
+        final kind = widget.item['type'] == 'series' ? 'series' : 'movie';
+        final client = HttpClient();
+        try {
+          final res = await client.getUrl(Uri.parse('$api/meta/$kind/$id'));
+          final response = await (await res.close()).transform(utf8.decoder).join();
+          result = Map<String,dynamic>.from(jsonDecode(response) as Map);
+        } finally { client.close(force:true); }
+      } else {
+        result = widget.item;
       }
-      if (state != 'ready' || url.isEmpty) throw Exception('Stream is not ready. Try another source.');
-      if (!mounted) return;
-      setState(() { busy = false; message = null; });
-      widget.onPlay(url, (meta?['name'] ?? widget.item['name'] ?? 'NightFlix').toString());
-    } catch (e) { if (mounted) setState(() { busy = false; message = e.toString(); }); }
+      if (mounted) setState(() { meta=result; loading=false; });
+    } catch (_) { if (mounted) setState(() { meta=widget.item; loading=false; message='Some metadata could not be loaded.'; }); }
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = (meta?['name'] ?? widget.item['name'] ?? 'Title').toString();
-    final posterUrl = (meta?['background'] ?? widget.item['background'] ?? widget.item['poster'] ?? '').toString();
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppBar(backgroundColor: bg, foregroundColor: Colors.white, title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
-      body: loading ? const Center(child: CircularProgressIndicator(color: red))
-        : ListView(padding: const EdgeInsets.fromLTRB(17, 8, 17, 25), children: [
-          ClipRRect(borderRadius: BorderRadius.circular(16), child: SizedBox(height: 205,
-            child: posterUrl.isEmpty ? Container(color: panel) : Image.network(posterUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: panel)))),
-          const SizedBox(height: 15),
-          Text(title, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 5),
-          Text((meta?['year'] ?? widget.item['releaseInfo'] ?? '').toString() + ' • IMDb ' + (meta?['imdbRating'] ?? '—').toString(),
-            style: const TextStyle(color: Colors.white60)),
-          const SizedBox(height: 12),
-          Text((meta?['description'] ?? widget.item['description'] ?? 'No description available.').toString(),
-            style: const TextStyle(color: Colors.white70, height: 1.45)),
-          if (message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message!, style: const TextStyle(color: Colors.orangeAccent))),
-          const SizedBox(height: 16),
-          FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: red, padding: const EdgeInsets.symmetric(vertical: 13)),
-            onPressed: busy ? null : findSources,
-            icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.search),
-            label: Text(busy ? 'Please wait…' : 'Find available sources')),
-          if (sources.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            const Text('Available sources', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-            for (final source in sources)
-              Container(margin: const EdgeInsets.only(top: 9), padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(13)),
-                child: Row(children: [
-                  const Icon(Icons.video_file_outlined, color: red, size: 27), const SizedBox(width: 9),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text((source['name'] ?? 'Video source').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                    Text((source['quality'] ?? 'Unknown').toString() + ' • ' + (source['size'] ?? 'Unknown size').toString() + ' • ' + (source['seeds'] ?? '?').toString() + ' seeds',
-                      style: const TextStyle(color: Colors.white54, fontSize: 10)),
-                  ])),
-                  IconButton(onPressed: () => download(source), icon: const Icon(Icons.download, color: Colors.white70)),
-                  IconButton(onPressed: busy ? null : () => watch(source), icon: const Icon(Icons.play_circle_fill, color: red, size: 29)),
-                ]),
-              ),
+    final m = meta ?? widget.item;
+    final title = (m['name'] ?? 'Title').toString();
+    final image = (m['background'] ?? m['poster'] ?? '').toString();
+    final genres = (m['genres'] is List ? m['genres'] as List : []).map((e) => '$e').toList();
+    final cast = (m['cast'] is List ? m['cast'] as List : []).map((e) => '$e').toList();
+    final episodes = (m['episodes'] is List ? m['episodes'] as List : []);
+    return Scaffold(backgroundColor:bg, body: loading
+      ? const Center(child:CircularProgressIndicator(color:red))
+      : CustomScrollView(slivers: [
+        SliverAppBar(pinned:true, expandedHeight:285, backgroundColor:bg, foregroundColor:Colors.white,
+          actions:[IconButton(onPressed:widget.onSave, icon:Icon(widget.isSaved?Icons.bookmark:Icons.bookmark_add_outlined))],
+          flexibleSpace:FlexibleSpaceBar(background:Stack(fit:StackFit.expand, children:[
+            if(image.isNotEmpty) Image.network(image, fit:BoxFit.cover, errorBuilder:(_,__,___)=>Container(color:panel))
+            else Container(color:panel),
+            const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
+              colors:[Color(0x22000000),bg], stops:[.2,1]))),
+            Align(alignment:Alignment.bottomLeft, child:Padding(padding:const EdgeInsets.fromLTRB(18,0,18,22),
+              child:Text(title, maxLines:3, overflow:TextOverflow.ellipsis,
+                style:const TextStyle(color:Colors.white,fontSize:27,fontWeight:FontWeight.w900)))),
+          ]))),
+        SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(18,8,18,30), child:Column(crossAxisAlignment:CrossAxisAlignment.start, children:[
+          Wrap(spacing:8, runSpacing:8, children:[
+            _pill((m['year'] ?? m['releaseInfo'] ?? '').toString()),
+            _pill((m['type'] ?? m['format'] ?? 'TITLE').toString().toUpperCase()),
+            if(m['imdbRating']!=null) _pill('★ ${m['imdbRating']}'),
+            if(m['runtime']!=null) _pill('${m['runtime']}'),
+            if(m['country']!=null) _pill('${m['country']}'),
+          ]),
+          const SizedBox(height:16),
+          Text((m['description'] ?? 'No synopsis is available for this title.').toString().replaceAll(RegExp(r'<[^>]*>'), ''),
+            style:const TextStyle(color:Colors.white70,height:1.55,fontSize:14)),
+          if(message!=null) Padding(padding:const EdgeInsets.only(top:8), child:Text(message!,style:const TextStyle(color:muted))),
+          if(genres.isNotEmpty) ...[
+            const SizedBox(height:20), const Text('GENRES',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            const SizedBox(height:8), Wrap(spacing:7,runSpacing:7,children:genres.map(_pill).toList()),
           ],
-        ]),
-    );
+          if(cast.isNotEmpty) ...[
+            const SizedBox(height:22), const Text('CAST',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            const SizedBox(height:8), Text(cast.take(10).join('  •  '),style:const TextStyle(color:Colors.white70,height:1.5)),
+          ],
+          if(m['director']!=null) ...[
+            const SizedBox(height:16), Text('Director  ${m['director']}',style:const TextStyle(color:Colors.white70)),
+          ],
+          if(episodes.isNotEmpty) ...[
+            const SizedBox(height:24), const Text('EPISODES & SEASONS',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w900)),
+            const SizedBox(height:9),
+            for(final e in episodes.take(40)) ListTile(
+              contentPadding:EdgeInsets.zero, leading:ClipRRect(borderRadius:BorderRadius.circular(7), child:SizedBox(width:92,height:58,
+                child:(e is Map && (e['thumbnail']??'').toString().isNotEmpty)
+                  ? Image.network('${e['thumbnail']}',fit:BoxFit.cover,errorBuilder:(_,__,___)=>Container(color:panel))
+                  : Container(color:panel,child:const Icon(Icons.play_circle_outline,color:muted)))),
+              title:Text((e is Map ? (e['name']??'Episode ${e['episode']}') : 'Episode').toString(),
+                maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+              subtitle:Text('Season ${e is Map ? e['season']??1 : 1} • Episode ${e is Map ? e['episode']??'—' : '—'}',
+                style:const TextStyle(color:muted,fontSize:11)),
+            ),
+          ],
+          if(m['episodes'] is num) ...[
+            const SizedBox(height:15), Text('${m['episodes']} episodes • ${m['status'] ?? 'Anime'}',style:const TextStyle(color:muted)),
+          ],
+          const SizedBox(height:24),
+          SizedBox(width:double.infinity, child: OutlinedButton.icon(
+            onPressed:widget.onSave, icon:Icon(widget.isSaved?Icons.bookmark:Icons.bookmark_add_outlined),
+            label:Text(widget.isSaved?'Saved to My List':'Add to My List'),
+          )),
+        ]))),
+      ]));
   }
 }
+
+Widget _pill(String value) => Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),
+  decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(30)),
+  child:Text(value,style:const TextStyle(color:Colors.white70,fontSize:11,fontWeight:FontWeight.w600)));
