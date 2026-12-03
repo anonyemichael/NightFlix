@@ -26,6 +26,8 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   final scroll = ScrollController();
   Timer? timer;
   int movieSkip = 0, seriesSkip = 0;
+  bool moreMovies = true, moreSeries = true;
+  String? activeKind;
   String homeCategory = 'For You';
 
   Future<Map<String, dynamic>> request(String path, {Map<String, dynamic>? body}) async {
@@ -79,7 +81,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
 
   Future<void> loadCatalog({bool reset = false, String? search, String? kind}) async {
     if (reset) {
-      movieSkip = 0; seriesSkip = 0;
+      movieSkip = 0; seriesSkip = 0; moreMovies = true; moreSeries = true; activeKind = kind;
       if (mounted) setState(() { movies = []; shows = []; loading = true; error = null; });
     }
     try {
@@ -93,8 +95,8 @@ class _NightFlixHomeState extends State<NightFlixHome> {
         for (var i = 0; i < kinds.length; i++) {
           final k = kinds[i];
           final items = List<Map<String, dynamic>>.from(results[i]['metas'] ?? []);
-          if (k == 'movie') { movies = reset ? items : _merge(movies, items); movieSkip += items.length; }
-          else { shows = reset ? items : _merge(shows, items); seriesSkip += items.length; }
+          if (k == 'movie') { movies = reset ? items : _merge(movies, items); movieSkip += items.length; moreMovies = items.length >= 20; }
+          else { shows = reset ? items : _merge(shows, items); seriesSkip += items.length; moreSeries = items.length >= 20; }
         }
         loading = false; loadingMore = false;
       });
@@ -111,8 +113,9 @@ class _NightFlixHomeState extends State<NightFlixHome> {
 
   Future<void> loadMore() async {
     if (loading || loadingMore || tab != 0 || (movies.isEmpty && shows.isEmpty)) return;
+    if (activeKind == 'movie' && !moreMovies || activeKind == 'series' && !moreSeries || activeKind == null && !moreMovies && !moreSeries) return;
     setState(() => loadingMore = true);
-    await loadCatalog();
+    await loadCatalog(kind: activeKind);
   }
 
   Future<void> loadDownloads() async {
@@ -587,10 +590,12 @@ class NightFlixDetails extends StatefulWidget {
 
 class _NightFlixDetailsState extends State<NightFlixDetails> {
   Map<String, dynamic>? meta;
-  bool loading = true;
+  bool loading = true, saved = false;
   String? message;
   @override
-  void initState() { super.initState(); load(); }
+  void initState() { super.initState(); saved = widget.isSaved; load(); }
+
+  void toggleSave() { widget.onSave(); setState(() => saved = !saved); }
 
   Future<void> load() async {
     final id = (widget.item['id'] ?? '').toString();
@@ -625,7 +630,7 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
       ? const Center(child:CircularProgressIndicator(color:red))
       : CustomScrollView(slivers: [
         SliverAppBar(pinned:true, expandedHeight:285, backgroundColor:bg, foregroundColor:Colors.white,
-          actions:[IconButton(onPressed:widget.onSave, icon:Icon(widget.isSaved?Icons.bookmark:Icons.bookmark_add_outlined))],
+          actions:[IconButton(onPressed:toggleSave, icon:Icon(saved?Icons.bookmark:Icons.bookmark_add_outlined))],
           flexibleSpace:FlexibleSpaceBar(background:Stack(fit:StackFit.expand, children:[
             if(image.isNotEmpty) Image.network(image, fit:BoxFit.cover, errorBuilder:(_,__,___)=>Container(color:panel))
             else Container(color:panel),
@@ -677,8 +682,8 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
           ],
           const SizedBox(height:24),
           SizedBox(width:double.infinity, child: OutlinedButton.icon(
-            onPressed:widget.onSave, icon:Icon(widget.isSaved?Icons.bookmark:Icons.bookmark_add_outlined),
-            label:Text(widget.isSaved?'Saved to My List':'Add to My List'),
+            onPressed:toggleSave, icon:Icon(saved?Icons.bookmark:Icons.bookmark_add_outlined),
+            label:Text(saved?'Saved to My List':'Add to My List'),
           )),
         ]))),
       ]));
