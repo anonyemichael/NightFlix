@@ -99,6 +99,12 @@ class LocalBackend {
     final p = await _body(req);
 
     if (path.startsWith('/api/stream_file/')) return _streamFile(req, Uri.decodeComponent(path.substring('/api/stream_file/'.length)));
+    if (path.startsWith('/api/anime/meta/')) {
+      final rawId = path.substring('/api/anime/meta/'.length);
+      final id = int.tryParse(rawId);
+      if (id == null || id < 1) return _json(req, {'detail': 'bad anime id'}, status: 400);
+      return _json(req, await sources.animeMeta(id));
+    }
     if (path.startsWith('/api/meta/')) {
       final parts = path.split('/');
       if (parts.length >= 5 && RegExp(r'^tt\d+$').hasMatch(parts[4])) {
