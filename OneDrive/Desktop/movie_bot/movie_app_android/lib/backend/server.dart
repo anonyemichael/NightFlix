@@ -110,7 +110,22 @@ class LocalBackend {
     switch ('${req.method} $path') {
       case 'GET /api/catalog':
         final kind = p['kind'] == 'series' ? 'series' : 'movie';
-        return _json(req, {'metas': await sources.catalog(kind, query: p['query']?.toString())});
+        final skip = int.tryParse('${p['skip']}') ?? 0;
+        return _json(req, {
+          'metas': await sources.catalog(kind, query: p['query']?.toString(), skip: skip),
+          'skip': skip, 'hasMore': skip < 500,
+        });
+      case 'GET /api/anime/catalog':
+        return _json(req, await sources.animeCatalog(
+          page: int.tryParse('${p['page']}') ?? 1,
+          perPage: int.tryParse('${p['perPage']}') ?? 24,
+          search: p['query']?.toString(),
+          season: p['season']?.toString(),
+          seasonYear: int.tryParse('${p['seasonYear']}'),
+          sort: p['sort']?.toString() ?? 'TRENDING_DESC',
+          genre: p['genre']?.toString(),
+          format: p['format']?.toString(),
+        ));
       case 'GET /api/health':
         return _json(req, {'status': 'ok', 'platform': 'android'});
       case 'GET /api/searchMovie':
