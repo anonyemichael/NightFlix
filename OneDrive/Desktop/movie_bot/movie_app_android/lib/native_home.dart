@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'widgets/title_media_actions.dart';
 
 const api = 'http://127.0.0.1:8000/api';
 const bg = Color(0xFF090B10);
@@ -158,7 +160,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   void openDetails(Map<String, dynamic> item) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => NightFlixDetails(
       item: item, isSaved: saved.any((x) => '${x['id']}' == '${item['id']}'),
-      onSave: () => toggleSaved(item), onOpen: openDetails, request: request,
+      onSave: () => toggleSaved(item), onOpen: openDetails, request: request, onPlay: widget.onPlay,
     )));
   }
 
@@ -188,32 +190,53 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   );
 
   Widget header(String subtitle, {bool showRefresh = true, bool showSettings = false}) => Padding(
-    padding: const EdgeInsets.fromLTRB(17, 15, 17, 12),
-    child: Row(children: [
-      Container(
-        width: 43, height: 43,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(13),
-          boxShadow: [BoxShadow(color: red.withValues(alpha: .22), blurRadius: 15, spreadRadius: 1)],
-          border: Border.all(color: Colors.white.withValues(alpha: .12)),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Image.asset('assets/branding/app_icon.png', fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const ColoredBox(
-              color: red, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 31),
+    padding: const EdgeInsets.fromLTRB(15, 12, 15, 12),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: .055),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withValues(alpha: .12)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Colors.white.withValues(alpha: .075), Colors.white.withValues(alpha: .018)],
             ),
           ),
+          child: Row(children: [
+            Container(
+              width: 40, height: 40,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white.withValues(alpha: .14)),
+                boxShadow: [BoxShadow(color: red.withValues(alpha: .16), blurRadius: 14)],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                child: Image.asset('assets/branding/app_icon.png', fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const ColoredBox(
+                    color: red, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 28),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('NIGHTFLIX', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1.35)),
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: muted, fontSize: 10)),
+            ])),
+            if (showRefresh) IconButton(visualDensity: VisualDensity.compact,
+              onPressed: () => loadCatalog(reset: true), icon: const Icon(Icons.refresh, color: Colors.white70)),
+            if (showSettings) IconButton(visualDensity: VisualDensity.compact, tooltip: 'Settings',
+              onPressed: openSettings, icon: const Icon(Icons.settings_outlined, color: Colors.white70)),
+          ]),
         ),
       ),
-      const SizedBox(width: 10),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('NIGHTFLIX', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
-        Text(subtitle, style: const TextStyle(color: muted, fontSize: 11)),
-      ])),
-      if (showRefresh) IconButton(onPressed: () => loadCatalog(reset: true), icon: const Icon(Icons.refresh, color: Colors.white70)),
-      if (showSettings) IconButton(tooltip: 'Settings', onPressed: openSettings, icon: const Icon(Icons.settings_outlined, color: Colors.white70)),
-    ]),
+    ),
   );
 
   Widget homePage() => CustomScrollView(controller: scroll, slivers: [
@@ -234,15 +257,18 @@ class _NightFlixHomeState extends State<NightFlixHome> {
         _posterGrid(movies)
       else if (homeCategory == 'Series')
         _posterGrid(shows)
-      else ...[
-        if (movies.isNotEmpty) SliverToBoxAdapter(child: section(tmdbActive ? 'Trending movies' : 'Popular movies', movies)),
-        if (shows.isNotEmpty) SliverToBoxAdapter(child: section(tmdbActive ? 'Trending series' : 'Popular series', shows)),
-      ],
-      SliverToBoxAdapter(child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Center(child: loadingMore ? const CircularProgressIndicator(color: red)
-          : OutlinedButton.icon(onPressed: loadMore, icon: const Icon(Icons.expand_more), label: const Text('Load more titles'))),
-      )),
+      else
+        _posterGrid(allTitles),
+      if (loadingMore)
+        const SliverToBoxAdapter(child: Padding(
+          padding: EdgeInsets.all(22),
+          child: Center(child: CircularProgressIndicator(color: red)),
+        )),
+      if (!loadingMore && !(moreMovies || moreSeries) && allTitles.isNotEmpty)
+        const SliverToBoxAdapter(child: Padding(
+          padding: EdgeInsets.all(20),
+          child: Center(child: Text('You are all caught up.', style: TextStyle(color: muted))),
+        )),
     ],
   ]);
 
@@ -744,7 +770,8 @@ class NightFlixDetails extends StatefulWidget {
   final VoidCallback onSave;
   final void Function(Map<String,dynamic>)? onOpen;
   final Future<Map<String,dynamic>> Function(String,{Map<String,dynamic>? body}) request;
-  const NightFlixDetails({super.key, required this.item, required this.isSaved, required this.onSave, required this.request, this.onOpen});
+  final void Function(String, String) onPlay;
+  const NightFlixDetails({super.key, required this.item, required this.isSaved, required this.onSave, required this.request, required this.onPlay, this.onOpen});
   @override
   State<NightFlixDetails> createState() => _NightFlixDetailsState();
 }
@@ -761,6 +788,12 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
   void initState() { super.initState(); saved = widget.isSaved; load(); }
 
   void toggleSave() { widget.onSave(); setState(() => saved = !saved); }
+  String get imdbIdForBulk {
+    final m = meta ?? widget.item;
+    final externalIds = m['externalIds'] is Map ? Map<String,dynamic>.from(m['externalIds'] as Map) : <String,dynamic>{};
+    final raw = (m['imdbId'] ?? m['imdb_id'] ?? m['imdb'] ?? externalIds['imdb_id'] ?? widget.item['imdbId'] ?? widget.item['imdb_id'] ?? widget.item['id'] ?? '').toString();
+    return RegExp(r'^tt\d+$').hasMatch(raw) ? raw : '';
+  }
 
   Future<void> load() async {
     final id = (widget.item['id'] ?? '').toString();
@@ -824,32 +857,40 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
   }
 
   Future<void> _downloadSelected(List<dynamic> episodes) async {
-    if (downloadingSelected) return;
+    if (downloadingSelected || selectedEpisodes.isEmpty || imdbIdForBulk.isEmpty) return;
     final chosen = selectedEpisodes.where((i) => i >= 0 && i < episodes.length)
         .map((i) => episodes[i]).whereType<Map>().toList();
-    final urls = chosen.map((e) => '${e['downloadUrl'] ?? e['url'] ?? ''}').toList();
-    if (chosen.isEmpty || urls.any((u) {
-      final uri = Uri.tryParse(u);
-      return uri == null || !{'http','https'}.contains(uri.scheme) || uri.host.isEmpty;
-    })) return;
     setState(() => downloadingSelected = true);
     var added = 0;
+    var unavailable = 0;
     try {
-      for (var i = 0; i < chosen.length; i++) {
+      for (final episode in chosen) {
+        final season = int.tryParse('${episode['season'] ?? selectedSeason ?? 1}') ?? 1;
+        final number = int.tryParse('${episode['episode'] ?? ''}') ?? 0;
+        if (number < 1) { unavailable++; continue; }
+        final result = await widget.request('/episodeSources?imdb_id=' +
+          Uri.encodeQueryComponent(imdbIdForBulk) + '&season=' + season.toString() + '&episode=' + number.toString());
+        final options = List<Map<String,dynamic>>.from(result['torrents'] ?? []);
+        if (options.isEmpty) { unavailable++; continue; }
+        final source = options.first;
+        final magnet = (source['magnet'] ?? source['url'] ?? '').toString();
+        if (!magnet.startsWith('magnet:')) { unavailable++; continue; }
         await widget.request('/download', body: {
-          'url': urls[i],
-          'name': '${titleForDownload(chosen[i])}.mp4',
+          'magnet': magnet, 'fileIdx': source['fileIdx'], 'name': titleForDownload(episode),
         });
         added++;
       }
       if (mounted) {
         setState(() { downloadingSelected = false; selectedEpisodes.clear(); });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$added episode downloads queued.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          added.toString() + ' episodes queued using the top-ranked available source' +
+          (unavailable > 0 ? ' • ' + unavailable.toString() + ' unavailable' : '') + '.')));
       }
-    } catch (e) {
+    } catch (error) {
       if (mounted) {
         setState(() => downloadingSelected = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Queued $added episodes; one or more could not be added.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          'Queued ' + added.toString() + ' episodes before an error: ' + error.toString())));
       }
     }
   }
@@ -866,6 +907,9 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
   Widget build(BuildContext context) {
     final m = meta ?? widget.item;
     final title = (m['name'] ?? 'Title').toString();
+    final externalIds = m['externalIds'] is Map ? Map<String,dynamic>.from(m['externalIds'] as Map) : <String,dynamic>{};
+    final rawImdb = (m['imdbId'] ?? m['imdb_id'] ?? m['imdb'] ?? externalIds['imdb_id'] ?? widget.item['imdbId'] ?? widget.item['imdb_id'] ?? widget.item['id'] ?? '').toString();
+    final imdbId = RegExp(r'^tt\d+$').hasMatch(rawImdb) ? rawImdb : '';
     final image = (m['background'] ?? m['poster'] ?? '').toString();
     final logo = (m['logo'] ?? '').toString();
     final genres = (m['genres'] is List ? m['genres'] as List : []).map((e) => '$e').toList();
@@ -884,12 +928,7 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
     final episodes = rawEpisodes.isNotEmpty ? rawEpisodes :
       (tmdbEpisodes[currentSeason] ?? <Map<String,dynamic>>[]);
     final seasonEpisodes = episodes.where((e)=>e is Map && (int.tryParse('${e['season']}')??1)==currentSeason).toList();
-    final selectedAreDownloadable = selectedEpisodes.isNotEmpty &&
-      selectedEpisodes.every((i) => i >= 0 && i < seasonEpisodes.length && (() {
-        final ep = seasonEpisodes[i] as Map;
-        final u = Uri.tryParse('${ep['downloadUrl'] ?? ep['url'] ?? ''}');
-        return u != null && {'http','https'}.contains(u.scheme) && u.host.isNotEmpty;
-      })());
+    final selectedAreDownloadable = selectedEpisodes.isNotEmpty && imdbId.isNotEmpty;
     return Scaffold(backgroundColor:bg, body: loading
       ? const Center(child:CircularProgressIndicator(color:red))
       : CustomScrollView(slivers: [
@@ -920,6 +959,11 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
           Text((m['description'] ?? 'No synopsis is available for this title.').toString().replaceAll(RegExp(r'<[^>]*>'), ''),
             style:const TextStyle(color:Colors.white70,height:1.55,fontSize:14)),
           if(message!=null) Padding(padding:const EdgeInsets.only(top:8), child:Text(message!,style:const TextStyle(color:muted))),
+          if (seasonNumbers.isEmpty || '${m['type'] ?? ''}' != 'series') ...[
+            const SizedBox(height:18),
+            TitleMediaActions(title: title, imdbId: imdbId, request: widget.request, onPlay: widget.onPlay),
+            if (imdbId.isEmpty) const Padding(padding:EdgeInsets.only(top:6),child:Text('Media source lookup needs an IMDb identifier for this title.',style:TextStyle(color:muted,fontSize:10))),
+          ],
           if(genres.isNotEmpty) ...[
             const SizedBox(height:20), const Text('GENRES',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w900,letterSpacing:1.2)),
             const SizedBox(height:8), Wrap(spacing:7,runSpacing:7,children:genres.map(_pill).toList()),
@@ -1006,7 +1050,16 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
                   title:Text((e['name']??'Episode ${e['episode']}').toString(),maxLines:1,overflow:TextOverflow.ellipsis,
                     style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
                   subtitle:Text('S${e['season']??currentSeason} • E${e['episode']??'—'}',style:const TextStyle(color:muted,fontSize:11)),
-                  trailing:Checkbox(value:selected,activeColor:red,onChanged:(v)=>setState(()=>v==true?selectedEpisodes.add(i):selectedEpisodes.remove(i))),
+                  trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+                    TitleMediaActions(
+                      compact:true,
+                      title:title+' S'+currentSeason.toString().padLeft(2,'0')+'E'+(int.tryParse('${e['episode'] ?? ''}') ?? 0).toString().padLeft(2,'0'),
+                      imdbId:imdbId,season:currentSeason,
+                      episode:int.tryParse('${e['episode'] ?? ''}') ?? 0,
+                      request:widget.request,onPlay:widget.onPlay,
+                    ),
+                    Checkbox(value:selected,activeColor:red,onChanged:(v)=>setState(()=>v==true?selectedEpisodes.add(i):selectedEpisodes.remove(i))),
+                  ]),
                 );
               }),
             if (selectedEpisodes.isNotEmpty && !selectedAreDownloadable)
