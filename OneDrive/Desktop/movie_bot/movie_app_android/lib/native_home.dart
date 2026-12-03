@@ -324,36 +324,135 @@ class _NightFlixHomeState extends State<NightFlixHome> {
       )),
   ]);
 
-  Widget downloadsPage() => Column(children: [
-    header('Downloads and offline library', showRefresh: false),
-    Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: Row(children: [
-      Expanded(child: Text('${downloads.length} items', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700))),
-      IconButton(tooltip: 'Pause all', onPressed: () => request('/downloads/pause_all', body: {}).then((_) => loadDownloads()).catchError((_) {}), icon: const Icon(Icons.pause_circle_outline, color: Colors.white70)),
-      IconButton(tooltip: 'Resume all', onPressed: () => request('/downloads/resume_all', body: {}).then((_) => loadDownloads()).catchError((_) {}), icon: const Icon(Icons.play_circle_outline, color: Colors.white70)),
-      IconButton(onPressed: loadDownloads, icon: const Icon(Icons.refresh, color: Colors.white70)),
-    ])),
-    Expanded(child: downloads.isEmpty ? _empty('Your downloads will appear here.', loadDownloads)
-      : ListView.separated(padding: const EdgeInsets.fromLTRB(14, 0, 14, 18), itemCount: downloads.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 9), itemBuilder: (_, i) {
-          final d = downloads[i], status = (d['status'] ?? 'unknown').toString();
-          final pct = ((d['pct'] as num?) ?? 0).toDouble().clamp(0, 100), gid = (d['gid'] ?? '').toString();
-          return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(13)),
-            child: Row(children: [
-              const Icon(Icons.movie_outlined, color: red, size: 29), const SizedBox(width: 10),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text((d['name'] ?? 'Download').toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                ClipRRect(borderRadius: BorderRadius.circular(5), child: LinearProgressIndicator(value: pct / 100, minHeight: 5, backgroundColor: Colors.white12, color: red)),
-                const SizedBox(height: 4), Text('$status • ${pct.toStringAsFixed(0)}%', style: const TextStyle(color: muted, fontSize: 11)),
-              ])),
-              IconButton(onPressed: () {
-                request(status == 'paused' ? '/downloads/resume' : '/downloads/pause', body: {'gid': gid})
-                  .then((_) => loadDownloads()).catchError((_) {});
-              }, icon: Icon(status == 'paused' ? Icons.play_arrow : Icons.pause, color: Colors.white70)),
-            ]),
-          );
-        })),
+  Future<void> downloadAction(String path, Map<String,dynamic> body) async {
+    try { await request(path, body: body); await loadDownloads(); }
+    catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That action could not be completed.'))); }
+  }
+
+  Future<void> openDownloaded(Map<String,dynamic> item) async {
+    try {
+      final r = await request('/open_player', body: {'gid': item['gid'], 'name': item['name']});
+      if (r['status'] != 'success' && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${r['message'] ?? 'Video is not ready to play.'}')));
+      }
+    } catch (_) {}
+  }
+
+  Widget downloadsPage() {
+    final active = (downloadStats['active'] as num?)?.toInt() ?? 0;
+    final speed = (downloadStats['downloadSpeed'] as num?)?.toInt() ?? 0;
+    final engine = downloadStats['engineOnline'] == true;
+    return Column(children: [
+      header('Downloads and offline library', showRefresh: false),
+      Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 12), child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(15),
+          gradient: const LinearGradient(colors: [Color(0xFF35131B), Color(0xFF1A1C27)]),
+          border: Border.all(color: Colors.white.withValues(alpha:.07)),
+        ),
+        child: Row(children: [
+          Expanded(child: _downloadMetric('ACTIVE', '$active', Icons.downloading)),
+          Expanded(child: _downloadMetric('SPEED', _speedLabel(speed), Icons.speed)),
+          Expanded(child: _downloadMetric('ENGINE', engine ? 'Ready' : 'Offline', Icons.memory)),
+        ]),
+      )),
+      Padding(padding: const EdgeInsets.fromLTRB(13, 0, 13, 10), child: Row(children: [
+        Expanded(child: Text('${downloads.length} items • ${downloadStats['downloadDir'] ?? 'Download/NightFlix'}',
+          maxLines:1, overflow:TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700, fontSize:11))),
+        IconButton(tooltip: 'Pause all', onPressed: () => downloadAction('/downloads/pause_all', {}),
+          icon: const Icon(Icons.pause_circle_outline, color: Colors.white70)),
+        IconButton(tooltip: 'Resume all', onPressed: () => downloadAction('/downloads/resume_all', {}),
+          icon: const Icon(Icons.play_circle_outline, color: Colors.white70)),
+        PopupMenuButton<String>(
+          icon: const Icon(Icons.more_vert, color:Colors.white70),
+          onSelected: (v) {
+            if(v=='clear') downloadAction('/downloads/clear', {});
+            if(v=='folder') downloadAction('/downloads/open_folder', {});
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value:'folder',child:Text('Open downloads folder')),
+            PopupMenuItem(value:'clear',child:Text('Clear finished tasks')),
+          ],
+        ),
+        IconButton(onPressed: loadDownloads, icon: const Icon(Icons.refresh, color: Colors.white70)),
+      ])),
+      Expanded(child: downloads.isEmpty ? _empty('Your offline library is empty. Completed files will appear here.', loadDownloads)
+        : ListView.separated(padding: const EdgeInsets.fromLTRB(14, 0, 14, 18), itemCount: downloads.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 9), itemBuilder: (_, i) {
+            final d = downloads[i], status = (d['status'] ?? 'unknown').toString();
+            final pct = ((d['pct'] as num?) ?? 0).toDouble().clamp(0, 100);
+            final gid = (d['gid'] ?? '').toString();
+            final total = (d['totalBytes'] as num?)?.toInt() ?? 0;
+            final done = (d['completedBytes'] as num?)?.toInt() ?? 0;
+            final rate = (d['downloadSpeed'] as num?)?.toInt() ?? 0;
+            final eta = (d['etaSeconds'] as num?)?.toInt() ?? -1;
+            final complete = status == 'complete';
+            final failed = status == 'error';
+            return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(
+              color: panel, borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: Colors.white.withValues(alpha:.05))),
+              child: Column(crossAxisAlignment:CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Container(width:42,height:54,decoration:BoxDecoration(color:const Color(0xFF252A35),borderRadius:BorderRadius.circular(7)),
+                    child:Icon(complete?Icons.video_file_outlined:Icons.downloading,color:complete?Colors.greenAccent:red)),
+                  const SizedBox(width:10),
+                  Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                    Text((d['name'] ?? 'Download').toString(),maxLines:2,overflow:TextOverflow.ellipsis,
+                      style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+                    const SizedBox(height:4),
+                    Text('${d['folder'] ?? d['kind'] ?? 'Video'} • $status',
+                      style:TextStyle(color:failed?const Color(0xFFFF777D):muted,fontSize:11)),
+                  ])),
+                  if(complete) IconButton(tooltip:'Play local file',onPressed:()=>openDownloaded(d),
+                    icon:const Icon(Icons.play_circle_fill,color:Colors.white,size:29))
+                  else if(status=='paused' || status=='downloading' || status=='connecting' || status=='queued')
+                    IconButton(tooltip:status=='paused'?'Resume':'Pause',
+                      onPressed:()=>downloadAction(status=='paused'?'/downloads/resume':'/downloads/pause',{'gid':gid}),
+                      icon:Icon(status=='paused'?Icons.play_arrow:Icons.pause,color:Colors.white70)),
+                  if(failed) IconButton(tooltip:'Retry',onPressed:()=>downloadAction('/downloads/retry',{'gid':gid}),
+                    icon:const Icon(Icons.refresh,color:Colors.white70)),
+                  IconButton(tooltip:'Remove',onPressed:()=>downloadAction('/cancel',{'gid':gid,'delete_files':false}),
+                    icon:const Icon(Icons.close,color:Colors.white54,size:19)),
+                ]),
+                const SizedBox(height:10),
+                ClipRRect(borderRadius:BorderRadius.circular(5),child:LinearProgressIndicator(
+                  value:complete?1:pct/100,minHeight:5,backgroundColor:Colors.white12,
+                  color:failed?const Color(0xFFFF777D):complete?Colors.greenAccent:red)),
+                const SizedBox(height:7),
+                Row(children:[
+                  Text('${pct.toStringAsFixed(0)}% • ${_bytesLabel(done)} / ${_bytesLabel(total)}',
+                    style:const TextStyle(color:muted,fontSize:10)),
+                  const Spacer(),
+                  if(rate>0) Text('${_speedLabel(rate)}/s',style:const TextStyle(color:Colors.white70,fontSize:10)),
+                  if(eta>0) Text(' • ${_etaLabel(eta)}',style:const TextStyle(color:muted,fontSize:10)),
+                ]),
+                if(d['error']!=null) Padding(padding:const EdgeInsets.only(top:6),
+                  child:Text('${d['error']}',style:const TextStyle(color:Color(0xFFFF777D),fontSize:11))),
+              ]),
+            );
+          })),
+    ]);
+  }
+
+  Widget _downloadMetric(String label,String value,IconData icon) => Column(children:[
+    Icon(icon,color:const Color(0xFFFF777D),size:19),const SizedBox(height:5),
+    Text(value,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w900,fontSize:15)),
+    Text(label,style:const TextStyle(color:Colors.white54,fontSize:9,letterSpacing:1)),
   ]);
+
+  String _speedLabel(int bytes) => bytes >= 1024*1024
+    ? '${(bytes/1024/1024).toStringAsFixed(1)} MB'
+    : bytes >= 1024 ? '${(bytes/1024).toStringAsFixed(0)} KB' : '$bytes B';
+  String _bytesLabel(int bytes) => bytes >= 1024*1024*1024
+    ? '${(bytes/1024/1024/1024).toStringAsFixed(1)} GB'
+    : bytes >= 1024*1024 ? '${(bytes/1024/1024).toStringAsFixed(1)} MB'
+    : bytes >= 1024 ? '${(bytes/1024).toStringAsFixed(0)} KB' : '$bytes B';
+  String _etaLabel(int seconds) => seconds >= 3600
+    ? '${seconds~/3600}h ${(seconds%3600)~/60}m'
+    : seconds >= 60 ? '${seconds~/60}m ${seconds%60}s' : '${seconds}s';
+
 
   Widget _empty(String message, Future<void> Function() retry) => Center(child: Padding(
     padding: const EdgeInsets.all(26), child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -769,3 +868,108 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
 Widget _pill(String value) => Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),
   decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(30)),
   child:Text(value,style:const TextStyle(color:Colors.white70,fontSize:11,fontWeight:FontWeight.w600)));
+
+
+class NightFlixSettings extends StatefulWidget {
+  final Future<Map<String,dynamic>> Function(String,{Map<String,dynamic>? body}) request;
+  const NightFlixSettings({super.key,required this.request});
+  @override
+  State<NightFlixSettings> createState()=>_NightFlixSettingsState();
+}
+
+class _NightFlixSettingsState extends State<NightFlixSettings> {
+  bool loading=true,saving=false,wifiOnly=false,onMetered=false;
+  int maxConcurrent=3,speedLimit=0;
+  String downloadDir='Download/NightFlix',cacheDir='';
+  String? error;
+  @override
+  void initState(){super.initState();load();}
+  Future<void> load() async {
+    try{
+      final s=await widget.request('/settings');
+      if(!mounted)return;
+      setState((){
+        maxConcurrent=(s['maxConcurrent'] as num?)?.toInt()??3;
+        speedLimit=(s['speedLimitKBps'] as num?)?.toInt()??0;
+        wifiOnly=s['wifiOnly']==true;onMetered=s['onMetered']==true;
+        downloadDir=(s['downloadDir']??'Download/NightFlix').toString();
+        cacheDir=(s['streamCacheDir']??'').toString();loading=false;error=null;
+      });
+    }catch(_){if(mounted)setState(()=>{loading=false,error='Settings could not be loaded.'});}
+  }
+  Future<void> save() async {
+    setState(()=>saving=true);
+    try{
+      final s=await widget.request('/settings',body:{
+        'maxConcurrent':maxConcurrent,'speedLimitKBps':speedLimit,'wifiOnly':wifiOnly,
+      });
+      if(!mounted)return;
+      setState((){
+        saving=false;maxConcurrent=(s['maxConcurrent'] as num?)?.toInt()??maxConcurrent;
+        speedLimit=(s['speedLimitKBps'] as num?)?.toInt()??speedLimit;
+        wifiOnly=s['wifiOnly']==true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Settings saved on this device.')));
+    }catch(_){if(mounted)setState(()=>saving=false);}
+  }
+  @override
+  Widget build(BuildContext context)=>Scaffold(
+    backgroundColor:bg,
+    appBar:AppBar(backgroundColor:bg,foregroundColor:Colors.white,title:const Text('Settings',style:TextStyle(fontWeight:FontWeight.w800))),
+    body:loading?const Center(child:CircularProgressIndicator(color:red))
+      :ListView(padding:const EdgeInsets.all(16),children:[
+        Container(padding:const EdgeInsets.all(17),decoration:BoxDecoration(
+          borderRadius:BorderRadius.circular(17),gradient:const LinearGradient(
+            colors:[Color(0xFF40121A),Color(0xFF171B24)])),
+          child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('MAKE NIGHTFLIX YOURS',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,letterSpacing:1.2)),
+            SizedBox(height:6),Text('Tune your offline library and network behaviour.',style:TextStyle(color:Colors.white70,fontSize:12)),
+          ])),
+        const SizedBox(height:18),
+        _settingsCard('DOWNLOAD BEHAVIOUR',[
+          Row(children:[
+            const Expanded(child:Text('Simultaneous tasks',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
+            Text('$maxConcurrent',style:const TextStyle(color:Color(0xFFFF777D),fontWeight:FontWeight.w900)),
+          ]),
+          Slider(value:maxConcurrent.toDouble(),min:1,max:10,divisions:9,
+            activeColor:red,onChanged:(v)=>setState(()=>maxConcurrent=v.round())),
+          Row(children:[
+            const Expanded(child:Text('Speed limit',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
+            Text(speedLimit==0?'Unlimited':'$speedLimit KB/s',style:const TextStyle(color:Color(0xFFFF777D),fontWeight:FontWeight.w800)),
+          ]),
+          Slider(value:speedLimit.clamp(0,10000).toDouble(),min:0,max:10000,divisions:40,
+            activeColor:red,onChanged:(v)=>setState(()=>speedLimit=v.round())),
+          SwitchListTile(contentPadding:EdgeInsets.zero,value:wifiOnly,activeThumbColor:red,
+            title:const Text('Wi-Fi only',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+            subtitle:Text(onMetered?'Current network is metered.':'Pause network downloads on mobile data.',
+              style:const TextStyle(color:muted,fontSize:11)),
+            onChanged:(v)=>setState(()=>wifiOnly=v)),
+        ]),
+        const SizedBox(height:13),
+        _settingsCard('STORAGE',[
+          const Text('Download location',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+          const SizedBox(height:5),Text(downloadDir,style:const TextStyle(color:muted,fontSize:11)),
+          const SizedBox(height:12),const Text('Temporary streaming cache',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+          const SizedBox(height:5),Text(cacheDir.isEmpty?'Managed by Android':cacheDir,style:const TextStyle(color:muted,fontSize:11)),
+          const SizedBox(height:8),const Text('Android manages these locations. Folder selection is not available in this build.',
+            style:TextStyle(color:muted,fontSize:10)),
+        ]),
+        const SizedBox(height:18),
+        if(error!=null)Text(error!,style:const TextStyle(color:Color(0xFFFF777D))),
+        SizedBox(height:50,child:FilledButton(
+          onPressed:saving?null:save,style:FilledButton.styleFrom(backgroundColor:red),
+          child:saving?const SizedBox(width:19,height:19,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white))
+            :const Text('Save settings',style:TextStyle(fontWeight:FontWeight.w800)),
+        )),
+        const SizedBox(height:10),
+        Center(child:Text('NIGHTFLIX • ANDROID',style:TextStyle(color:Colors.white.withValues(alpha:.25),fontSize:9,letterSpacing:2))),
+      ]),
+  );
+  Widget _settingsCard(String title,List<Widget> children)=>Container(
+    padding:const EdgeInsets.all(15),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(15)),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(title,style:const TextStyle(color:muted,fontSize:10,fontWeight:FontWeight.w900,letterSpacing:1.4)),
+      const SizedBox(height:14),...children,
+    ]),
+  );
+}
