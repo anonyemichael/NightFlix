@@ -99,6 +99,29 @@ class LocalBackend {
     final p = await _body(req);
 
     if (path.startsWith('/api/stream_file/')) return _streamFile(req, Uri.decodeComponent(path.substring('/api/stream_file/'.length)));
+    if (path == '/api/trending') {
+      return _json(req, await sources.tmdbTrending(
+        kind: p['kind']?.toString() ?? 'movie',
+        window: p['window']?.toString() ?? 'week',
+        page: int.tryParse('${p['page']}') ?? 1,
+      ));
+    }
+    if (path.startsWith('/api/tmdb/meta/')) {
+      final parts = path.split('/');
+      if (parts.length >= 6) {
+        final id = int.tryParse(parts[5]);
+        if (id != null) return _json(req, await sources.tmdbMeta(parts[4], id));
+      }
+      return _json(req, {'detail': 'bad TMDB id'}, status: 400);
+    }
+    if (path.startsWith('/api/tmdb/season/')) {
+      final parts = path.split('/');
+      if (parts.length >= 6) {
+        final id = int.tryParse(parts[4]), season = int.tryParse(parts[5]);
+        if (id != null && season != null) return _json(req, await sources.tmdbSeason(id, season));
+      }
+      return _json(req, {'detail': 'bad TMDB season'}, status: 400);
+    }
     if (path.startsWith('/api/anime/meta/')) {
       final rawId = path.substring('/api/anime/meta/'.length);
       final id = int.tryParse(rawId);
@@ -138,7 +161,7 @@ class LocalBackend {
           status: p['status']?.toString(),
         ));
       case 'GET /api/health':
-        return _json(req, {'status': 'ok', 'platform': 'android'});
+        return _json(req, {'status': 'ok', 'platform': 'android', 'tmdbConfigured': sources.tmdbConfigured});
       case 'GET /api/searchMovie':
         return _json(req, await _searchMovie(p));
       case 'GET /api/searchAnime':
