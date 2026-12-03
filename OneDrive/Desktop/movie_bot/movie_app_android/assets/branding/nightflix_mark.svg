@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#171923"/><stop offset=".55" stop-color="#090a10"/><stop offset="1" stop-color="#030407"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff555d"/><stop offset=".48" stop-color="#e50924"/><stop offset="1" stop-color="#9d0719"/>
+    </linearGradient>
+    <linearGradient id="white" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cbd0dc"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#e50924" stop-opacity=".2"/><stop offset="1" stop-color="#e50924" stop-opacity="0"/></radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="15"/></filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <ellipse cx="250" cy="280" rx="205" ry="170" fill="url(#glow)" filter="url(#soft)"/>
+  <path d="M74 92 Q74 58 111 48 Q250 8 401 50 Q448 63 461 106" fill="none" stroke="#fff" stroke-opacity=".035" stroke-width="2"/>
+  <g transform="translate(0 4)">
+    <path d="M111 333V184c0-30 20-51 49-51h42c17 0 31 7 43 20l55 59-42 39-52-55c-5-5-10-8-17-8h-25v145h-53z" fill="url(#white)"/>
+    <path d="M300 150h88v196h-88c-19 0-35-8-47-22l-38-43 43-40 25 27c5 5 10 8 17 8V150z" fill="url(#red)"/>
+    <path d="M111 333c46-8 90-23 132-47 49-28 92-62 132-102 24-24 47-51 67-80-4 49-25 98-59 139-48 58-111 101-182 124-34 11-65 16-90 15z" fill="url(#red)"/>
+    <path d="M214 214l53 35-53 35z" fill="#11131a"/>
+  </g>
+  <path d="M414 116l7 19 19 7-19 7-7 19-7-19-19-7 19-7z" fill="#ff5964"/>
+  <path d="M82 401c85 53 250 66 350 8" fill="none" stroke="#fff" stroke-opacity=".045" stroke-width="2" stroke-linecap="round"/>
+</svg>
