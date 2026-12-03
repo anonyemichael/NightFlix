@@ -63,10 +63,12 @@ jobs:
         run: flutter test
 
       - name: Build installable debug APK
+        if: github.event_name != 'pull_request'
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter build apk --debug
 
       - name: Upload APK artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: NightFlix-Android-APK
