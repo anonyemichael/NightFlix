@@ -139,7 +139,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
   void openDetails(Map<String, dynamic> item) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => NightFlixDetails(
       item: item, isSaved: saved.any((x) => '${x['id']}' == '${item['id']}'),
-      onSave: () => toggleSaved(item), onOpen: openDetails,
+      onSave: () => toggleSaved(item), onOpen: openDetails, request: request,
     )));
   }
 
@@ -720,7 +720,8 @@ class NightFlixDetails extends StatefulWidget {
   final bool isSaved;
   final VoidCallback onSave;
   final void Function(Map<String,dynamic>)? onOpen;
-  const NightFlixDetails({super.key, required this.item, required this.isSaved, required this.onSave, this.onOpen});
+  final Future<Map<String,dynamic>> Function(String,{Map<String,dynamic>? body}) request;
+  const NightFlixDetails({super.key, required this.item, required this.isSaved, required this.onSave, required this.request, this.onOpen});
   @override
   State<NightFlixDetails> createState() => _NightFlixDetailsState();
 }
@@ -730,6 +731,9 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
   bool loading = true, saved = false;
   int? selectedSeason;
   String? message;
+  bool loadingEpisodes = false, downloadingSelected = false;
+  final Map<int, List<Map<String,dynamic>>> tmdbEpisodes = {};
+  final Set<int> selectedEpisodes = {};
   @override
   void initState() { super.initState(); saved = widget.isSaved; load(); }
 
@@ -739,7 +743,15 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
     final id = (widget.item['id'] ?? '').toString();
     try {
       Map<String,dynamic> result;
-      if (id.startsWith('anilist:')) {
+      if (id.startsWith('tmdb:')) {
+        final parts = id.split(':');
+        if (parts.length == 3) {
+          final full = await widget.request('/tmdb/meta/${parts[1]}/${parts[2]}');
+          result = full.isEmpty ? widget.item : full;
+        } else {
+          result = widget.item;
+        }
+      } else if (id.startsWith('anilist:')) {
         final client = HttpClient();
         try {
           final animeId = id.substring('anilist:'.length);
@@ -759,8 +771,72 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
       } else {
         result = widget.item;
       }
-      if (mounted) setState(() { meta=result; loading=false; });
+      if (mounted) {
+        setState(() { meta=result; loading=false; });
+        final seasons = result['seasons'] as List? ?? [];
+        if (seasons.isNotEmpty) {
+          final firstSeason = int.tryParse('${(seasons.first as Map)['season']}');
+          if (firstSeason != null) {
+            selectedSeason = firstSeason;
+            await _loadTmdbSeason(firstSeason);
+          }
+        }
+      }
     } catch (_) { if (mounted) setState(() { meta=widget.item; loading=false; message='Some metadata could not be loaded.'; }); }
+  }
+
+  Future<void> _loadTmdbSeason(int season) async {
+    final rawId = (meta?['tmdbId'] ?? widget.item['tmdbId'] ?? '').toString();
+    final id = int.tryParse(rawId);
+    if (id == null || tmdbEpisodes.containsKey(season)) return;
+    setState(() => loadingEpisodes = true);
+    try {
+      final result = await widget.request('/tmdb/season/$id/$season');
+      final list = (result['episodes'] as List? ?? []).whereType<Map>()
+          .map((e) => Map<String,dynamic>.from(e)).toList();
+      if (mounted) setState(() { tmdbEpisodes[season] = list; loadingEpisodes = false; });
+    } catch (_) {
+      if (mounted) setState(() => loadingEpisodes = false);
+    }
+  }
+
+  Future<void> _downloadSelected(List<dynamic> episodes) async {
+    if (downloadingSelected) return;
+    final chosen = selectedEpisodes.where((i) => i >= 0 && i < episodes.length)
+        .map((i) => episodes[i]).whereType<Map>().toList();
+    final urls = chosen.map((e) => '${e['downloadUrl'] ?? e['url'] ?? ''}').toList();
+    if (chosen.isEmpty || urls.any((u) {
+      final uri = Uri.tryParse(u);
+      return uri == null || !{'http','https'}.contains(uri.scheme) || uri.host.isEmpty;
+    })) return;
+    setState(() => downloadingSelected = true);
+    var added = 0;
+    try {
+      for (var i = 0; i < chosen.length; i++) {
+        await widget.request('/download', body: {
+          'url': urls[i],
+          'name': '${titleForDownload(chosen[i])}.mp4',
+        });
+        added++;
+      }
+      if (mounted) {
+        setState(() { downloadingSelected = false; selectedEpisodes.clear(); });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$added episode downloads queued.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => downloadingSelected = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Queued $added episodes; one or more could not be added.')));
+      }
+    }
+  }
+
+  String titleForDownload(Map episode) {
+    final show = (meta?['name'] ?? widget.item['name'] ?? 'Episode').toString();
+    final s = episode['season'] ?? selectedSeason ?? 1;
+    final e = episode['episode'] ?? '?';
+    final name = (episode['name'] ?? 'Episode').toString().replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ');
+    return '$show S${s.toString().padLeft(2,'0')}E${e.toString().padLeft(2,'0')} - $name';
   }
 
   @override
@@ -775,10 +851,22 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
     final staff = (m['staff'] is List ? m['staff'] as List : []);
     final tags = (m['tags'] is List ? m['tags'] as List : []);
     final recommendations = (m['recommendations'] is List ? m['recommendations'] as List : []);
-    final episodes = (m['episodes'] is List ? m['episodes'] as List : []);
-    final seasonNumbers = episodes.whereType<Map>().map((e)=>int.tryParse('${e['season']}')??1).toSet().toList()..sort();
+    final seasons = (m['seasons'] is List ? m['seasons'] as List : []);
+    final rawEpisodes = (m['episodes'] is List ? m['episodes'] as List : []);
+    final seasonNumbers = (seasons.isNotEmpty
+      ? seasons.whereType<Map>().map((s)=>int.tryParse('${s['season']}')??0)
+      : rawEpisodes.whereType<Map>().map((e)=>int.tryParse('${e['season']}')??1))
+      .where((s)=>s>=0).toSet().toList()..sort();
     final currentSeason = selectedSeason ?? (seasonNumbers.isNotEmpty ? seasonNumbers.first : 1);
+    final episodes = rawEpisodes.isNotEmpty ? rawEpisodes :
+      (tmdbEpisodes[currentSeason] ?? <Map<String,dynamic>>[]);
     final seasonEpisodes = episodes.where((e)=>e is Map && (int.tryParse('${e['season']}')??1)==currentSeason).toList();
+    final selectedAreDownloadable = selectedEpisodes.isNotEmpty &&
+      selectedEpisodes.every((i) => i >= 0 && i < seasonEpisodes.length && (() {
+        final ep = seasonEpisodes[i] as Map;
+        final u = Uri.tryParse('${ep['downloadUrl'] ?? ep['url'] ?? ''}');
+        return u != null && {'http','https'}.contains(u.scheme) && u.host.isNotEmpty;
+      })());
     return Scaffold(backgroundColor:bg, body: loading
       ? const Center(child:CircularProgressIndicator(color:red))
       : CustomScrollView(slivers: [
@@ -839,24 +927,64 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
           if(m['trailer'] is Map) ...[
             const SizedBox(height:14), _pill('Trailer available: ${(m['trailer'] as Map)['site'] ?? 'Video'}'),
           ],
-          if(episodes.isNotEmpty) ...[
+          if(seasonNumbers.isNotEmpty || rawEpisodes.isNotEmpty) ...[
             const SizedBox(height:24), const Text('EPISODES & SEASONS',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w900)),
             const SizedBox(height:9),
             if(seasonNumbers.length>1) Align(alignment:Alignment.centerLeft,child:DropdownButton<int>(
               value:currentSeason,dropdownColor:panel,style:const TextStyle(color:Colors.white),
               items:seasonNumbers.map((s)=>DropdownMenuItem(value:s,child:Text('Season $s'))).toList(),
-              onChanged:(v)=>setState(()=>selectedSeason=v),
+              onChanged:(v) {
+                if (v == null) return;
+                setState(() { selectedSeason=v; selectedEpisodes.clear(); });
+                if (m['source'] == 'TMDB') _loadTmdbSeason(v);
+              },
             )),
-            for(final e in seasonEpisodes.take(60)) ListTile(
-              contentPadding:EdgeInsets.zero, leading:ClipRRect(borderRadius:BorderRadius.circular(7), child:SizedBox(width:92,height:58,
-                child:(e is Map && (e['thumbnail']??'').toString().isNotEmpty)
-                  ? Image.network('${e['thumbnail']}',fit:BoxFit.cover,errorBuilder:(_,__,___)=>Container(color:panel))
-                  : Container(color:panel,child:const Icon(Icons.play_circle_outline,color:muted)))),
-              title:Text((e is Map ? (e['name']??'Episode ${e['episode']}') : 'Episode').toString(),
-                maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
-              subtitle:Text('Season ${e is Map ? e['season']??1 : 1} • Episode ${e is Map ? e['episode']??'—' : '—'}',
-                style:const TextStyle(color:muted,fontSize:11)),
-            ),
+            if (seasons.isNotEmpty) ...[
+              Builder(builder: (_) {
+                final season = seasons.whereType<Map>().where((s)=>int.tryParse('${s['season']}')==currentSeason).firstOrNull;
+                return season == null ? const SizedBox.shrink() : Padding(
+                  padding: const EdgeInsets.only(bottom:8),
+                  child: Text('${season['name'] ?? 'Season $currentSeason'} • ${season['episodeCount'] ?? seasonEpisodes.length} episodes',
+                    style: const TextStyle(color:muted,fontSize:11)),
+                );
+              }),
+            ],
+            if (loadingEpisodes && seasonEpisodes.isEmpty)
+              const Padding(padding:EdgeInsets.all(20),child:Center(child:CircularProgressIndicator(color:red))),
+            if (!loadingEpisodes && seasonEpisodes.isEmpty)
+              const Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text('Episode details are not available from this metadata source.',style:TextStyle(color:muted))),
+            if (seasonEpisodes.isNotEmpty) Row(children:[
+              TextButton(onPressed:()=>setState(() {
+                if(selectedEpisodes.length==seasonEpisodes.length) selectedEpisodes.clear();
+                else { selectedEpisodes.clear(); selectedEpisodes.addAll(List.generate(seasonEpisodes.length,(i)=>i)); }
+              }), child:Text(selectedEpisodes.length==seasonEpisodes.length?'Clear selection':'Select all')),
+              const Spacer(),
+              FilledButton.icon(
+                onPressed:selectedAreDownloadable && !downloadingSelected ? ()=>_downloadSelected(seasonEpisodes) : null,
+                icon:downloadingSelected ? const SizedBox(width:15,height:15,child:CircularProgressIndicator(strokeWidth:2)) : const Icon(Icons.download),
+                label:Text('Download ${selectedEpisodes.length}'),
+                style:FilledButton.styleFrom(backgroundColor:red),
+              ),
+            ]),
+            for(var i=0;i<seasonEpisodes.take(60).length;i++)
+              Builder(builder: (_) {
+                final e=seasonEpisodes[i] as Map;
+                final selected=selectedEpisodes.contains(i);
+                return ListTile(
+                  onTap:()=>setState(()=>selected?selectedEpisodes.remove(i):selectedEpisodes.add(i)),
+                  contentPadding:EdgeInsets.zero,
+                  leading:ClipRRect(borderRadius:BorderRadius.circular(7),child:SizedBox(width:92,height:58,
+                    child:(e['thumbnail']??'').toString().isNotEmpty
+                      ? Image.network('${e['thumbnail']}',fit:BoxFit.cover,errorBuilder:(_,__,___)=>Container(color:panel))
+                      : Container(color:panel,child:const Icon(Icons.play_circle_outline,color:muted)))),
+                  title:Text((e['name']??'Episode ${e['episode']}').toString(),maxLines:1,overflow:TextOverflow.ellipsis,
+                    style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+                  subtitle:Text('S${e['season']??currentSeason} • E${e['episode']??'—'}',style:const TextStyle(color:muted,fontSize:11)),
+                  trailing:Checkbox(value:selected,activeColor:red,onChanged:(v)=>setState(()=>v==true?selectedEpisodes.add(i):selectedEpisodes.remove(i))),
+                );
+              }),
+            if (selectedEpisodes.isNotEmpty && !selectedAreDownloadable)
+              const Padding(padding:EdgeInsets.only(top:4),child:Text('Bulk download becomes available when an authorised provider supplies direct episode download links.',style:TextStyle(color:muted,fontSize:10))),
           ],
           if(m['episodes'] is num) ...[
             const SizedBox(height:15), Text('${m['episodes']} episodes • ${m['status'] ?? 'Anime'}',style:const TextStyle(color:muted)),
