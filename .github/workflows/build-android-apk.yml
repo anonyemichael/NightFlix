@@ -9,7 +9,7 @@ on:
       - ".github/workflows/build-android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -53,10 +53,32 @@ jobs:
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter build apk --debug
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: NightFlix-Android-APK
           path: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_PATH: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-debug.apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_TAG="nightflix-latest"
+          cp "$APK_PATH" NightFlix.apk
+
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --title "NightFlix — Latest Android APK" \
+              --notes "Latest automatically built NightFlix Android debug APK. This release asset is replaced whenever the Android build workflow succeeds." \
+              --prerelease
+          fi
+
+          gh release edit "$RELEASE_TAG" \
+            --title "NightFlix — Latest Android APK" \
+            --notes "Latest automatically built NightFlix Android debug APK. This release asset is replaced whenever the Android build workflow succeeds."
+          gh release upload "$RELEASE_TAG" NightFlix.apk --clobber
