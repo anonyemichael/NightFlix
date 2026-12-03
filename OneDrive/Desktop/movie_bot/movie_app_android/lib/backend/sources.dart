@@ -97,6 +97,127 @@ class Sources {
   }
 
 
+  // TMDB provides catalogue metadata and editorial charts only.
+  // The key is injected by GitHub Actions; no credential is committed.
+  static const String _tmdbApiKey = String.fromEnvironment('TMDB_API_KEY');
+  bool get tmdbConfigured => _tmdbApiKey.trim().isNotEmpty;
+  static const String _tmdbImageBase = 'https://image.tmdb.org/t/p/';
+
+  Future<dynamic> _tmdbJson(String path, [Map<String, String> query = const {}]) async {
+    if (!tmdbConfigured) throw StateError('TMDB_API_KEY is not configured');
+    final params = <String, String>{...query, 'api_key': _tmdbApiKey};
+    final uri = Uri.https('api.themoviedb.org', '/3/$path', params);
+    return getJson(uri.toString());
+  }
+
+  String _tmdbImage(Object? path, [String size = 'w500']) {
+    final value = path?.toString() ?? '';
+    return value.isEmpty ? '' : '$_tmdbImageBase$size$value';
+  }
+
+  Future<Map<String, dynamic>> tmdbTrending({String kind = 'movie', String window = 'week', int page = 1}) async {
+    if (!tmdbConfigured) return {'configured': false, 'metas': <Map<String, dynamic>>[]};
+    final safeKind = const {'movie', 'tv', 'all'}.contains(kind) ? kind : 'movie';
+    final safeWindow = window == 'day' ? 'day' : 'week';
+    try {
+      final data = await _tmdbJson('trending/$safeKind/$safeWindow', {'page': '${page.clamp(1, 500)}'});
+      final results = (data['results'] as List? ?? []).whereType<Map>();
+      final metas = results.map((raw) {
+        final item = Map<String, dynamic>.from(raw);
+        final type = (item['media_type'] ?? safeKind) == 'tv' ? 'series' : 'movie';
+        final id = item['id'];
+        final name = item['title'] ?? item['name'] ?? 'Untitled';
+        final date = item['release_date'] ?? item['first_air_date'] ?? '';
+        final score = item['vote_average'];
+        return <String, dynamic>{
+          'id': 'tmdb:$type:$id', 'tmdbId': id, 'type': type, 'name': name,
+          'poster': _tmdbImage(item['poster_path']),
+          'background': _tmdbImage(item['backdrop_path'], 'w1280'),
+          'description': item['overview'] ?? '',
+          'year': date.toString().length >= 4 ? date.toString().substring(0, 4) : '',
+          'releaseInfo': date,
+          'imdbRating': score is num ? score.toStringAsFixed(1) : null,
+          'source': 'TMDB',
+        }..removeWhere((k, v) => v == null || v == '');
+      }).toList();
+      return {'configured': true, 'page': data['page'] ?? page, 'totalPages': data['total_pages'] ?? 1, 'metas': metas};
+    } catch (_) {
+      return {'configured': true, 'metas': <Map<String, dynamic>>[]};
+    }
+  }
+
+  Future<Map<String, dynamic>> tmdbMeta(String kind, int id) async {
+    if (!tmdbConfigured || id < 1) return {};
+    final isSeries = kind == 'series' || kind == 'tv';
+    final type = isSeries ? 'tv' : 'movie';
+    try {
+      final data = Map<String, dynamic>.from(await _tmdbJson('$type/$id', {
+        'append_to_response': 'credits,videos,recommendations,external_ids',
+      }) as Map);
+      final credits = data['credits'] as Map? ?? {};
+      final crew = (credits['crew'] as List? ?? []).whereType<Map>();
+      final directors = crew.where((x) => x['job'] == 'Director').map((x) => x['name'].toString()).toList();
+      final cast = (credits['cast'] as List? ?? []).whereType<Map>()
+          .take(12).map((x) => x['name'].toString()).toList();
+      final videos = (data['videos'] as Map? ?? {})['results'] as List? ?? [];
+      Map? trailer;
+      for (final v in videos.whereType<Map>()) {
+        if (v['site'] == 'YouTube' && v['type'] == 'Trailer') { trailer = v; break; }
+      }
+      final recs = ((data['recommendations'] as Map? ?? {})['results'] as List? ?? [])
+          .whereType<Map>().take(10).map((x) {
+            final date = x['release_date'] ?? x['first_air_date'] ?? '';
+            final recType = isSeries ? 'series' : 'movie';
+            return {
+              'id': 'tmdb:$recType:${x['id']}', 'tmdbId': x['id'], 'type': recType,
+              'name': x['title'] ?? x['name'] ?? 'Title',
+              'poster': _tmdbImage(x['poster_path']),
+              'imdbRating': x['vote_average'] is num ? (x['vote_average'] as num).toStringAsFixed(1) : null,
+              'year': date.toString().length >= 4 ? date.toString().substring(0, 4) : '',
+            }..removeWhere((k, v) => v == null || v == '');
+          }).toList();
+      final date = data['release_date'] ?? data['first_air_date'] ?? '';
+      final seasons = isSeries ? ((data['seasons'] as List? ?? []).whereType<Map>().map((s) => {
+        'season': s['season_number'], 'name': s['name'], 'episodeCount': s['episode_count'],
+        'overview': s['overview'], 'thumbnail': _tmdbImage(s['poster_path']),
+      }).where((s) => (s['season'] as num? ?? 0) > 0).toList()) : <Map<String, dynamic>>[];
+      final genres = (data['genres'] as List? ?? []).whereType<Map>().map((g) => g['name'].toString()).toList();
+      return <String, dynamic>{
+        'id': 'tmdb:$kind:$id', 'tmdbId': id, 'type': isSeries ? 'series' : 'movie',
+        'name': data['title'] ?? data['name'] ?? 'Untitled',
+        'description': data['overview'] ?? '',
+        'year': date.toString().length >= 4 ? date.toString().substring(0, 4) : '',
+        'releaseInfo': date, 'runtime': isSeries ? null : data['runtime'] == null ? null : '${data['runtime']} min',
+        'genres': genres, 'cast': cast, 'director': directors.isEmpty ? null : directors.join(', '),
+        'imdbRating': data['vote_average'] is num ? (data['vote_average'] as num).toStringAsFixed(1) : null,
+        'poster': _tmdbImage(data['poster_path']),
+        'background': _tmdbImage(data['backdrop_path'], 'w1280'),
+        'logo': null, 'trailer': trailer == null ? null : {'site': 'YouTube', 'id': trailer['key']},
+        'seasons': seasons, 'recommendations': recs,
+        'episodes': isSeries ? (data['number_of_episodes'] ?? 0) : null,
+        'externalIds': data['external_ids'], 'source': 'TMDB',
+      }..removeWhere((k, v) => v == null || v == '' || (v is List && v.isEmpty));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<Map<String, dynamic>> tmdbSeason(int id, int seasonNumber) async {
+    if (!tmdbConfigured || id < 1 || seasonNumber < 0) return {};
+    try {
+      final data = Map<String, dynamic>.from(await _tmdbJson('tv/$id/season/$seasonNumber') as Map);
+      final episodes = (data['episodes'] as List? ?? []).whereType<Map>().map((e) => {
+        'season': seasonNumber, 'episode': e['episode_number'],
+        'name': e['name'] ?? 'Episode ${e['episode_number']}',
+        'overview': e['overview'] ?? '', 'thumbnail': _tmdbImage(e['still_path'], 'w500'),
+        'released': e['air_date'] ?? '',
+      }).toList();
+      return {'season': seasonNumber, 'name': data['name'], 'episodes': episodes};
+    } catch (_) {
+      return {};
+    }
+  }
+
   // AniList metadata catalogue for anime discovery (never resolves video sources).
   Future<Map<String, dynamic>> animeCatalog({
     int page = 1, int perPage = 24, String? search, String? season,
