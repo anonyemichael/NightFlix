@@ -1114,8 +1114,10 @@ class _NightFlixSettingsState extends State<NightFlixSettings> {
           const Text('Catalogue: Cinemeta • Anime discovery: AniList • Playback: native media player.',
             style:TextStyle(color:muted,fontSize:11,height:1.4)),
           const SizedBox(height:6),
-          const Text('Live movie/series trend charts require the desktop TMDB service key; the Android build does not currently have that key.',
-            style:TextStyle(color:muted,fontSize:10,height:1.4)),
+          Text(health['tmdbConfigured'] == true
+            ? 'TMDB API • Connected. Weekly movie and series trends and expanded metadata are enabled.'
+            : 'TMDB API • Not configured. Add the TMDB_API_KEY Actions secret to enable live charts; Cinemeta remains the fallback.',
+            style:const TextStyle(color:muted,fontSize:10,height:1.4)),
         ]),
         const SizedBox(height:13),
         _settingsCard('DOWNLOAD BEHAVIOUR',[
