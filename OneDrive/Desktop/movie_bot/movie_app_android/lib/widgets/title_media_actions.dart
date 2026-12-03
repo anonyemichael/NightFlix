@@ -10,6 +10,7 @@ class TitleMediaActions extends StatefulWidget {
   final void Function(String, String) onPlay;
   final int? season;
   final int? episode;
+  final bool compact;
 
   const TitleMediaActions({
     super.key,
@@ -19,6 +20,7 @@ class TitleMediaActions extends StatefulWidget {
     required this.onPlay,
     this.season,
     this.episode,
+    this.compact = false,
   });
 
   @override
@@ -186,27 +188,35 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: FilledButton.icon(
+  Widget build(BuildContext context) => widget.compact
+      ? IconButton(
+          tooltip: 'Watch or download episode',
           onPressed: loading ? null : openOptions,
           icon: loading
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : const Icon(Icons.play_arrow_rounded),
-          label: Text(loading ? 'Finding options…' : 'Watch'),
-          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE50914), foregroundColor: Colors.white),
-        ),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: OutlinedButton.icon(
-          onPressed: loading ? null : openOptions,
-          icon: const Icon(Icons.download_rounded),
-          label: const Text('Download'),
-          style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white30)),
-        ),
-      ),
-    ],
-  );
+              ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.download_for_offline_outlined, color: Colors.white70, size: 20),
+        )
+      : Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: loading ? null : openOptions,
+                icon: loading
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.play_arrow_rounded),
+                label: Text(loading ? 'Finding options…' : 'Watch'),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE50914), foregroundColor: Colors.white),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: loading ? null : openOptions,
+                icon: const Icon(Icons.download_rounded),
+                label: const Text('Download'),
+                style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white30)),
+              ),
+            ),
+          ],
+        );
 }
