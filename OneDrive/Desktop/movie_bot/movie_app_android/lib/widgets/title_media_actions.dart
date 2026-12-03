@@ -135,7 +135,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
     final lower = name.toLowerCase();
     if (lower.contains('dual audio') || lower.contains('dual-audio') || lower.contains('multi audio')) return 'Dual audio';
     if (lower.contains('dubbed') || lower.contains('english dub') || lower.contains('eng dub')) return 'Dub';
-    if (lower.contains('subbed') || lower.contains('english sub') || lower.contains('eng sub')) return 'Sub';
+    if (lower.contains('subbed') || lower.contains('english sub') || lower.contains('eng sub') || lower.contains('softsub') || lower.contains('multi subs')) return 'Sub';
     return (source['audio'] ?? 'Original audio').toString();
   }
 
