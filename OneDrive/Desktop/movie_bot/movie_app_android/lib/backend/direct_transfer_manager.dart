@@ -91,7 +91,15 @@ class DirectTransferManager {
     return {'status': 'success', 'gid': id, 'engine': task.engineName, 'play_url': uri.toString()};
   }
 
-  _DirectTask? get(String id) => _tasks[id];
+  Map<String, dynamic>? item(String id) {
+    for (final value in list()) {
+      if (value['gid'] == id) return value;
+    }
+    return null;
+  }
+
+  String? sourceUrl(String id) => _tasks[id]?.url;
+
 
   Future<void> pause(String id) async {
     final task = _tasks[id];
