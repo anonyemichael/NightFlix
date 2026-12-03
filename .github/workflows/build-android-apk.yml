@@ -69,7 +69,20 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Check whether this is still the latest main commit
+        id: latest
+        shell: bash
+        run: |
+          latest_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$latest_sha" == "$GITHUB_SHA" ]]; then
+            echo "is_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping release upload because a newer main commit exists."
+          fi
+
       - name: Publish APK to GitHub Releases
+        if: steps.latest.outputs.is_latest == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           APK_PATH: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-debug.apk
