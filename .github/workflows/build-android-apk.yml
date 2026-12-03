@@ -6,6 +6,7 @@ on:
     paths:
       - "OneDrive/Desktop/movie_bot/movie_app_android/**"
       - "OneDrive/Desktop/movie_bot/movie_download_engine/**"
+      - "OneDrive/Desktop/movie_bot/web/frontend/**"
       - ".github/workflows/build-android-apk.yml"
 
 permissions:
@@ -24,6 +25,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: OneDrive/Desktop/movie_bot/web/frontend/package-lock.json
+
+      - name: Build bundled web interface
+        working-directory: OneDrive/Desktop/movie_bot/web/frontend
+        run: |
+          npm ci
+          npm run build -- --outDir ../../movie_app_android/assets/dist
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
