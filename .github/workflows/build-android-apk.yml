@@ -24,6 +24,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Generate NightFlix brand assets
+        run: |
+          python -m pip install --quiet cairosvg pillow
+          python scripts/generate_nightflix_brand.py
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
