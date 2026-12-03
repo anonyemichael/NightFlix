@@ -32,7 +32,6 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   late final VideoController _video = VideoController(_player);
   final List<StreamSubscription> _subs = [];
   bool _buffering = true;
-  bool _controlsVisible = true;
   String? _error;
   double _speed = 1.0;
 
