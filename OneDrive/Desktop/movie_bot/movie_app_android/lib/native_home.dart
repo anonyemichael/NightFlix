@@ -196,7 +196,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
 
   Widget homePage() => CustomScrollView(controller: scroll, slivers: [
     SliverToBoxAdapter(child: header('Movies • Series • Anime', showSettings: true)),
-    SliverToBoxAdapter(child: _chips(['For You', 'Popular', 'Movies', 'Series', 'New Releases'], homeCategory, (v) {
+    SliverToBoxAdapter(child: _chips(['For You', 'Popular', 'Movies', 'Series'], homeCategory, (v) {
       setState(() => homeCategory = v);
       if (v == 'Movies') loadCatalog(reset: true, kind: 'movie');
       else if (v == 'Series') loadCatalog(reset: true, kind: 'series');
@@ -215,7 +215,6 @@ class _NightFlixHomeState extends State<NightFlixHome> {
       else ...[
         if (movies.isNotEmpty) SliverToBoxAdapter(child: section('Popular movies', movies)),
         if (shows.isNotEmpty) SliverToBoxAdapter(child: section('Popular series', shows)),
-        if (homeCategory == 'New Releases') SliverToBoxAdapter(child: section('Recently added', [...movies.reversed, ...shows.reversed])),
       ],
       SliverToBoxAdapter(child: Padding(
         padding: const EdgeInsets.all(20),
