@@ -157,6 +157,78 @@ query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
     }
   }
 
+  // Full AniList metadata for the title detail screen. Metadata only.
+  Future<Map<String, dynamic>> animeMeta(int id) async {
+    const gql = r'''
+query ($id: Int) {
+  Media(id: $id, type: ANIME) {
+    id title { romaji english native } description(asHtml: false)
+    episodes duration status format season seasonYear countryOfOrigin
+    averageScore popularity favourites genres
+    coverImage { large extraLarge } bannerImage
+    studios(isMain: true) { nodes { name } }
+    staff(perPage: 8, sort: [RELEVANCE, ID]) { edges { role node { name { full } } } }
+    tags { name rank }
+    trailer { id site }
+    recommendations(perPage: 8, sort: [RATING_DESC]) { nodes { mediaRecommendation {
+      id title { romaji english } coverImage { large } averageScore
+    } } }
+  }
+}''';
+    try {
+      final req = await _http.postUrl(Uri.parse('https://graphql.anilist.co'))
+          .timeout(const Duration(seconds: 15));
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({'query': gql, 'variables': {'id': id}}));
+      final res = await req.close().timeout(const Duration(seconds: 25));
+      final raw = await res.transform(utf8.decoder).join();
+      if (res.statusCode >= 400) throw HttpException('AniList HTTP ${res.statusCode}');
+      final media = (jsonDecode(raw) as Map<String, dynamic>)['data']?['Media'] as Map<String, dynamic>?;
+      if (media == null) return {};
+      final title = media['title'] as Map? ?? {};
+      final date = media['seasonYear'] ?? media['startDate']?['year'];
+      final cover = media['coverImage'] as Map? ?? {};
+      final studios = ((media['studios'] as Map?)?['nodes'] as List? ?? [])
+          .whereType<Map>().map((x) => x['name'].toString()).toList();
+      final staff = ((media['staff'] as Map?)?['edges'] as List? ?? [])
+          .whereType<Map>().map((x) {
+            final node = x['node'] as Map? ?? {};
+            final name = (node['name'] as Map?)?['full'] ?? '';
+            return {'name': name, 'role': x['role'] ?? ''};
+          }).toList();
+      final recs = ((media['recommendations'] as Map?)?['nodes'] as List? ?? [])
+          .whereType<Map>().map((x) => x['mediaRecommendation']).whereType<Map>().map((x) {
+            final t = x['title'] as Map? ?? {};
+            final image = x['coverImage'] as Map? ?? {};
+            return {
+              'id': 'anilist:${x['id']}', 'type': 'anime',
+              'name': t['english'] ?? t['romaji'] ?? 'Anime',
+              'poster': image['large'], 'imdbRating': x['averageScore'] == null ? null : ((x['averageScore'] as num) / 10).toStringAsFixed(1),
+            }..removeWhere((k,v) => v == null || v == '');
+          }).toList();
+      final trailer = media['trailer'] as Map?;
+      final out = <String, dynamic>{
+        'id': 'anilist:$id', 'anilistId': id, 'type': 'anime',
+        'name': title['english'] ?? title['romaji'] ?? title['native'] ?? 'Anime',
+        'description': media['description'] ?? '',
+        'year': date, 'releaseInfo': date?.toString(),
+        'runtime': media['duration'] == null ? null : '${media['duration']} min/ep',
+        'genres': media['genres'] ?? [], 'country': media['countryOfOrigin'],
+        'imdbRating': media['averageScore'] == null ? null : ((media['averageScore'] as num) / 10).toStringAsFixed(1),
+        'popularity': media['popularity'], 'favourites': media['favourites'],
+        'episodes': media['episodes'], 'status': media['status'], 'format': media['format'],
+        'season': media['season'], 'seasonYear': media['seasonYear'],
+        'poster': cover['extraLarge'] ?? cover['large'], 'background': media['bannerImage'],
+        'studios': studios, 'staff': staff, 'tags': media['tags'] ?? [],
+        'trailer': trailer == null ? null : {'id': trailer['id'], 'site': trailer['site']},
+        'recommendations': recs,
+      }..removeWhere((k,v) => v == null || v == '' || (v is List && v.isEmpty));
+      return out;
+    } catch (_) {
+      return {};
+    }
+  }
+
   // ── Details (Cinemeta) ──
   Future<Map<String, dynamic>> cinemetaMeta(String kind, String id) => _cached('meta:$kind:$id', _metaTtl, () async {
         try {
