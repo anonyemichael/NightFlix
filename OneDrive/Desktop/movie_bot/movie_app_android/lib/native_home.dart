@@ -826,32 +826,44 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
   }
 
   Future<void> _downloadSelected(List<dynamic> episodes) async {
-    if (downloadingSelected) return;
+    if (downloadingSelected || selectedEpisodes.isEmpty) return;
+    final id = (meta?['imdbId'] ?? meta?['imdb_id'] ?? meta?['imdb'] ??
+      widget.item['imdbId'] ?? widget.item['imdb_id'] ?? widget.item['id'] ?? '').toString();
+    if (!RegExp(r'^tt\\d+$').hasMatch(id)) return;
     final chosen = selectedEpisodes.where((i) => i >= 0 && i < episodes.length)
         .map((i) => episodes[i]).whereType<Map>().toList();
-    final urls = chosen.map((e) => '${e['downloadUrl'] ?? e['url'] ?? ''}').toList();
-    if (chosen.isEmpty || urls.any((u) {
-      final uri = Uri.tryParse(u);
-      return uri == null || !{'http','https'}.contains(uri.scheme) || uri.host.isEmpty;
-    })) return;
     setState(() => downloadingSelected = true);
     var added = 0;
+    var unavailable = 0;
     try {
-      for (var i = 0; i < chosen.length; i++) {
+      for (final episode in chosen) {
+        final season = int.tryParse('${episode['season'] ?? selectedSeason ?? 1}') ?? 1;
+        final number = int.tryParse('${episode['episode'] ?? ''}') ?? 0;
+        if (number < 1) { unavailable++; continue; }
+        final result = await widget.request('/episodeSources?imdb_id=' +
+          Uri.encodeQueryComponent(id) + '&season=' + season.toString() + '&episode=' + number.toString());
+        final options = List<Map<String,dynamic>>.from(result['torrents'] ?? []);
+        if (options.isEmpty) { unavailable++; continue; }
+        final source = options.first;
+        final magnet = (source['magnet'] ?? source['url'] ?? '').toString();
+        if (!magnet.startsWith('magnet:')) { unavailable++; continue; }
         await widget.request('/download', body: {
-          'url': urls[i],
-          'name': '${titleForDownload(chosen[i])}.mp4',
+          'magnet': magnet, 'fileIdx': source['fileIdx'],
+          'name': titleForDownload(episode),
         });
         added++;
       }
       if (mounted) {
         setState(() { downloadingSelected = false; selectedEpisodes.clear(); });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$added episode downloads queued.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          added.toString() + ' episode downloads queued' +
+          (unavailable > 0 ? ' • ' + unavailable.toString() + ' unavailable' : '') + '.')));
       }
-    } catch (e) {
+    } catch (error) {
       if (mounted) {
         setState(() => downloadingSelected = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Queued $added episodes; one or more could not be added.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          'Queued ' + added.toString() + ' episodes; another item failed: ' + error.toString())));
       }
     }
   }
