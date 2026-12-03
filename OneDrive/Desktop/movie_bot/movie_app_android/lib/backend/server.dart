@@ -135,6 +135,7 @@ class LocalBackend {
           sort: p['sort']?.toString() ?? 'TRENDING_DESC',
           genre: p['genre']?.toString(),
           format: p['format']?.toString(),
+          status: p['status']?.toString(),
         ));
       case 'GET /api/health':
         return _json(req, {'status': 'ok', 'platform': 'android'});
