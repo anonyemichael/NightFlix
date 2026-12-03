@@ -503,9 +503,16 @@ class _ExplorePageState extends State<ExplorePage> {
         final gs = (m['genres'] is List ? m['genres'] as List : [m['genre']]).map((e) => '$e'.toLowerCase()).join('|');
         final c = (m['country'] ?? m['countryOfOrigin'] ?? '').toString().toUpperCase();
         final y = (m['year'] ?? m['releaseInfo'] ?? '').toString();
+        final countryAliases = <String,List<String>>{
+          'US':['US','UNITED STATES','USA'], 'GB':['GB','UNITED KINGDOM','UK'],
+          'JP':['JP','JAPAN'], 'KR':['KR','SOUTH KOREA','KOREA'],
+          'IN':['IN','INDIA'], 'FR':['FR','FRANCE'], 'DE':['DE','GERMANY'],
+          'CA':['CA','CANADA'], 'AU':['AU','AUSTRALIA'],
+        };
+        final matchesCountry = country == 'Any country' ||
+          (countryAliases[country] ?? [country]).any((v)=>c.contains(v));
         return (genre == 'Any genre' || gs.contains(genre.toLowerCase())) &&
-          (country == 'Any country' || c.contains(country)) &&
-          (year.isEmpty || y.contains(year));
+          matchesCountry && (year.isEmpty || y.contains(year));
       }).toList();
       if (sort == 'Newest') filtered.sort((a,b) => '${b['year']}'.compareTo('${a['year']}'));
       if (sort == 'Highest rated') filtered.sort((a,b) => _rating(b).compareTo(_rating(a)));
@@ -523,7 +530,7 @@ class _ExplorePageState extends State<ExplorePage> {
     Padding(padding: const EdgeInsets.fromLTRB(17, 17, 17, 12), child: Row(children: [
       const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('EXPLORE', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 1)),
-        Text('Search across movies and series', style: TextStyle(color: muted, fontSize: 11)),
+        Text('Search movies, series and anime', style: TextStyle(color: muted, fontSize: 11)),
       ])),
       IconButton(onPressed: () => setState(() { kind='all'; genre='Any genre'; country='Any country'; year=''; sort='Relevance'; controller.clear(); results=[]; }),
         icon: const Icon(Icons.restart_alt, color: Colors.white70)),
@@ -615,6 +622,8 @@ class _AnimePageState extends State<AnimePage> {
         if (query.text.trim().isNotEmpty) 'query=${Uri.encodeQueryComponent(query.text.trim())}',
         if (section == 'Seasonal') 'season=$season',
         if (section == 'Seasonal') 'seasonYear=$seasonYear',
+        if (section == 'Upcoming') 'status=NOT_YET_RELEASED',
+        if (section == 'Airing') 'status=RELEASING',
         if (genre != 'Any genre') 'genre=${Uri.encodeQueryComponent(genre)}',
         if (format != 'Any format') 'format=$format',
       ];
@@ -664,7 +673,7 @@ class _AnimePageState extends State<AnimePage> {
 
   Widget _chips() => SizedBox(height: 44, child: ListView(
     padding: const EdgeInsets.symmetric(horizontal: 15), scrollDirection: Axis.horizontal,
-    children: ['Trending','Popular','Seasonal','Upcoming'].map((s) => Padding(padding: const EdgeInsets.only(right: 7),
+    children: ['Trending','Popular','Seasonal','Airing','Upcoming'].map((s) => Padding(padding: const EdgeInsets.only(right: 7),
       child: ChoiceChip(label: Text(s), selected: section==s, selectedColor: red, backgroundColor: panel,
         labelStyle: const TextStyle(color: Colors.white), onSelected: (_) => setState(() { section=s; load(reset:true); }))))
       .toList(),
