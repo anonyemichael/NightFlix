@@ -792,7 +792,7 @@ class _NightFlixDetailsState extends State<NightFlixDetails> {
     final m = meta ?? widget.item;
     final externalIds = m['externalIds'] is Map ? Map<String,dynamic>.from(m['externalIds'] as Map) : <String,dynamic>{};
     final raw = (m['imdbId'] ?? m['imdb_id'] ?? m['imdb'] ?? externalIds['imdb_id'] ?? widget.item['imdbId'] ?? widget.item['imdb_id'] ?? widget.item['id'] ?? '').toString();
-    return RegExp(r'^tt\\d+$').hasMatch(raw) ? raw : '';
+    return RegExp(r'^tt\d+$').hasMatch(raw) ? raw : '';
   }
 
   Future<void> load() async {
