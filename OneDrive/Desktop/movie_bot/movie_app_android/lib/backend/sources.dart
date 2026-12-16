@@ -30,18 +30,30 @@ class Sources {
   DateTime _backoffUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
   Future<dynamic> getJson(String url, {Duration timeout = const Duration(seconds: 20)}) async {
-    final req = await _http.getUrl(Uri.parse(url)).timeout(timeout);
-    final res = await req.close().timeout(timeout);
-    final body = await res.transform(utf8.decoder).join().timeout(timeout);
+    final deadline = DateTime.now().add(timeout);
+    Duration remaining() {
+      final left = deadline.difference(DateTime.now());
+      if (left <= Duration.zero) throw TimeoutException('Request timed out');
+      return left;
+    }
+    final req = await _http.getUrl(Uri.parse(url)).timeout(remaining());
+    final res = await req.close().timeout(remaining());
+    final body = await res.transform(utf8.decoder).join().timeout(remaining());
     if (res.statusCode == 429) throw const HttpException('429');
     if (res.statusCode >= 400) throw HttpException('HTTP ${res.statusCode}');
     return jsonDecode(body);
   }
 
   Future<String> getText(String url, {Duration timeout = const Duration(seconds: 20)}) async {
-    final req = await _http.getUrl(Uri.parse(url)).timeout(timeout);
-    final res = await req.close().timeout(timeout);
-    return res.transform(utf8.decoder).join().timeout(timeout);
+    final deadline = DateTime.now().add(timeout);
+    Duration remaining() {
+      final left = deadline.difference(DateTime.now());
+      if (left <= Duration.zero) throw TimeoutException('Request timed out');
+      return left;
+    }
+    final req = await _http.getUrl(Uri.parse(url)).timeout(remaining());
+    final res = await req.close().timeout(remaining());
+    return res.transform(utf8.decoder).join().timeout(remaining());
   }
 
   Future<T> _cached<T extends Object>(String key, Duration ttl, Future<T> Function() fetch, {bool Function(T)? keep}) async {
