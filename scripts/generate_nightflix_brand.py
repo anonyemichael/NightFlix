@@ -30,6 +30,9 @@ def save(path: Path, size: int):
 save(BRAND / "app_icon.png", 512)
 save(BRAND / "app_icon_round.png", 512)
 save(BRAND / "splash_screen.png", 768)
+save(APP / "android/app/src/main/res/drawable/launch_image.png", 768)
+save(APP / "android/app/src/main/res/drawable-v21/launch_image.png", 768)
+save(APP / "web/favicon.png", 64)
 
 density_sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 res = APP / "android/app/src/main/res"
