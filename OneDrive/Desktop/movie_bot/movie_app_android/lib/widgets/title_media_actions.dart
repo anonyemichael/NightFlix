@@ -120,6 +120,16 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
     };
     var cancelled = false;
     var dialogVisible = true;
+    String? streamId;
+
+    Future<void> cancelStream() async {
+      final id = streamId;
+      if (id == null || id.isEmpty) return;
+      try {
+        await widget.request('/cancel_stream', body: {'streamId': id})
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {}
+    }
     final progress = ValueNotifier<String>('Adding source to the torrent engine…');
 
     unawaited(showDialog<void>(
@@ -146,6 +156,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
                 cancelled = true;
                 dialogVisible = false;
                 Navigator.pop(dialogContext);
+                unawaited(cancelStream());
               },
               child: const Text('Cancel'),
             ),
@@ -167,6 +178,9 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
       final deadline = DateTime.now().add(const Duration(seconds: 90));
       var result = await widget.request('/prepare_stream', body: body)
           .timeout(const Duration(seconds: 15));
+      final firstStreamId = str(result['streamId']);
+      if (firstStreamId.isNotEmpty) streamId = firstStreamId;
+      if (cancelled) { await cancelStream(); return; }
       var polls = 0;
       while (!cancelled && result['status'] == 'buffering' && DateTime.now().isBefore(deadline)) {
         final message = str(result['message']);
@@ -186,6 +200,9 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
         if (cancelled || !mounted) break;
         result = await widget.request('/prepare_stream', body: body)
             .timeout(const Duration(seconds: 10));
+        final returnedStreamId = str(result['streamId']);
+        if (returnedStreamId.isNotEmpty) streamId = returnedStreamId;
+        if (cancelled) { await cancelStream(); break; }
         polls++;
       }
       if (cancelled || !mounted) return;
