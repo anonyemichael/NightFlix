@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate consistently sized NightFlix brand assets from the canonical SVG mark."""
+"""Generate NightFlix launcher assets from the transparent SVG master mark."""
 from pathlib import Path
 from PIL import Image
 import cairosvg
@@ -11,25 +11,32 @@ BRAND = APP / "assets/branding"
 SVG = BRAND / "nightflix_mark.svg"
 BRAND.mkdir(parents=True, exist_ok=True)
 
-master = Image.open(io.BytesIO(cairosvg.svg2png(url=str(SVG), output_width=1024, output_height=1024))).convert("RGBA")
+mark = Image.open(io.BytesIO(
+    cairosvg.svg2png(url=str(SVG), output_width=1024, output_height=1024)
+)).convert("RGBA")
+
+def render_icon(size: int) -> Image.Image:
+    canvas = Image.new("RGBA", (1024, 1024), (9, 10, 16, 255))
+    mark_size = 700
+    scaled = mark.resize((mark_size, mark_size), Image.Resampling.LANCZOS)
+    canvas.alpha_composite(scaled, ((1024 - mark_size) // 2, (1024 - mark_size) // 2))
+    return canvas.resize((size, size), Image.Resampling.LANCZOS)
 
 def save(path: Path, size: int):
     path.parent.mkdir(parents=True, exist_ok=True)
-    master.resize((size, size), Image.Resampling.LANCZOS).save(path, "PNG", optimize=True)
+    render_icon(size).save(path, "PNG", optimize=True)
 
-# Flutter home header and animated splash both use this crisp square master.
-save(BRAND / "app_icon.png", 512)
-save(BRAND / "app_icon_round.png", 512)
-save(BRAND / "splash_screen.png", 768)
+# Flutter and Android launcher assets use a consistent dark tile behind the transparent mark.
+save(APP / "android/app/src/main/res/drawable/launch_image.png", 768)
+save(APP / "android/app/src/main/res/drawable-v21/launch_image.png", 768)
+save(APP / "web/favicon.png", 64)
 
-# Native Android launcher density buckets (legacy and round launcher icons).
 density_sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 res = APP / "android/app/src/main/res"
 for density, size in density_sizes.items():
     save(res / f"mipmap-{density}/ic_launcher.png", size)
     save(res / f"mipmap-{density}/ic_launcher_round.png", size)
 
-# PWA icon sizes. Keep the mark centered and identical across install surfaces.
 web_icons = APP / "web/icons"
 for name, size in (("Icon-192.png", 192), ("Icon-512.png", 512),
                    ("Icon-maskable-192.png", 192), ("Icon-maskable-512.png", 512)):

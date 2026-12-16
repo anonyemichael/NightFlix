@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090A10">
+<title>NightFlix</title>
+<style>
+:root{color-scheme:dark;--void:#090a10;--ivory:#f4f1eb;--iris:#8b6cff;--amber:#ffb56b}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--void);font-family:Inter,Arial,Helvetica,sans-serif}
+body{min-height:100svh}
+#stage{position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,#171722 0%,#0c0d14 42%,var(--void) 78%);perspective:1200px;isolation:isolate}
+#stage:before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 0 48%,rgba(255,255,255,.025) 49%,transparent 50% 100%);pointer-events:none}
+#architecture{position:absolute;inset:0;display:flex;justify-content:center;align-items:stretch;transform-style:preserve-3d;pointer-events:none}
+.panel{position:absolute;top:-5%;bottom:-5%;width:46%;background:linear-gradient(110deg,#f4f1eb 0%,#d9d4ca 58%,#a9a39b 100%);box-shadow:0 28px 90px rgba(0,0,0,.55);transform-style:preserve-3d;will-change:transform}
+.panel:after{content:"";position:absolute;top:0;bottom:0;width:12px;background:linear-gradient(90deg,rgba(0,0,0,.25),rgba(255,255,255,.28));}
+.panel.left{left:0;transform-origin:left center;animation:open-left 1.45s cubic-bezier(.72,0,.18,1) .18s both}
+.panel.left:after{right:0}
+.panel.right{right:0;background:linear-gradient(250deg,#d9d4ca 0%,#f4f1eb 55%,#aaa49c 100%);transform-origin:right center;animation:open-right 1.45s cubic-bezier(.72,0,.18,1) .18s both}
+.panel.right:after{left:0}
+.panel .panel-mark{position:absolute;top:12%;font-size:9px;font-weight:800;letter-spacing:.24em;color:#6b6670;writing-mode:vertical-rl}
+.panel.left .panel-mark{left:22px}
+.panel.right .panel-mark{right:22px;transform:rotate(180deg)}
+#reveal{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:24px;z-index:2}
+#mark{width:clamp(92px,24vw,132px);height:auto;overflow:visible;filter:drop-shadow(0 18px 24px rgba(0,0,0,.32));opacity:0;transform:translateY(16px) scale(.94);animation:mark-arrive .85s cubic-bezier(.18,.8,.22,1) 1.12s forwards}
+#mark .base{clip-path:inset(100% 0 0 0);animation:mark-cut 1.05s cubic-bezier(.2,.75,.2,1) 1.25s forwards}
+#mark .accent{clip-path:inset(0 100% 0 0);animation:accent-cut .72s cubic-bezier(.2,.75,.2,1) 1.68s forwards}
+#identity{margin-top:25px;opacity:0;transform:translateY(13px);animation:word-arrive .78s cubic-bezier(.2,.75,.2,1) 1.72s forwards}
+.wordmark{font-weight:850;font-size:clamp(35px,9vw,48px);letter-spacing:-2.4px;line-height:.96;color:var(--ivory)}
+.tagline{margin-top:13px;font-size:10px;font-weight:750;letter-spacing:2.4px;color:var(--amber)}
+#edition{position:absolute;top:max(27px,env(safe-area-inset-top));left:25px;color:#777986;font-size:8px;font-weight:750;letter-spacing:1.8px;opacity:0;animation:fade-in .55s ease 1.45s forwards}
+#edition span{color:var(--iris)}
+#status{position:absolute;left:0;right:0;bottom:max(28px,env(safe-area-inset-bottom));text-align:center;color:#858593;font-size:8px;font-weight:750;letter-spacing:1.7px;opacity:0;animation:fade-in .5s ease 2.15s forwards}
+#status:before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--iris);margin:0 9px 1px 0}
+@keyframes open-left{0%{transform:translateX(0) rotateY(0)}100%{transform:translateX(-106%) rotateY(17deg)}}
+@keyframes open-right{0%{transform:translateX(0) rotateY(0)}100%{transform:translateX(106%) rotateY(-17deg)}}
+@keyframes mark-arrive{to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes mark-cut{to{clip-path:inset(0 0 0 0)}}
+@keyframes accent-cut{to{clip-path:inset(0 0 0 0)}}
+@keyframes word-arrive{to{opacity:1;transform:translateY(0)}}
+@keyframes fade-in{to{opacity:1}}
+@media(max-height:650px){#mark{width:82px}#identity{margin-top:16px}.wordmark{font-size:35px}.tagline{margin-top:9px}#status{bottom:17px}}
+@media(prefers-reduced-motion:reduce){.panel,#mark,#mark .base,#mark .accent,#identity,#edition,#status{animation:none!important;opacity:1!important;transform:none!important;clip-path:none!important}.panel{display:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="architecture" aria-hidden="true">
+    <div class="panel left"><span class="panel-mark">NIGHTFLIX ORIGINALS</span></div>
+    <div class="panel right"><span class="panel-mark">STORIES AFTER DARK</span></div>
+  </div>
+  <div id="edition">NIGHTFLIX <span>/</span> ORIGINALS</div>
+  <main id="reveal" aria-label="NightFlix">
+    <svg id="mark" viewBox="0 0 96 96" fill="none" role="img" aria-label="NightFlix monogram">
+      <g class="base"><path d="M13 78V18H29L67 61V18H83V78H67L29 35V78H13Z" fill="#F4F1EB"/></g>
+      <g class="accent"><path d="M48 18H83V33H63L48 18Z" fill="#8B6CFF"/></g>
+    </svg>
+    <div id="identity">
+      <div class="wordmark">NightFlix</div>
+      <div class="tagline">STORIES AFTER DARK.</div>
+    </div>
+  </main>
+  <div id="status">PREPARING YOUR SCREENING ROOM</div>
+</div>
+<script>
+window.nightflixSetStatus=function(value){var el=document.getElementById('status');if(el)el.textContent=value;};
+</script>
+</body>
+</html>

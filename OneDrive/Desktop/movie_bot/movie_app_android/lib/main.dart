@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import 'backend/server.dart';
 import 'native_home.dart';
@@ -78,124 +78,83 @@ class CinematicSplash extends StatefulWidget {
   State<CinematicSplash> createState() => _CinematicSplashState();
 }
 
-class _CinematicSplashState extends State<CinematicSplash> with TickerProviderStateMixin {
-  late final AnimationController _entrance = AnimationController(
-    vsync: this, duration: const Duration(milliseconds: 1500),
-  )..forward();
-  late final AnimationController _pulse = AnimationController(
-    vsync: this, duration: const Duration(milliseconds: 1900),
-  )..repeat(reverse: true);
-  late final AnimationController _beam = AnimationController(
-    vsync: this, duration: const Duration(milliseconds: 2300),
-  )..repeat();
+class _CinematicSplashState extends State<CinematicSplash> with SingleTickerProviderStateMixin {
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+    value: 1,
+  );
+  WebViewController? _webController;
+  bool _webReady = false;
   String status = 'PREPARING YOUR SCREENING ROOM';
 
   @override
   void initState() {
     super.initState();
+    _configureWebView();
     _start();
+  }
+
+  Future<void> _configureWebView() async {
+    try {
+      final controller = WebViewController();
+      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await controller.setBackgroundColor(const Color(0xFF090A10));
+      await controller.setNavigationDelegate(NavigationDelegate(
+        onPageFinished: (_) {
+          if (mounted) setState(() => _webReady = true);
+        },
+      ));
+      await controller.loadFlutterAsset('assets/branding/nightflix_splash.html');
+      if (!mounted) return;
+      setState(() {
+        _webController = controller;
+        _webReady = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _webReady = false);
+    }
   }
 
   Future<void> _start() async {
     String? error;
-    final minimumShow = Future<void>.delayed(const Duration(milliseconds: 3400));
+    final minimumShow = Future<void>.delayed(const Duration(milliseconds: 2900));
     try {
       await backend.start();
-      if (mounted) setState(() => status = 'CURATING YOUR NIGHT');
+      status = 'CURATING YOUR NIGHT';
+      try {
+        await _webController?.runJavaScript(
+          "window.nightflixSetStatus && window.nightflixSetStatus('CURATING YOUR NIGHT');",
+        );
+      } catch (_) {}
     } catch (e) {
       error = e.toString();
     }
     await minimumShow;
     if (!mounted) return;
-    await _entrance.reverse();
+    await _fade.reverse();
     if (mounted) widget.onComplete(error);
   }
 
   @override
   void dispose() {
-    _entrance.dispose(); _pulse.dispose(); _beam.dispose(); super.dispose();
+    _fade.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF07080D),
-      body: AnimatedBuilder(
-        animation: Listenable.merge([_entrance, _pulse, _beam]),
-        builder: (context, _) => Stack(
+      backgroundColor: const Color(0xFF090A10),
+      body: FadeTransition(
+        opacity: _fade,
+        child: Stack(
           fit: StackFit.expand,
           children: [
-            const DecoratedBox(decoration: BoxDecoration(
-              gradient: RadialGradient(center: Alignment(0, -.15), radius: 1.12,
-                colors: [Color(0xFF29202A), Color(0xFF10121B), Color(0xFF06070B)],
-                stops: [0, .48, 1]),
-            )),
-            Positioned.fill(child: CustomPaint(painter: _CinemaGlowPainter(_pulse.value))),
-            Center(child: FadeTransition(
-              opacity: CurvedAnimation(parent: _entrance, curve: const Interval(.08, 1, curve: Curves.easeOut)),
-              child: Transform.scale(
-                scale: CurvedAnimation(parent: _entrance, curve: Curves.easeOutBack).value *
-                    (.97 + _pulse.value * .035),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  SizedBox(
-                    width: 154, height: 154,
-                    child: Stack(alignment: Alignment.center, children: [
-                      Container(width: 150, height: 150, decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        boxShadow: [BoxShadow(color: const Color(0xFFE50914).withValues(alpha: .22 + _pulse.value * .18),
-                          blurRadius: 42 + _pulse.value * 20, spreadRadius: 3)],
-                      )),
-                      Container(width: 132, height: 132,
-                        decoration: BoxDecoration(shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white.withValues(alpha: .10), width: 1.2),
-                          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-                            colors: [Color(0xFF272A34), Color(0xFF0B0C12)])),
-                        padding: const EdgeInsets.all(12),
-                        child: ClipRRect(borderRadius: BorderRadius.circular(28),
-                          child: Image.asset('assets/branding/app_icon.png', fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Icon(Icons.play_arrow_rounded, color: Color(0xFFE50914), size: 76))),
-                      ),
-                      Transform.rotate(angle: _beam.value * math.pi * 2,
-                        child: CustomPaint(size: const Size(154,154), painter: _OrbitPainter())),
-                    ]),
-                  ),
-                  const SizedBox(height: 34),
-                  ShaderMask(shaderCallback: (bounds) => const LinearGradient(
-                    colors: [Colors.white, Color(0xFFFFC7C9), Color(0xFFE50914)],
-                    stops: [0, .58, 1],
-                  ).createShader(bounds),
-                    child: const Text('NIGHTFLIX', style: TextStyle(
-                      color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900,
-                      letterSpacing: 5.2, height: 1,
-                    )),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text('YOUR NEXT STORY STARTS HERE',
-                    style: TextStyle(color: Color(0xFFB6B6C2), fontSize: 9,
-                      fontWeight: FontWeight.w700, letterSpacing: 2.6)),
-                  const SizedBox(height: 48),
-                  SizedBox(width: 176, child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Stack(children: [
-                      Container(height: 3, color: Colors.white.withValues(alpha: .12)),
-                      FractionallySizedBox(widthFactor: Curves.easeInOut.transform(_beam.value),
-                        child: Container(height: 3, decoration: const BoxDecoration(
-                          gradient: LinearGradient(colors: [Color(0xFF7D0710), Color(0xFFFF3540), Color(0xFFFFB0B4)]),
-                        )),
-                      ),
-                    ]),
-                  )),
-                  const SizedBox(height: 15),
-                  Text(status, style: const TextStyle(color: Color(0xFF888B98),
-                    fontSize: 8, fontWeight: FontWeight.w700, letterSpacing: 1.8)),
-                ]),
-              ),
-            )),
-            Positioned(bottom: 34, left: 0, right: 0,
-              child: Text('A WORLD OF STORIES. ONE DESTINATION.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white.withValues(alpha: .28),
-                  fontSize: 8, letterSpacing: 2.1, fontWeight: FontWeight.w600))),
+            if (_webController != null && _webReady)
+              WebViewWidget(controller: _webController!)
+            else
+              _NativeSplashFallback(status: status),
           ],
         ),
       ),
@@ -203,37 +162,88 @@ class _CinematicSplashState extends State<CinematicSplash> with TickerProviderSt
   }
 }
 
-class _OrbitPainter extends CustomPainter {
-  _OrbitPainter();
+class _NativeSplashFallback extends StatelessWidget {
+  final String status;
+  const _NativeSplashFallback({required this.status});
+
   @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final paint = Paint()..color = const Color(0xFFFF5B63).withValues(alpha: .8)
-      ..style = PaintingStyle.stroke..strokeWidth = 1.4;
-    canvas.drawArc(rect.deflate(3), -.72, 1.1, false, paint);
-    final dot = Paint()..color = const Color(0xFFFFB4B7);
-    canvas.drawCircle(Offset(size.width * .5, 3.5), 2.1, dot);
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Color(0xFF090A10),
+      child: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 34),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _NightFlixMonogram(size: 94, color: Color(0xFFF4F1EB)),
+                SizedBox(height: 30),
+                Text('NightFlix', style: TextStyle(
+                  color: Color(0xFFF4F1EB),
+                  fontSize: 39,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -1.8,
+                  height: 1,
+                )),
+                SizedBox(height: 11),
+                Text('STORIES AFTER DARK.', style: TextStyle(
+                  color: Color(0xFFFFB56B),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2.2,
+                )),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _CinemaGlowPainter extends CustomPainter {
-  final double phase;
-  _CinemaGlowPainter(this.phase);
+class _NightFlixMonogram extends StatelessWidget {
+  final double size;
+  final Color color;
+  const _NightFlixMonogram({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _NightFlixMonogramPainter(color)),
+    );
+  }
+}
+
+class _NightFlixMonogramPainter extends CustomPainter {
+  final Color color;
+  const _NightFlixMonogramPainter(this.color);
+
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0xFFE50914).withValues(alpha: .035 + phase * .035)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 65);
-    canvas.drawCircle(Offset(size.width * .5, size.height * .48), size.width * (.25 + phase * .025), paint);
-    final vignette = Paint()..shader = const RadialGradient(
-      colors: [Colors.transparent, Color(0xCC000000)],
-      stops: [.42, 1],
-    ).createShader(Offset.zero & size);
-    canvas.drawRect(Offset.zero & size, vignette);
+    final sx = size.width / 96;
+    final sy = size.height / 96;
+    canvas.save();
+    canvas.scale(sx, sy);
+    final paint = Paint()..color = color..style = PaintingStyle.fill;
+    final mark = Path()
+      ..moveTo(13, 78)..lineTo(13, 18)..lineTo(29, 18)
+      ..lineTo(67, 61)..lineTo(67, 18)..lineTo(83, 18)
+      ..lineTo(83, 78)..lineTo(67, 78)..lineTo(29, 35)
+      ..lineTo(29, 78)..close();
+    canvas.drawPath(mark, paint);
+    final accent = Path()
+      ..moveTo(48, 18)..lineTo(83, 18)..lineTo(83, 33)
+      ..lineTo(63, 33)..close();
+    canvas.drawPath(accent, Paint()..color = const Color(0xFF8B6CFF));
+    canvas.restore();
   }
+
   @override
-  bool shouldRepaint(covariant _CinemaGlowPainter oldDelegate) => oldDelegate.phase != phase;
+  bool shouldRepaint(covariant _NightFlixMonogramPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class StartupErrorPage extends StatelessWidget {
