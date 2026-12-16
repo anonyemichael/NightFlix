@@ -80,13 +80,17 @@ class Sources {
   }
 
   // ── Native Android catalogue ──
-  Future<List<Map<String, dynamic>>> catalog(String kind, {String? query, int skip = 0}) async {
+  Future<List<Map<String, dynamic>>> catalog(String kind, {String? query, int skip = 0, String? genre}) async {
     final safeKind = kind == 'series' ? 'series' : 'movie';
     final search = query == null || query.trim().isEmpty
         ? ''
         : '/search=${Uri.encodeComponent(query.trim())}';
+    // Cinemeta accepts one extra in the path; a text search wins over a genre.
+    final genreExtra = search.isEmpty && genre != null && genre.trim().isNotEmpty
+        ? '/genre=${Uri.encodeComponent(genre.trim())}'
+        : '';
     try {
-      final data = await getJson('https://v3-cinemeta.strem.io/catalog/$safeKind/top$search.json?skip=${skip.clamp(0, 5000)}');
+      final data = await getJson('https://v3-cinemeta.strem.io/catalog/$safeKind/top$search$genreExtra.json?skip=${skip.clamp(0, 5000)}');
       return ((data['metas'] as List?) ?? [])
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
