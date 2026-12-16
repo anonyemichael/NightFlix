@@ -481,9 +481,41 @@ class LocalBackend {
     if (addError != null && addError.isNotEmpty) {
       return {'status': 'error', 'message': 'Torrent error: $addError'};
     }
-    final hash = '${add['hash'] ?? ''}';
+    final hash = (add['hash'] ?? '').toString();
     final suffix = hash.length > 41 ? hash.substring(41) : '';
-    final validHash = hash.length == 42 && RegExp(r'^[a-f0-9]{40}
+    final hashPart = hash.length >= 40 ? hash.substring(0, 40) : '';
+    final validHex = hashPart.length == 40 && hashPart.codeUnits.every((c) =>
+        (c >= 48 && c <= 57) || (c >= 97 && c <= 102));
+    final validSuffix = suffix == 'a' || int.tryParse(suffix) != null;
+    if (hash.length < 42 || hash[40] != '-' || !validHex || !validSuffix) {
+      return {'status': 'error', 'message': 'The torrent engine returned an invalid stream identifier.'};
+    }
+    _streamLastUsed[hash] = DateTime.now();
+    Map<String, dynamic> st;
+    try {
+      st = await Sandbox.status(hash).timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0,
+        'speed': 'Connecting...', 'seeds': 0, 'message': 'Connecting to torrent peers...'};
+    } catch (e) {
+      return {'status': 'error', 'message': 'Could not read torrent status: ' + e.toString()};
+    }
+    final peers = (st['peers'] as num?)?.toInt() ?? 0;
+    final speed = (st['speed'] as num?)?.toInt() ?? 0;
+    final speedStr = speed > 0 ? _fmt(speed) + '/s' : 'Connecting...';
+    final torrentError = st['error']?.toString();
+    if (torrentError != null && torrentError.isNotEmpty) {
+      return {'status': 'error', 'message': 'Torrent failed: ' + torrentError};
+    }
+    if (st['state'] == 'unknown') {
+      return {'status': 'error', 'message': 'The torrent session lost this stream. Select the source again.'};
+    }
+    if (st['state'] != 'ready') {
+      final metadata = st['state'] == 'metadata';
+      final message = metadata ? 'Reading torrent metadata' : 'Connecting to torrent peers';
+      return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0, 'speed': speedStr, 'seeds': peers,
+        'message': message + ' - ' + peers.toString() + ' peers'};
+    }
     final total = (st['length'] as num?)?.toInt() ?? 0;
     final done = (st['downloaded'] as num?)?.toInt() ?? 0;
     final base = {'bufferedBytes': done, 'totalBytes': total, 'speed': speedStr, 'seeds': peers, 'fileName': st['name']};
