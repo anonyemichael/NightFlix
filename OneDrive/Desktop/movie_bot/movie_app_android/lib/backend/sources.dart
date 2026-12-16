@@ -507,7 +507,9 @@ query ($id: Int) {
             ? 'Multi Audio'
             : has(r'\b(dub|dubbed|eng[\s._-]?dub|english[\s._-]?dub)\b')
                 ? 'Dubbed'
-                : 'Original';
+                : has(r'\b(sub|subbed|eng[\s._-]?sub|english[\s._-]?sub|softsub|multi[\s._-]?subs)\b|subsplease')
+                    ? 'Subbed'
+                    : 'Original';
     String? codec;
     for (final (name, rx) in [
       ('TrueHD', r'truehd'), ('DTS', r'\bdts'), ('EAC3', r'\b(ddp|dd\+|e-?ac-?3)'),
