@@ -10,7 +10,6 @@ import 'screens/downloads_screen.dart';
 import 'screens/explore_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/my_list_screen.dart';
-import 'screens/online_source_screen.dart';
 import 'screens/settings_screen.dart';
 import 'theme.dart';
 
@@ -27,7 +26,7 @@ class NightFlixHome extends StatefulWidget {
 
 class _NightFlixHomeState extends State<NightFlixHome> {
   static const listKey = 'nightflix_my_list';
-  static const homeTab = 0, exploreTab = 1, animeTab = 2, listTab = 3, downloadsTab = 4, onlineTab = 5;
+  static const homeTab = 0, exploreTab = 1, animeTab = 2, listTab = 3, downloadsTab = 4;
 
   int _tab = homeTab;
   final Set<int> _visited = {homeTab};
@@ -139,8 +138,6 @@ class _NightFlixHomeState extends State<NightFlixHome> {
           active: _tab == downloadsTab,
           onBrowse: () => _select(exploreTab),
         );
-      case onlineTab:
-        return const OnlineSourceScreen();
       default:
         return const SizedBox.shrink();
     }
@@ -158,7 +155,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
           extendBody: false,
           body: IndexedStack(
             index: _tab,
-            children: [for (var i = 0; i < 6; i++) _screen(i)],
+            children: [for (var i = 0; i < 5; i++) _screen(i)],
           ),
           bottomNavigationBar: _NightFlixNavigationBar(
             selectedIndex: _tab,
@@ -187,7 +184,6 @@ class _NightFlixNavigationBar extends StatelessWidget {
     (label: 'Anime', icon: Icons.movie_filter_outlined, activeIcon: Icons.movie_filter_rounded),
     (label: 'My List', icon: Icons.bookmark_border_rounded, activeIcon: Icons.bookmark_rounded),
     (label: 'Downloads', icon: Icons.file_download_outlined, activeIcon: Icons.file_download_done_rounded),
-    (label: 'Web', icon: Icons.language_rounded, activeIcon: Icons.language_rounded),
   ];
 
   @override
