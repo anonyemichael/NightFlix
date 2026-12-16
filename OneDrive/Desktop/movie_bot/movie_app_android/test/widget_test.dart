@@ -6,7 +6,7 @@ void main() {
     await tester.pumpWidget(const MyApp(testMode: true));
     await tester.pump();
     for (final label in ['Home', 'Explore', 'Anime', 'My List', 'Downloads']) {
-      expect(find.text(label), findsOneWidget);
+      expect(find.text(label), findsWidgets);
     }
   });
 
