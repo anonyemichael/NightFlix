@@ -228,18 +228,16 @@ class _NightFlixMonogramPainter extends CustomPainter {
     canvas.save();
     canvas.scale(sx, sy);
     final paint = Paint()..color = color..style = PaintingStyle.fill;
-    final n = Path()
-      ..moveTo(12, 80)..lineTo(12, 16)..lineTo(27, 16)
-      ..lineTo(62, 56)..lineTo(62, 16)..lineTo(83, 16)
-      ..lineTo(83, 29)..lineTo(75, 29)..lineTo(75, 80)
-      ..lineTo(60, 80)..lineTo(27, 42)..lineTo(27, 80)..close();
-    canvas.drawPath(n, paint);
-    final f = Path()
-      ..moveTo(61, 16)..lineTo(84, 16)..lineTo(84, 29)
-      ..lineTo(61, 29)..close()
-      ..moveTo(61, 42)..lineTo(80, 42)..lineTo(80, 55)
-      ..lineTo(61, 55)..close();
-    canvas.drawPath(f, Paint()..color = const Color(0xFF8B6CFF));
+    final mark = Path()
+      ..moveTo(13, 78)..lineTo(13, 18)..lineTo(29, 18)
+      ..lineTo(67, 61)..lineTo(67, 18)..lineTo(83, 18)
+      ..lineTo(83, 78)..lineTo(67, 78)..lineTo(29, 35)
+      ..lineTo(29, 78)..close();
+    canvas.drawPath(mark, paint);
+    final accent = Path()
+      ..moveTo(48, 18)..lineTo(83, 18)..lineTo(83, 33)
+      ..lineTo(63, 33)..close();
+    canvas.drawPath(accent, Paint()..color = const Color(0xFF8B6CFF));
     canvas.restore();
   }
 
