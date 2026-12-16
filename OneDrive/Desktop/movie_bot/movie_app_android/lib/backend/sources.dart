@@ -448,8 +448,10 @@ query ($id: Int) {
       quality = '1080p';
     } else if (low.contains('720p')) {
       quality = '720p';
-    } else if (low.contains('480p')) {
-      quality = '480p';
+    } else if (low.contains('420p') || low.contains('480p')) {
+      quality = '420p';
+    } else if (low.contains('320p') || low.contains('360p')) {
+      quality = '320p';
     }
     final se = RegExp(r'S(\d+)E(\d+)', caseSensitive: false).firstMatch(release);
     if (se != null && season != null && episode != null &&
@@ -544,8 +546,21 @@ query ($id: Int) {
       final key = '${h ?? t['url']}:${t['fileIdx']}';
       if (seen.add(key)) out.add(t);
     }
-    double score(Map t) =>
-        (t['seeds'] is int ? t['seeds'] as int : 0) * (t['audioOk'] == true ? 1.3 : 1.0) - max(0.0, _sizeGb(t['size']) - 8) * 2;
+    double score(Map t) {
+      final quality = '${t['quality'] ?? ''}'.toLowerCase();
+      final qualityBonus = switch (quality) {
+        '1080p' => 500.0,
+        '720p' => 400.0,
+        '420p' => 300.0,
+        '320p' => 200.0,
+        _ => -500.0,
+      };
+      final sizeGb = _sizeGb(t['size']);
+      final sizePenalty = sizeGb <= 0 ? 0.0 : min(sizeGb, 25.0) * 18.0;
+      final seedScore = (t['seeds'] is int ? t['seeds'] as int : 0).clamp(0, 1000) * 0.8;
+      final audioBonus = t['audioOk'] == true ? 20.0 : 0.0;
+      return qualityBonus + seedScore + audioBonus - sizePenalty;
+    }
     out.sort((a, b) => score(b).compareTo(score(a)));
     return out;
   }
@@ -804,7 +819,11 @@ query ($id: Int) {
             out.add({
               'name': title,
               'title': title,
-              'quality': low.contains('1080') ? '1080p' : low.contains('720') ? '720p' : low.contains('2160') ? '4K' : 'Unknown',
+              'quality': low.contains('1080') ? '1080p'
+                  : low.contains('720') ? '720p'
+                  : RegExp(r'\b(420|480)p?\b').hasMatch(low) ? '420p'
+                  : RegExp(r'\b(320|360)p?\b').hasMatch(low) ? '320p'
+                  : low.contains('2160') || low.contains('4k') ? '4K' : 'Unknown',
               'size': tag(b, 'nyaa:size'),
               'seeds': int.tryParse(tag(b, 'nyaa:seeders')) ?? 0,
               'peers': int.tryParse(tag(b, 'nyaa:leechers')) ?? 0,
@@ -813,6 +832,9 @@ query ($id: Int) {
               'season': 1,
               'episode': ep != null ? int.parse(ep.group(1)!) : null,
               'isDub': RegExp(r'dub|dual', caseSensitive: false).hasMatch(title),
+              'audio': RegExp(r'dual[ -]?audio', caseSensitive: false).hasMatch(title)
+                  ? 'Dual Audio'
+                  : RegExp(r'dub', caseSensitive: false).hasMatch(title) ? 'Dubbed' : 'Subbed',
             });
           }
           return rank(out);
