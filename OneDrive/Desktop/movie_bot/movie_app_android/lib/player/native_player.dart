@@ -34,6 +34,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   bool _buffering = true;
   String? _error;
   double _speed = 1.0;
+  int _openAttempt = 0;
+
+  bool get _canSeek => _player.state.duration > Duration.zero;
 
   @override
   void initState() {
@@ -55,18 +58,38 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     _open();
   }
 
-  void _open() {
+  Future<void> _open() async {
+    final attempt = ++_openAttempt;
+    if (!mounted) return;
     setState(() {
       _error = null;
       _buffering = true;
     });
-    _player.open(Media(widget.url));
+    try {
+      await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
+    } on TimeoutException {
+      if (!mounted || attempt != _openAttempt) return;
+      setState(() {
+        _buffering = false;
+        _error = 'Playback took too long to initialise. Check your connection or try another source.';
+      });
+    } catch (e) {
+      if (!mounted || attempt != _openAttempt) return;
+      final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
+      setState(() {
+        _buffering = false;
+        _error = detail.isEmpty
+            ? 'The player could not open this media. Try another source.'
+            : 'Player error: $detail';
+      });
+    }
   }
 
   void _skip(int seconds) {
+    if (!_canSeek || _error != null || _buffering) return;
     final target = _player.state.position + Duration(seconds: seconds);
     final total = _player.state.duration;
-    final clamped = target < Duration.zero ? Duration.zero : (total > Duration.zero && target > total ? total : target);
+    final clamped = target < Duration.zero ? Duration.zero : (target > total ? total : target);
     _player.seek(clamped);
   }
 
@@ -298,7 +321,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
           IconButton(
             tooltip: 'Back 10 seconds',
             iconSize: 38,
-            onPressed: () => _skip(-10),
+            onPressed: _canSeek && !_buffering && _error == null ? () => _skip(-10) : null,
             icon: const Icon(Icons.replay_10_rounded, color: Colors.white),
           ),
           const Spacer(),
@@ -307,7 +330,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
           IconButton(
             tooltip: 'Forward 10 seconds',
             iconSize: 38,
-            onPressed: () => _skip(10),
+            onPressed: _canSeek && !_buffering && _error == null ? () => _skip(10) : null,
             icon: const Icon(Icons.forward_10_rounded, color: Colors.white),
           ),
           const Spacer(flex: 2),
