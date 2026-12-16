@@ -468,16 +468,160 @@ class LocalBackend {
     }
     final magnet = p['magnet'] as String?;
     if (magnet == null || !magnet.startsWith('magnet:')) return {'status': 'error', 'message': 'Missing magnet or stream URL'};
-    final add = await Sandbox.add(magnet, mode: 'stream', fileIdx: int.tryParse('${p['fileIdx'] ?? ''}'), name: name);
-    final hash = '${add['hash']}';
+    Map<String, dynamic> add;
+    try {
+      add = await Sandbox.add(
+        magnet,
+        mode: 'stream',
+        fileIdx: int.tryParse('${p['fileIdx'] ?? ''}'),
+        name: name,
+      ).timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      return {'status': 'error', 'message': 'The torrent engine did not accept the source in time. Try another source.'};
+    } catch (e) {
+      return {'status': 'error', 'message': 'Could not add this torrent: $e'};
+    }
+    final addError = add['error']?.toString();
+    if (addError != null && addError.isNotEmpty) {
+      return {'status': 'error', 'message': 'Torrent error: $addError'};
+    }
+    final hash = '${add['hash'] ?? ''}';
+    if (!RegExp(r'^[a-f0-9]{40}-(?:a|\\d+)
+    final total = (st['length'] as num?)?.toInt() ?? 0;
+    final done = (st['downloaded'] as num?)?.toInt() ?? 0;
+    final base = {'bufferedBytes': done, 'totalBytes': total, 'speed': speedStr, 'seeds': peers, 'fileName': st['name']};
+    if (st['headReady'] == true) {
+      return {...base, 'status': 'ready', 'progress': total > 0 ? done / total * 100 : 0,
+        'streamUrl': '$origin/api/stream_file/@$hash', 'downloadUrl': null};
+    }
+    final headPct = (done / (3 * 1024 * 1024) * 100).clamp(0, 99).round();
+    return {...base, 'status': 'buffering', 'progress': headPct, 'message': 'Buffering stream: ${_fmt(done)} • $peers peers'};
+  }
+
+  Future<void> _streamFile(HttpRequest req, String name) async {
+    String? path;
+    int? length;
+    String? hash;
+    if (name.startsWith('@')) {
+      hash = name.substring(1).split('/').first;
+      final st = await Sandbox.status(hash);
+      if (st['state'] != 'ready') {
+        req.response.statusCode = st['error'] != null ? HttpStatus.badGateway : HttpStatus.serviceUnavailable;
+        req.response.headers.set(HttpHeaders.retryAfterHeader, '2');
+        return req.response.close();
+      }
+      path = st['path'] as String?;
+      length = (st['length'] as num?)?.toInt();
+      if (st['mode'] == 'stream') _streamLastUsed[hash] = DateTime.now();
+      if (st['finished'] == true) hash = null; // complete: plain file serving
+    } else {
+      final base = name.split('/').last; // no paths: library files are matched by name only
+      for (final f in await _library()) {
+        if (f.uri.pathSegments.last == base) {
+          path = f.path;
+          length = await f.length();
+          break;
+        }
+      }
+    }
+    if (path == null || length == null) {
+      req.response.statusCode = 404;
+      return req.response.close();
+    }
+
+    var start = 0, end = length - 1, status = 200;
+    final range = req.headers.value('range');
+    final m = range == null ? null : RegExp(r'bytes=(\d*)-(\d*)').firstMatch(range);
+    if (m != null) {
+      if (m.group(1)!.isNotEmpty) {
+        start = int.parse(m.group(1)!);
+        if (m.group(2)!.isNotEmpty) end = int.parse(m.group(2)!).clamp(0, length - 1);
+      } else if (m.group(2)!.isNotEmpty) {
+        start = (length - int.parse(m.group(2)!)).clamp(0, length - 1);
+      }
+      if (start >= length || start > end) {
+        req.response.statusCode = 416;
+        req.response.headers.set('Content-Range', 'bytes */$length');
+        return req.response.close();
+      }
+      status = 206;
+      req.response.headers.set('Content-Range', 'bytes $start-$end/$length');
+    }
+    final ext = path.toLowerCase().split('.').last;
+    req.response.statusCode = status;
+    req.response.headers
+      ..set('Accept-Ranges', 'bytes')
+      ..set('Content-Type', {'mkv': 'video/x-matroska', 'webm': 'video/webm', 'avi': 'video/x-msvideo', 'ts': 'video/mp2t'}[ext] ?? 'video/mp4')
+      ..contentLength = end - start + 1;
+    if (req.method == 'HEAD') return req.response.close();
+
+    final raf = await File(path).open();
+    try {
+      var pos = start;
+      const chunk = 512 * 1024;
+      while (pos <= end) {
+        final n = (end - pos + 1) < chunk ? end - pos + 1 : chunk;
+        if (hash != null) {
+          // Torrent still downloading: wait for these pieces (they're bumped to the front)
+          var waited = 0;
+          while (!await Sandbox.ensureRange(hash, pos, pos + n - 1)) {
+            if (waited > 120000) throw TimeoutException('pieces did not arrive');
+            await Future.delayed(const Duration(milliseconds: 300));
+            waited += 300;
+            _streamLastUsed[hash] = DateTime.now();
+          }
+        }
+        await raf.setPosition(pos);
+        final data = await raf.read(n);
+        if (data.isEmpty) break;
+        req.response.add(data);
+        await req.response.flush();
+        pos += data.length;
+      }
+    } catch (_) {
+      // Player closed or seeked away; nothing to report
+    } finally {
+      await raf.close();
+      try {
+        await req.response.close();
+      } catch (_) {}
+    }
+  }
+
+  static String _fmt(int b) {
+    if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(2)} GB';
+    if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(1)} MB';
+    if (b >= 1 << 10) return '${(b / (1 << 10)).toStringAsFixed(0)} KB';
+    return '$b B';
+  }
+}
+).hasMatch(hash)) {
+      return {'status': 'error', 'message': 'The torrent engine returned an invalid stream identifier.'};
+    }
     _streamLastUsed[hash] = DateTime.now();
-    final st = await Sandbox.status(hash);
+    Map<String, dynamic> st;
+    try {
+      st = await Sandbox.status(hash).timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0,
+        'speed': 'Connecting...', 'seeds': 0, 'message': 'Connecting to torrent peers…'};
+    } catch (e) {
+      return {'status': 'error', 'message': 'Could not read torrent status: $e'};
+    }
     final peers = (st['peers'] as num?)?.toInt() ?? 0;
     final speed = (st['speed'] as num?)?.toInt() ?? 0;
     final speedStr = speed > 0 ? '${_fmt(speed)}/s' : 'Connecting...';
+    final torrentError = st['error']?.toString();
+    if (torrentError != null && torrentError.isNotEmpty) {
+      return {'status': 'error', 'message': 'Torrent failed: $torrentError'};
+    }
+    if (st['state'] == 'unknown') {
+      return {'status': 'error', 'message': 'The torrent session lost this stream. Select the source again.'};
+    }
     if (st['state'] != 'ready') {
+      final metadata = st['state'] == 'metadata';
       return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0, 'speed': speedStr, 'seeds': peers,
-        'message': 'Fetching torrent info ($peers peers)...'};
+        'message': metadata ? 'Reading torrent metadata • $peers peers' : 'Connecting to torrent peers • $peers peers'};
     }
     final total = (st['length'] as num?)?.toInt() ?? 0;
     final done = (st['downloaded'] as num?)?.toInt() ?? 0;
