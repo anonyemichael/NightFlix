@@ -330,15 +330,15 @@ SliverPadding posterGridSliver(
 
 SliverPadding gridSkeletonSliver(BuildContext context, {int count = 12}) {
   final width = MediaQuery.sizeOf(context).width;
-  final columns = (width / 124).floor().clamp(3, 7);
+  final columns = (width / 160).floor().clamp(2, 5);
   return SliverPadding(
     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
     sliver: SliverGrid.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
-        childAspectRatio: .52,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 14,
+        childAspectRatio: .66,
+        crossAxisSpacing: 14,
+        mainAxisSpacing: 18,
       ),
       itemCount: count,
       itemBuilder: (_, __) => const ShimmerBox(radius: 14),
