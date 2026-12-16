@@ -110,8 +110,14 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
   }
 
   Future<void> _watch(Map<String, dynamic> source) async {
-    final magnet = str(source['magnet'] ?? source['url']);
-    final body = {'magnet': magnet, 'fileIdx': source['fileIdx'], 'name': widget.title};
+    final sourceAddress = str(source['magnet'] ?? source['url']);
+    final isDirectUrl = sourceAddress.startsWith('http://') || sourceAddress.startsWith('https://');
+    // The backend treats direct HTTP media URLs differently from torrent magnets.
+    final body = {
+      if (isDirectUrl) 'url': sourceAddress else 'magnet': sourceAddress,
+      'fileIdx': source['fileIdx'],
+      'name': widget.title,
+    };
     var cancelled = false;
     var dialogVisible = true;
     final progress = ValueNotifier<String>('Adding source to the torrent engine…');
