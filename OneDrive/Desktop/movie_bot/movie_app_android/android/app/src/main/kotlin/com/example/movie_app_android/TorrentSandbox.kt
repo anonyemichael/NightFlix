@@ -205,7 +205,7 @@ object TorrentSandbox {
             val last = ((off + len - 1) / pl).toInt()
             val headLast = minOf(last, ((off + HEAD_BYTES - 1) / pl).toInt())
             for ((k, p) in (first..headLast).withIndex()) h.setPieceDeadline(p, 200 + k * 100)
-            h.setPieceDeadline(last, 400) // container index often lives at the end
+            if (last > headLast) h.setPieceDeadline(last, 400) // container index often lives at the end
         }
         job.configured = true
         persist()
