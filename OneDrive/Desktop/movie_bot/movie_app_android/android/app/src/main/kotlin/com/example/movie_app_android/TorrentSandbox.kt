@@ -35,7 +35,8 @@ import java.util.concurrent.ConcurrentHashMap
 object TorrentSandbox {
     private const val TAG = "NightFlixSandbox"
     private const val HEAD_BYTES = 3L * 1024 * 1024
-    private const val READ_AHEAD_BYTES = 24L * 1024 * 1024
+    // Keep a modest rolling window so startup pieces are not competing with a huge prefetch.
+    private const val READ_AHEAD_BYTES = 8L * 1024 * 1024
     private const val STREAM_CACHE_LIMIT = 8L * 1024 * 1024 * 1024
 
     /**
