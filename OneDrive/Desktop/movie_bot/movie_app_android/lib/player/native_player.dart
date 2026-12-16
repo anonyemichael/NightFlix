@@ -38,6 +38,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   BoxFit _videoFit = BoxFit.contain;
   int _openAttempt = 0;
   Timer? _startupTimer;
+  Timer? _sleepTimer;
+  int? _sleepMinutes;
   Duration _lastSavedPosition = Duration.zero;
   bool _savingProgress = false;
 
@@ -200,6 +202,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   @override
   void dispose() {
     _startupTimer?.cancel();
+    _sleepTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -414,6 +417,48 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     );
   }
 
+  Future<void> _chooseSleepTimer() async {
+    const choices = [15, 30, 45, 60, 90];
+    final minutes = await showModalBottomSheet<int?>(
+      context: context,
+      backgroundColor: const Color(0xFF13161E),
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 12, 18, 22), children: [
+          const Text('SLEEP TIMER', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const SizedBox(height: 8),
+          for (final value in choices)
+            ListTile(
+              leading: const Icon(Icons.bedtime_rounded, color: Colors.white70),
+              title: Text('$value minutes', style: const TextStyle(color: Colors.white)),
+              trailing: _sleepMinutes == value ? const Icon(Icons.check_circle, color: accent) : null,
+              onTap: () => Navigator.pop(sheetContext, value),
+            ),
+          ListTile(
+            leading: const Icon(Icons.timer_off_rounded, color: Colors.white70),
+            title: const Text('Turn off timer', style: TextStyle(color: Colors.white)),
+            onTap: () => Navigator.pop(sheetContext, 0),
+          ),
+        ]),
+      ),
+    );
+    if (!mounted || minutes == null) return;
+    _sleepTimer?.cancel();
+    if (minutes == 0) {
+      setState(() => _sleepMinutes = null);
+      return;
+    }
+    setState(() => _sleepMinutes = minutes);
+    _sleepTimer = Timer(Duration(minutes: minutes), () {
+      if (!mounted) return;
+      _player.pause();
+      setState(() => _sleepMinutes = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sleep timer paused playback.')),
+      );
+    });
+  }
+
   MaterialVideoControlsThemeData get _controls => MaterialVideoControlsThemeData(
         seekBarPositionColor: accent,
         seekBarThumbColor: accent,
@@ -443,6 +488,14 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ]),
+          ),
+          IconButton(
+            tooltip: _sleepMinutes == null ? 'Sleep timer' : 'Sleep timer: $_sleepMinutes min',
+            onPressed: _chooseSleepTimer,
+            icon: Icon(
+              Icons.bedtime_rounded,
+              color: _sleepMinutes == null ? Colors.white : accent,
+            ),
           ),
           IconButton(
             tooltip: 'Video track',
