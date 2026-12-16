@@ -306,8 +306,8 @@ class _SourceSheetState extends State<_SourceSheet> {
     final raw = str(source['quality']).toLowerCase().replaceAll(' ', '');
     if (raw.contains('1080')) return '1080p';
     if (raw.contains('720')) return '720p';
-    if (raw.contains('420') || raw.contains('480')) return '420p';
-    if (raw.contains('320') || raw.contains('360')) return '320p';
+    if (raw.contains('420')) return '420p';
+    if (raw.contains('320')) return '320p';
     return 'Other';
   }
 
