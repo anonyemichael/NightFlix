@@ -331,11 +331,11 @@ class _HomeScreenState extends State<HomeScreen> {
               Padding(
                 padding: EdgeInsets.only(top: top, left: 16, right: 4),
                 child: Row(children: [
-                  const BrandMark(size: 32),
+                  const BrandMark(size: 38),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text('NIGHTFLIX',
-                        style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                        style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 1.7)),
                   ),
                   IconButton(
                     tooltip: 'Search',
