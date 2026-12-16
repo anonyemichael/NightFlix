@@ -817,7 +817,9 @@ query ($id: Int) {
             final hash = tag(b, 'nyaa:infoHash');
             if (hash.isEmpty) continue;
             final low = title.toLowerCase();
-            final ep = RegExp(r'(?:\s-\s|\bE|\bEP)(\d{1,4})\b', caseSensitive: false).firstMatch(title);
+            final seasonEpisode = RegExp(r'\bS(\d{1,2})E(\d{1,3})\b', caseSensitive: false).firstMatch(title);
+            final ep = seasonEpisode?.group(2) ??
+                RegExp(r'(?:\s-\s|\bE|\bEP)(\d{1,4})\b', caseSensitive: false).firstMatch(title)?.group(1);
             final magnet = _magnet(hash, title);
             out.add({
               'name': title,
@@ -832,8 +834,8 @@ query ($id: Int) {
               'peers': int.tryParse(tag(b, 'nyaa:leechers')) ?? 0,
               'url': magnet,
               'magnet': magnet,
-              'season': 1,
-              'episode': ep != null ? int.parse(ep.group(1)!) : null,
+              'season': seasonEpisode != null ? int.parse(seasonEpisode.group(1)!) : 1,
+              'episode': ep != null ? int.parse(ep) : null,
               'isDub': RegExp(r'dub|dual', caseSensitive: false).hasMatch(title),
               'audio': RegExp(r'dual[ -]?audio', caseSensitive: false).hasMatch(title)
                   ? 'Dual Audio'
