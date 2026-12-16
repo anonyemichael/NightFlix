@@ -533,7 +533,7 @@ class LocalBackend {
     if (DateTime.now().difference(startedAt) > const Duration(seconds: 90)) {
       return {'status': 'error', 'message': 'The source did not deliver enough initial video data within 90 seconds. Try another source.'};
     }
-    final headPct = (done / (3 * 1024 * 1024) * 100).clamp(0, 99).round();
+    final headPct = (done / (1 * 1024 * 1024) * 100).clamp(0, 99).round();
     return {...base, 'status': 'buffering', 'progress': headPct, 'message': 'Buffering stream: ${_fmt(done)} • $peers peers'};
   }
 
