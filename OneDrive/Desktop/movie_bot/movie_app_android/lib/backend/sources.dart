@@ -525,7 +525,7 @@ query ($id: Int) {
     codec ??= has(r'web[\s._-]?dl|\bweb\b') && !has(r'\b(yts|yify|rarbg|psa)\b') ? 'EAC3?' : 'AAC';
     return {
       'audio': audio,
-      'isDub': audio != 'Original',
+      'isDub': audio == 'Dubbed' || audio == 'Dual Audio' || audio == 'Multi Audio',
       'langs': langs,
       'audioCodec': codec,
       'audioOk': const {'AAC', 'Opus', 'FLAC'}.contains(codec),
@@ -559,7 +559,8 @@ query ($id: Int) {
       };
       final sizeGb = _sizeGb(t['size']);
       final sizePenalty = sizeGb <= 0 ? 0.0 : min(sizeGb, 25.0) * 18.0;
-      final seedScore = (t['seeds'] is int ? t['seeds'] as int : 0).clamp(0, 1000) * 0.8;
+      final seedCount = t['seeds'] is int ? t['seeds'] as int : 0;
+      final seedScore = seedCount.clamp(0, 1000).toDouble() * 0.8;
       final audioBonus = t['audioOk'] == true ? 20.0 : 0.0;
       return qualityBonus + seedScore + audioBonus - sizePenalty;
     }
