@@ -155,45 +155,157 @@ class _NightFlixHomeState extends State<NightFlixHome> {
             index: _tab,
             children: [for (var i = 0; i < 5; i++) _screen(i)],
           ),
-          bottomNavigationBar: DecoratedBox(
-            decoration: const BoxDecoration(border: Border(top: BorderSide(color: hairline))),
-            child: NavigationBar(
-              selectedIndex: _tab,
-              onDestinationSelected: _select,
-              destinations: [
-                const NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home_rounded),
-                  label: 'Home',
+          bottomNavigationBar: _NightFlixNavigationBar(
+            selectedIndex: _tab,
+            savedCount: _saved.length,
+            onSelected: _select,
+          ),,
+        ),
+      );
+}
+
+
+class _NightFlixNavigationBar extends StatelessWidget {
+  final int selectedIndex;
+  final int savedCount;
+  final ValueChanged<int> onSelected;
+
+  const _NightFlixNavigationBar({
+    required this.selectedIndex,
+    required this.savedCount,
+    required this.onSelected,
+  });
+
+  static const _items = <({String label, IconData icon, IconData activeIcon})>[
+    (label: 'Home', icon: Icons.home_outlined, activeIcon: Icons.home_rounded),
+    (label: 'Explore', icon: Icons.travel_explore_outlined, activeIcon: Icons.travel_explore_rounded),
+    (label: 'Anime', icon: Icons.movie_filter_outlined, activeIcon: Icons.movie_filter_rounded),
+    (label: 'My List', icon: Icons.bookmark_border_rounded, activeIcon: Icons.bookmark_rounded),
+    (label: 'Downloads', icon: Icons.file_download_outlined, activeIcon: Icons.file_download_done_rounded),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(12, 7, 12, 8),
+      child: Container(
+        height: 68,
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFF171A23),
+          borderRadius: BorderRadius.circular(23),
+          border: Border.all(color: Colors.white.withValues(alpha: .075)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .32),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            for (var i = 0; i < _items.length; i++)
+              Expanded(
+                child: _NavigationItem(
+                  item: _items[i],
+                  selected: selectedIndex == i,
+                  count: i == 3 ? savedCount : 0,
+                  onTap: () => onSelected(i),
                 ),
-                const NavigationDestination(
-                  icon: Icon(Icons.search_rounded),
-                  selectedIcon: Icon(Icons.manage_search_rounded),
-                  label: 'Explore',
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavigationItem extends StatelessWidget {
+  final ({String label, IconData icon, IconData activeIcon}) item;
+  final bool selected;
+  final int count;
+  final VoidCallback onTap;
+
+  const _NavigationItem({
+    required this.item,
+    required this.selected,
+    required this.count,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final activeColor = const Color(0xFFFF4651);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: item.label,
+      child: Tooltip(
+        message: item.label,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              color: selected ? activeColor.withValues(alpha: .13) : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      selected ? item.activeIcon : item.icon,
+                      size: selected ? 25 : 23,
+                      color: selected ? activeColor : const Color(0xFF9298A7),
+                    ),
+                    if (count > 0)
+                      Positioned(
+                        right: -10,
+                        top: -7,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: activeColor,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFF171A23), width: 1.4),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            count > 99 ? '99+' : '$count',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 8,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                const NavigationDestination(
-                  icon: Icon(Icons.animation_outlined),
-                  selectedIcon: Icon(Icons.animation_rounded),
-                  label: 'Anime',
-                ),
-                NavigationDestination(
-                  icon: Badge(
-                    isLabelVisible: _saved.isNotEmpty,
-                    label: Text('${_saved.length}'),
-                    backgroundColor: red,
-                    child: const Icon(Icons.bookmark_border_rounded),
+                const SizedBox(height: 4),
+                AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 180),
+                  style: TextStyle(
+                    color: selected ? Colors.white : const Color(0xFF9298A7),
+                    fontSize: 10,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    letterSpacing: .15,
                   ),
-                  selectedIcon: const Icon(Icons.bookmark_rounded),
-                  label: 'My List',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.download_outlined),
-                  selectedIcon: Icon(Icons.download_rounded),
-                  label: 'Downloads',
+                  child: Text(item.label, maxLines: 1),
                 ),
               ],
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
