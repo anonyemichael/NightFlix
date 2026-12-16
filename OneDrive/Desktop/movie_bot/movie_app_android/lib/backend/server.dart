@@ -510,14 +510,14 @@ class LocalBackend {
     final speedStr = speed > 0 ? _fmt(speed) + '/s' : 'Connecting...';
     final torrentError = st['error']?.toString();
     if (torrentError != null && torrentError.isNotEmpty) {
-      return {'status': 'error', 'message': 'Torrent failed: ' + torrentError};
+      return {'status': 'error', 'streamId': hash, 'message': 'Torrent failed: ' + torrentError};
     }
     if (st['state'] == 'unknown') {
       return {'status': 'error', 'message': 'The torrent session lost this stream. Select the source again.'};
     }
     final startedAt = _streamStartedAt[hash] ?? DateTime.now();
     if (DateTime.now().difference(startedAt) > const Duration(seconds: 90)) {
-      return {'status': 'error', 'message': 'The torrent did not become playable within 90 seconds. Try another source.'};
+      return {'status': 'error', 'streamId': hash, 'message': 'The torrent did not become playable within 90 seconds. Try another source.'};
     }
     if (st['state'] != 'ready') {
       final metadata = st['state'] == 'metadata';
@@ -533,7 +533,7 @@ class LocalBackend {
         'streamUrl': '$origin/api/stream_file/@$hash', 'downloadUrl': null};
     }
     if (DateTime.now().difference(startedAt) > const Duration(seconds: 90)) {
-      return {'status': 'error', 'message': 'The source did not deliver enough initial video data within 90 seconds. Try another source.'};
+      return {'status': 'error', 'streamId': hash, 'message': 'The source did not deliver enough initial video data within 90 seconds. Try another source.'};
     }
     final headPct = (done / (1 * 1024 * 1024) * 100).clamp(0, 99).round();
     return {...base, 'status': 'buffering', 'progress': headPct, 'streamId': hash, 'message': 'Buffering stream: ${_fmt(done)} • $peers peers'};
