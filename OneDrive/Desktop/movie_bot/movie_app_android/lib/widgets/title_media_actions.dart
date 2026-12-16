@@ -20,6 +20,7 @@ class TitleMediaActions extends StatefulWidget {
   final void Function(String, String) onPlay;
   final int? season;
   final int? episode;
+  final String? animeQuery;
   final bool compact;
 
   const TitleMediaActions({
@@ -30,6 +31,7 @@ class TitleMediaActions extends StatefulWidget {
     required this.onPlay,
     this.season,
     this.episode,
+    this.animeQuery,
     this.compact = false,
   });
 
@@ -43,7 +45,9 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
 
   Future<void> _openOptions(SourceMode mode) async {
     if (_loading) return;
-    if (widget.imdbId.isEmpty) {
+    final animeQuery = (widget.animeQuery ?? '').trim();
+    final isAnime = animeQuery.isNotEmpty;
+    if (!isAnime && widget.imdbId.isEmpty) {
       showNfSnack(context, 'Sources are not available for this title yet.');
       return;
     }
@@ -52,10 +56,16 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
       _pending = mode;
     });
     try {
-      final path = widget.episode == null
-          ? '/searchMovie?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}&type=movie'
-          : '/episodeSources?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}'
-              '&season=${widget.season}&episode=${widget.episode}';
+      final path = isAnime
+          ? '/searchAnime?query=${Uri.encodeQueryComponent([
+              animeQuery,
+              if (widget.season != null && widget.episode != null)
+                'S${widget.season.toString().padLeft(2, '0')}E${widget.episode.toString().padLeft(2, '0')}',
+            ].join(' '))}'
+          : widget.episode == null
+              ? '/searchMovie?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}&type=movie'
+              : '/episodeSources?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}'
+                  '&season=${widget.season}&episode=${widget.episode}';
       final result = await widget.request(path).timeout(const Duration(seconds: 25));
       final sources = asMaps(result['torrents']);
       if (!mounted) return;
