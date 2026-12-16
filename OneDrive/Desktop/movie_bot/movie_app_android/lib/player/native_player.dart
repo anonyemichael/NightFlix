@@ -136,6 +136,52 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     return codec.isNotEmpty ? '$label • $codec' : label;
   }
 
+  Future<void> _chooseVideoTrack() async {
+    final tracks = _player.state.tracks.video;
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF13161E),
+      showDragHandle: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .75),
+      builder: (sheetContext) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 14, 18, 24), children: [
+          const Text('VIDEO TRACK', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const SizedBox(height: 10),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.auto_awesome, color: Colors.white70),
+            title: const Text('Automatic selection', style: TextStyle(color: Colors.white)),
+            onTap: () async {
+              await _player.setVideoTrack(VideoTrack.auto());
+              if (sheetContext.mounted) Navigator.pop(sheetContext);
+            },
+          ),
+          for (var i = 0; i < tracks.length; i++)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                _player.state.track.video.id == tracks[i].id ? Icons.radio_button_checked : Icons.radio_button_off,
+                color: _player.state.track.video.id == tracks[i].id ? accent : Colors.white54,
+              ),
+              title: Text(_trackName(tracks[i], i, 'Video'), style: const TextStyle(color: Colors.white)),
+              subtitle: Text(
+                [
+                  if (tracks[i].width != null && tracks[i].height != null) '${tracks[i].width} × ${tracks[i].height}',
+                  if (tracks[i].codec != null && tracks[i].codec!.isNotEmpty) tracks[i].codec!,
+                ].join(' • '),
+                style: const TextStyle(color: Colors.white54, fontSize: 11),
+              ),
+              onTap: () async {
+                await _player.setVideoTrack(tracks[i]);
+                if (sheetContext.mounted) Navigator.pop(sheetContext);
+              },
+            ),
+        ]),
+      ),
+    );
+  }
+
   Future<void> _chooseAudio() async {
     final tracks = _player.state.tracks.audio;
     if (!mounted) return;
@@ -323,6 +369,11 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ]),
+          ),
+          IconButton(
+            tooltip: 'Video track',
+            onPressed: _chooseVideoTrack,
+            icon: const Icon(Icons.video_settings_rounded, color: Colors.white),
           ),
           IconButton(
             tooltip: _videoFit == BoxFit.contain ? 'Fill screen' : 'Fit video',
