@@ -35,6 +35,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   String? _error;
   double _speed = 1.0;
   int _openAttempt = 0;
+  Timer? _startupTimer;
 
   bool get _canSeek => _player.state.duration > Duration.zero;
 
@@ -57,7 +58,11 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     _subs.add(_player.stream.buffering.listen((b) {
       if (mounted) setState(() => _buffering = b);
     }));
+    _subs.add(_player.stream.playing.listen((playing) {
+      if (playing) _startupTimer?.cancel();
+    }));
     _subs.add(_player.stream.error.listen((e) {
+      _startupTimer?.cancel();
       if (mounted) setState(() { _buffering = false; _error = _formatPlayerError(e); });
     }));
     _subs.add(_player.stream.tracks.listen((_) {
@@ -72,19 +77,29 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   Future<void> _open() async {
     final attempt = ++_openAttempt;
     if (!mounted) return;
+    _startupTimer?.cancel();
     setState(() {
       _error = null;
       _buffering = true;
     });
+    _startupTimer = Timer(const Duration(seconds: 35), () {
+      if (!mounted || attempt != _openAttempt || !_buffering) return;
+      setState(() {
+        _buffering = false;
+        _error = 'The player did not begin playback within 35 seconds. Check the source or try another one.';
+      });
+    });
     try {
       await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
     } on TimeoutException {
+      _startupTimer?.cancel();
       if (!mounted || attempt != _openAttempt) return;
       setState(() {
         _buffering = false;
         _error = 'Playback took too long to initialise. Check your connection or try another source.';
       });
     } catch (e) {
+      _startupTimer?.cancel();
       if (!mounted || attempt != _openAttempt) return;
       final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
       setState(() {
@@ -104,6 +119,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
 
   @override
   void dispose() {
+    _startupTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
