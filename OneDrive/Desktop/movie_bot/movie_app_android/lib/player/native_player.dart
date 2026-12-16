@@ -38,6 +38,17 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
 
   bool get _canSeek => _player.state.duration > Duration.zero;
 
+  String _formatPlayerError(String raw) {
+    final message = raw.trim();
+    final lower = message.toLowerCase();
+    if (lower.contains('codec') || lower.contains('decoder')) {
+      return 'This source uses an audio or video format the player could not decode. Try another source or quality. Details: ' + message;
+    }
+    if (lower.contains('http') || lower.contains('network') || lower.contains('connection')) {
+      return 'The stream connection failed. Check the network or try another source. Details: ' + message;
+    }
+    return message.isEmpty ? 'The player could not open this media. Try another source.' : message;
+  }
   @override
   void initState() {
     super.initState();
@@ -47,7 +58,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       if (mounted) setState(() => _buffering = b);
     }));
     _subs.add(_player.stream.error.listen((e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted) setState(() { _buffering = false; _error = _formatPlayerError(e); });
     }));
     _subs.add(_player.stream.tracks.listen((_) {
       if (mounted) setState(() {});
@@ -78,9 +89,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
       setState(() {
         _buffering = false;
-        _error = detail.isEmpty
-            ? 'The player could not open this media. Try another source.'
-            : 'Player error: $detail';
+        _error = _formatPlayerError(detail);
       });
     }
   }
