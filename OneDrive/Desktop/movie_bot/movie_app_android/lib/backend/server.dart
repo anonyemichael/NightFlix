@@ -470,12 +470,8 @@ class LocalBackend {
     if (magnet == null || !magnet.startsWith('magnet:')) return {'status': 'error', 'message': 'Missing magnet or stream URL'};
     Map<String, dynamic> add;
     try {
-      add = await Sandbox.add(
-        magnet,
-        mode: 'stream',
-        fileIdx: int.tryParse('${p['fileIdx'] ?? ''}'),
-        name: name,
-      ).timeout(const Duration(seconds: 15));
+      add = await Sandbox.add(magnet, mode: 'stream', fileIdx: int.tryParse('${p['fileIdx'] ?? ''}'), name: name)
+          .timeout(const Duration(seconds: 15));
     } on TimeoutException {
       return {'status': 'error', 'message': 'The torrent engine did not accept the source in time. Try another source.'};
     } catch (e) {
@@ -486,7 +482,8 @@ class LocalBackend {
       return {'status': 'error', 'message': 'Torrent error: $addError'};
     }
     final hash = '${add['hash'] ?? ''}';
-    if (!RegExp(r'^[a-f0-9]{40}-(?:a|\\d+)
+    final suffix = hash.length > 41 ? hash.substring(41) : '';
+    final validHash = hash.length == 42 && RegExp(r'^[a-f0-9]{40}
     final total = (st['length'] as num?)?.toInt() ?? 0;
     final done = (st['downloaded'] as num?)?.toInt() ?? 0;
     final base = {'bufferedBytes': done, 'totalBytes': total, 'speed': speedStr, 'seeds': peers, 'fileName': st['name']};
@@ -595,7 +592,9 @@ class LocalBackend {
     return '$b B';
   }
 }
-).hasMatch(hash)) {
+).hasMatch(hash.substring(0, 40)) &&
+        hash[40] == '-' && (suffix == 'a' || int.tryParse(suffix) != null);
+    if (!validHash) {
       return {'status': 'error', 'message': 'The torrent engine returned an invalid stream identifier.'};
     }
     _streamLastUsed[hash] = DateTime.now();
