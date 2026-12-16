@@ -165,13 +165,6 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                 color: _player.state.track.video.id == tracks[i].id ? accent : Colors.white54,
               ),
               title: Text(_trackName(tracks[i], i, 'Video'), style: const TextStyle(color: Colors.white)),
-              subtitle: Text(
-                [
-                  if (tracks[i].width != null && tracks[i].height != null) '${tracks[i].width} × ${tracks[i].height}',
-                  if (tracks[i].codec != null && tracks[i].codec!.isNotEmpty) tracks[i].codec!,
-                ].join(' • '),
-                style: const TextStyle(color: Colors.white54, fontSize: 11),
-              ),
               onTap: () async {
                 await _player.setVideoTrack(tracks[i]);
                 if (sheetContext.mounted) Navigator.pop(sheetContext);
