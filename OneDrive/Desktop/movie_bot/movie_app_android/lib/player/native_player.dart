@@ -499,43 +499,54 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                     style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ]),
           ),
-          IconButton(
-            tooltip: _sleepMinutes == null ? 'Sleep timer' : 'Sleep timer: $_sleepMinutes min',
-            onPressed: _chooseSleepTimer,
-            icon: Icon(
-              Icons.bedtime_rounded,
-              color: _sleepMinutes == null ? Colors.white : accent,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Video track',
-            onPressed: _chooseVideoTrack,
-            icon: const Icon(Icons.video_settings_rounded, color: Colors.white),
-          ),
-          IconButton(
-            tooltip: _videoFit == BoxFit.contain ? 'Fill screen' : 'Fit video',
-            onPressed: () => setState(() {
-              _videoFit = _videoFit == BoxFit.contain ? BoxFit.cover : BoxFit.contain;
-            }),
-            icon: Icon(
-              _videoFit == BoxFit.contain ? Icons.fit_screen_rounded : Icons.crop_free_rounded,
-              color: Colors.white,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Audio and language',
-            onPressed: _chooseAudio,
-            icon: const Icon(Icons.audiotrack_rounded, color: Colors.white),
-          ),
-          IconButton(
-            tooltip: 'Subtitles',
-            onPressed: _chooseSubtitles,
-            icon: const Icon(Icons.subtitles_rounded, color: Colors.white),
-          ),
-          TextButton(
-            onPressed: _chooseSpeed,
-            style: TextButton.styleFrom(foregroundColor: Colors.white, minimumSize: const Size(48, 48)),
-            child: Text('${_speed}x', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          PopupMenuButton<String>(
+            tooltip: 'Player settings',
+            color: const Color(0xFF202532),
+            icon: const Icon(Icons.tune_rounded, color: Colors.white, size: 25),
+            onSelected: (value) {
+              switch (value) {
+                case 'video':
+                  _chooseVideoTrack();
+                  break;
+                case 'fit':
+                  setState(() => _videoFit = _videoFit == BoxFit.contain ? BoxFit.cover : BoxFit.contain);
+                  break;
+                case 'audio':
+                  _chooseAudio();
+                  break;
+                case 'subtitles':
+                  _chooseSubtitles();
+                  break;
+                case 'speed':
+                  _chooseSpeed();
+                  break;
+                case 'sleep':
+                  _chooseSleepTimer();
+                  break;
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(value: 'video', child: ListTile(
+                dense: true, leading: Icon(Icons.video_settings_rounded), title: Text('Video track'), contentPadding: EdgeInsets.zero)),
+              PopupMenuItem(value: 'fit', child: ListTile(
+                dense: true,
+                leading: Icon(_videoFit == BoxFit.contain ? Icons.fit_screen_rounded : Icons.crop_free_rounded),
+                title: Text(_videoFit == BoxFit.contain ? 'Fill screen' : 'Fit video'),
+                contentPadding: EdgeInsets.zero,
+              )),
+              const PopupMenuItem(value: 'audio', child: ListTile(
+                dense: true, leading: Icon(Icons.audiotrack_rounded), title: Text('Audio & language'), contentPadding: EdgeInsets.zero)),
+              const PopupMenuItem(value: 'subtitles', child: ListTile(
+                dense: true, leading: Icon(Icons.subtitles_rounded), title: Text('Subtitles'), contentPadding: EdgeInsets.zero)),
+              PopupMenuItem(value: 'speed', child: ListTile(
+                dense: true, leading: const Icon(Icons.speed_rounded), title: Text('Playback speed (${_speed}x)'), contentPadding: EdgeInsets.zero)),
+              PopupMenuItem(value: 'sleep', child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.bedtime_rounded),
+                title: Text(_sleepMinutes == null ? 'Sleep timer' : 'Sleep timer ($_sleepMinutes min)'),
+                contentPadding: EdgeInsets.zero,
+              )),
+            ],
           ),
         ],
         primaryButtonBar: [
