@@ -1,5 +1,6 @@
 // NightFlix native player: libmpv/FFmpeg playback with language tracks and modern controls.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -123,9 +124,18 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     }
   }
 
+  int _stableUrlHash(String value) {
+    var hash = 0x811c9dc5;
+    for (final byte in utf8.encode(value)) {
+      hash ^= byte;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash;
+  }
+
   String get _progressKey {
     final safeTitle = widget.title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
-    return 'nightflix_progress_${safeTitle}_${widget.url.hashCode}';
+    return 'nightflix_progress_${safeTitle}_${_stableUrlHash(widget.url).toRadixString(36)}';
   }
 
   Future<void> _saveProgress(Duration position) async {
