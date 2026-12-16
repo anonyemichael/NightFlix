@@ -181,7 +181,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           SliverToBoxAdapter(
             child: PageHeader(
               title: 'Downloads',
-              subtitle: _items.isEmpty ? 'Your offline library' : '${_items.length} ${_items.length == 1 ? 'item' : 'items'} • $folder',
+              subtitle: _items.isEmpty ? 'Your offline library' : '${_items.length} ${_items.length == 1 ? 'title' : 'titles'} in your library',
               actions: [
                 IconButton(
                   tooltip: 'Pause all',
@@ -215,13 +215,13 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(22),
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF282044), Color(0xFF171A2A), Color(0xFF10131D)],
+                    colors: [Color(0xFF30244F), Color(0xFF211B35), Color(0xFF11111B)],
                   ),
-                  border: Border.all(color: const Color(0xFF7660B8).withValues(alpha: .34)),
+                  border: Border.all(color: const Color(0xFF8B6CFF).withValues(alpha: .34)),
                   boxShadow: const [
                     BoxShadow(color: Color(0x33100A26), blurRadius: 26, offset: Offset(0, 12)),
                   ],
