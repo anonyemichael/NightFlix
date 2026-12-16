@@ -209,6 +209,8 @@ class LocalBackend {
         return _json(req, {'status': 'success', ...s});
       case 'POST /api/settings/choose_folder':
         return _json(req, {'status': 'error', 'message': 'On Android, downloads are saved to Download/NightFlix.'});
+      case 'POST /api/cancel_stream':
+        return _json(req, await _cancelStream('${p['streamId'] ?? ''}'));
       case 'POST /api/prepare_stream':
       case 'GET /api/prepare_stream':
         return _json(req, await _prepareStream(p));
@@ -499,7 +501,7 @@ class LocalBackend {
       st = await Sandbox.status(hash).timeout(const Duration(seconds: 8));
     } on TimeoutException {
       return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0,
-        'speed': 'Connecting...', 'seeds': 0, 'message': 'Connecting to torrent peers...'};
+        'speed': 'Connecting...', 'seeds': 0, 'streamId': hash, 'message': 'Connecting to torrent peers...'};
     } catch (e) {
       return {'status': 'error', 'message': 'Could not read torrent status: ' + e.toString()};
     }
@@ -521,7 +523,7 @@ class LocalBackend {
       final metadata = st['state'] == 'metadata';
       final message = metadata ? 'Reading torrent metadata' : 'Connecting to torrent peers';
       return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0, 'speed': speedStr, 'seeds': peers,
-        'message': message + ' - ' + peers.toString() + ' peers'};
+        'streamId': hash, 'message': message + ' - ' + peers.toString() + ' peers'};
     }
     final total = (st['length'] as num?)?.toInt() ?? 0;
     final done = (st['downloaded'] as num?)?.toInt() ?? 0;
@@ -534,7 +536,21 @@ class LocalBackend {
       return {'status': 'error', 'message': 'The source did not deliver enough initial video data within 90 seconds. Try another source.'};
     }
     final headPct = (done / (1 * 1024 * 1024) * 100).clamp(0, 99).round();
-    return {...base, 'status': 'buffering', 'progress': headPct, 'message': 'Buffering stream: ${_fmt(done)} • $peers peers'};
+    return {...base, 'status': 'buffering', 'progress': headPct, 'streamId': hash, 'message': 'Buffering stream: ${_fmt(done)} • $peers peers'};
+  }
+
+  Future<Map<String, dynamic>> _cancelStream(String id) async {
+    if (id.length < 42 || id[40] != '-') {
+      return {'status': 'error', 'message': 'Invalid stream identifier'};
+    }
+    try {
+      await Sandbox.remove(id, deleteFiles: false);
+      _streamLastUsed.remove(id);
+      _streamStartedAt.remove(id);
+      return {'status': 'success'};
+    } catch (e) {
+      return {'status': 'error', 'message': 'Could not cancel stream: ' + e.toString()};
+    }
   }
 
   Future<void> _streamFile(HttpRequest req, String name) async {
