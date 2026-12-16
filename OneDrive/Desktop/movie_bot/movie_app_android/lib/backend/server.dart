@@ -24,6 +24,7 @@ class LocalBackend {
   HttpServer? _server;
   Timer? _janitor;
   final Map<String, DateTime> _streamLastUsed = {}; // torrent streams being watched
+  final Map<String, DateTime> _streamStartedAt = {}; // first request, used to bound startup
 
   LocalBackend({required this.onPlayNative});
 
@@ -34,6 +35,7 @@ class LocalBackend {
     _janitor = Timer.periodic(const Duration(minutes: 1), (_) {
       final cutoff = DateTime.now().subtract(const Duration(minutes: 10));
       _streamLastUsed.removeWhere((_, t) => t.isBefore(cutoff));
+      _streamStartedAt.removeWhere((hash, _) => !_streamLastUsed.containsKey(hash));
       Sandbox.dropIdleStreams(_streamLastUsed.keys.toSet()).catchError((_) {});
     });
   }
@@ -490,6 +492,7 @@ class LocalBackend {
     if (hash.length < 42 || hash[40] != '-' || !validHex || !validSuffix) {
       return {'status': 'error', 'message': 'The torrent engine returned an invalid stream identifier.'};
     }
+    _streamStartedAt.putIfAbsent(hash, DateTime.now);
     _streamLastUsed[hash] = DateTime.now();
     Map<String, dynamic> st;
     try {
@@ -511,6 +514,10 @@ class LocalBackend {
       return {'status': 'error', 'message': 'The torrent session lost this stream. Select the source again.'};
     }
     if (st['state'] != 'ready') {
+      final startedAt = _streamStartedAt[hash] ?? DateTime.now();
+      if (DateTime.now().difference(startedAt) > const Duration(seconds: 90)) {
+        return {'status': 'error', 'message': 'This torrent has not supplied playable metadata after 90 seconds. Try another source.'};
+      }
       final metadata = st['state'] == 'metadata';
       final message = metadata ? 'Reading torrent metadata' : 'Connecting to torrent peers';
       return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0, 'speed': speedStr, 'seeds': peers,
@@ -522,6 +529,10 @@ class LocalBackend {
     if (st['headReady'] == true) {
       return {...base, 'status': 'ready', 'progress': total > 0 ? done / total * 100 : 0,
         'streamUrl': '$origin/api/stream_file/@$hash', 'downloadUrl': null};
+    }
+    final startedAt = _streamStartedAt[hash] ?? DateTime.now();
+    if (DateTime.now().difference(startedAt) > const Duration(seconds: 90)) {
+      return {'status': 'error', 'message': 'The source did not deliver enough initial video data within 90 seconds. Try another source.'};
     }
     final headPct = (done / (3 * 1024 * 1024) * 100).clamp(0, 99).round();
     return {...base, 'status': 'buffering', 'progress': headPct, 'message': 'Buffering stream: ${_fmt(done)} • $peers peers'};
