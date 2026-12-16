@@ -297,10 +297,10 @@ class _SourceSheet extends StatefulWidget {
 }
 
 class _SourceSheetState extends State<_SourceSheet> {
-  String _quality = 'All';
+  String _quality = 'Preferred';
   String _audio = 'All';
 
-  static const _qualities = ['All', '1080p', '720p', '420p', '320p', 'Other'];
+  static const _qualities = ['Preferred', '1080p', '720p', '420p', '320p', 'Other'];
 
   static String _qualityOf(Map<String, dynamic> source) {
     final raw = str(source['quality']).toLowerCase().replaceAll(' ', '');
@@ -328,8 +328,9 @@ class _SourceSheetState extends State<_SourceSheet> {
       return audio == 'Sub' || audio == 'Dub' || audio == 'Dual';
     });
     final filtered = widget.sources.where((source) {
-      final qualityMatches = _quality == 'All' ||
-          (_quality == 'Other' ? _qualityOf(source) == 'Other' : _qualityOf(source) == _quality);
+      final qualityMatches = _quality == 'Preferred'
+          ? const {'1080p', '720p', '420p', '320p'}.contains(_qualityOf(source))
+          : (_quality == 'Other' ? _qualityOf(source) == 'Other' : _qualityOf(source) == _quality);
       final audio = _audioOf(source);
       final audioMatches = _audio == 'All' ||
           (_audio == 'Sub' && (audio == 'Sub' || audio == 'Dual')) ||
@@ -403,7 +404,7 @@ class _SourceSheetState extends State<_SourceSheet> {
                     itemBuilder: (_, index) {
                       final source = filtered[index];
                       final name = str(source['name'] ?? source['title']).isEmpty ? 'Media source' : str(source['name'] ?? source['title']);
-                      final quality = _qualityOf(source);
+                      final quality = str(source['quality']).isEmpty ? 'Other' : str(source['quality']);
                       final size = str(source['size']);
                       final seeds = str(source['seeds']);
                       final audio = _audioOf(source);
