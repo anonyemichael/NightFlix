@@ -319,7 +319,7 @@ class _SourceSheetState extends State<_SourceSheet> {
         .toLowerCase()
         .replaceAll(RegExp(r'[_ .-]+'), ' ');
     for (final resolution in ['1080', '720', '420', '320']) {
-      if (RegExp('\\\\b$resolution p?\\\\b').hasMatch(raw.replaceAll(' ', ''))) {
+      if (RegExp(r'\b' + resolution + r'p?\b').hasMatch(raw.replaceAll(' ', ''))) {
         return '${resolution}p';
       }
     }
@@ -330,7 +330,7 @@ class _SourceSheetState extends State<_SourceSheet> {
     final raw = str(source['rawSize']).isNotEmpty
         ? str(source['rawSize'])
         : str(source['size']);
-    final match = RegExp(r'([0-9]+(?:\\.[0-9]+)?)\\s*(TB|GB|MB|KB|B)?',
+    final match = RegExp(r'([0-9]+(?:\.[0-9]+)?)\s*(TB|GB|MB|KB|B)?',
             caseSensitive: false)
         .firstMatch(raw);
     if (match == null) return 1 << 62;
