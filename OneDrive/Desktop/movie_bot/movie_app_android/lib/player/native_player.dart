@@ -418,13 +418,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                         Row(mainAxisSize: MainAxisSize.min, children: [
                           OutlinedButton(
                             onPressed: () => Navigator.of(context).maybePop(),
-                            child: const Text('Back'),
+                            child: const Text('Choose another source'),
                           ),
                           const SizedBox(width: 12),
                           FilledButton.icon(
                             onPressed: _open,
                             icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Try again'),
+                            label: const Text('Retry same source'),
                           ),
                         ]),
                       ]),
