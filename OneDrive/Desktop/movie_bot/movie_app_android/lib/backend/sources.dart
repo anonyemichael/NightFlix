@@ -62,17 +62,25 @@ class Sources {
     }
     _torrentioActive++;
     try {
-      for (var attempt = 0; attempt < 3; attempt++) {
+      // Source discovery is on the critical path to playback. Keep retries
+      // bounded so a rate-limited provider cannot hold the Watch action open
+      // for several minutes.
+      for (var attempt = 0; attempt < 2; attempt++) {
         final wait = _backoffUntil.difference(DateTime.now());
-        if (wait > Duration.zero) await Future.delayed(wait > const Duration(seconds: 5) ? const Duration(seconds: 5) : wait);
+        if (wait > Duration.zero) {
+          await Future.delayed(wait > const Duration(seconds: 2) ? const Duration(seconds: 2) : wait);
+        }
         try {
-          return await getJson('https://torrentio.strem.fun/$path');
+          return await getJson(
+            'https://torrentio.strem.fun/$path',
+            timeout: const Duration(seconds: 12),
+          );
         } on HttpException catch (e) {
           if (e.message != '429') rethrow;
-          _backoffUntil = DateTime.now().add(Duration(milliseconds: 1500 * (attempt + 1)));
+          _backoffUntil = DateTime.now().add(const Duration(milliseconds: 900));
         }
       }
-      throw const HttpException('Torrentio rate limit');
+      throw const HttpException('Torrentio rate limit; try again shortly');
     } finally {
       _torrentioActive--;
       if (_torrentioWaiters.isNotEmpty) _torrentioWaiters.removeAt(0).complete();
