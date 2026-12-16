@@ -327,6 +327,8 @@ class _SourceSheetState extends State<_SourceSheet> {
   }
 
   static int _sizeBytes(Map<String, dynamic> source) {
+    final rawBytes = source['rawSize'];
+    if (rawBytes is num && rawBytes > 0) return rawBytes.toInt();
     final raw = str(source['rawSize']).isNotEmpty
         ? str(source['rawSize'])
         : str(source['size']);
