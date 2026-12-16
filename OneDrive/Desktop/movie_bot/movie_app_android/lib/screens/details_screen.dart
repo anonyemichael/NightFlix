@@ -54,6 +54,9 @@ class _DetailsScreenState extends State<DetailsScreen> {
 
   Map<String, dynamic> get _m => _meta ?? widget.item;
 
+  bool get _isAnime => str(widget.item['id']).startsWith('anilist:') ||
+      str(_m['source']).toLowerCase() == 'anilist' || str(_m['type']).toLowerCase() == 'anime';
+
   String get _imdbId {
     final m = _m;
     final external = m['externalIds'] is Map ? Map<String, dynamic>.from(m['externalIds'] as Map) : <String, dynamic>{};
@@ -133,7 +136,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
   }
 
   Future<void> _downloadSelected(List<Map<String, dynamic>> episodes) async {
-    if (_downloadingSelected || _selectedEpisodes.isEmpty || _imdbId.isEmpty) return;
+    if (_downloadingSelected || _selectedEpisodes.isEmpty || (!_isAnime && _imdbId.isEmpty)) return;
     final chosen = _selectedEpisodes.where((i) => i >= 0 && i < episodes.length).map((i) => episodes[i]).toList();
     setState(() => _downloadingSelected = true);
     var added = 0;
@@ -147,7 +150,9 @@ class _DetailsScreenState extends State<DetailsScreen> {
           continue;
         }
         final result = await widget.request(
-          '/episodeSources?imdb_id=${Uri.encodeQueryComponent(_imdbId)}&season=$season&episode=$number',
+          _isAnime
+              ? '/searchAnime?query=${Uri.encodeQueryComponent('${_m['name'] ?? 'Anime'} S${season.toString().padLeft(2, '0')}E${number.toString().padLeft(2, '0')}')}'
+              : '/episodeSources?imdb_id=${Uri.encodeQueryComponent(_imdbId)}&season=$season&episode=$number',
         );
         final options = asMaps(result['torrents']);
         if (options.isEmpty) {
@@ -241,7 +246,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
     final currentSeason = _selectedSeason ?? (seasonNumbers.isNotEmpty ? seasonNumbers.first : 1);
     final episodePool = rawEpisodes.isNotEmpty ? rawEpisodes : (_tmdbEpisodes[currentSeason] ?? <Map<String, dynamic>>[]);
     final seasonEpisodes = episodePool.where((e) => (int.tryParse(str(e['season'])) ?? 1) == currentSeason).toList();
-    final canBulk = _selectedEpisodes.isNotEmpty && _imdbId.isNotEmpty;
+    final canBulk = _selectedEpisodes.isNotEmpty && (_isAnime || _imdbId.isNotEmpty);
     final showEpisodes = seasonNumbers.isNotEmpty || rawEpisodes.isNotEmpty;
 
     final facts = <Widget>[
@@ -310,8 +315,8 @@ class _DetailsScreenState extends State<DetailsScreen> {
               Wrap(spacing: 8, runSpacing: 8, children: facts),
               const SizedBox(height: 18),
               if (!isSeries || seasonNumbers.isEmpty) ...[
-                TitleMediaActions(title: title, imdbId: _imdbId, request: widget.request, onPlay: widget.onPlay),
-                if (_imdbId.isEmpty)
+                TitleMediaActions(title: title, imdbId: _imdbId, animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
+                if (_imdbId.isEmpty && !_isAnime)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
                     child: Text('Streaming and download sources are not available for this title.',
@@ -431,7 +436,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                 if (_selectedEpisodes.isNotEmpty && !canBulk)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
-                    child: Text('Bulk download needs an IMDb identifier for this series.', style: TextStyle(color: muted, fontSize: 13)),
+                    child: Text('Bulk download needs a valid source identifier for this series.', style: TextStyle(color: muted, fontSize: 13)),
                   ),
               ],
               if (recommendations.isNotEmpty) ...[
@@ -511,6 +516,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                 imdbId: _imdbId,
                 season: season,
                 episode: number,
+                animeQuery: _isAnime ? title : null,
                 request: widget.request,
                 onPlay: widget.onPlay,
               ),
