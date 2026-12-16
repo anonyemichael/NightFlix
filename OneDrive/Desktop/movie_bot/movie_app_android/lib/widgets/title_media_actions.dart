@@ -211,6 +211,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
       if (result['status'] == 'ready' && str(result['streamUrl']).isNotEmpty) {
         widget.onPlay(str(result['streamUrl']), widget.title);
       } else {
+        if (result['status'] == 'error') await cancelStream();
         final message = str(result['message']);
         showNfSnack(
           context,
@@ -224,10 +225,12 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
     } on TimeoutException {
       if (!mounted || cancelled) return;
       closeDialog();
+      await cancelStream();
       showNfSnack(context, 'The source took too long to respond. Try another source.');
     } catch (_) {
       if (!mounted || cancelled) return;
       closeDialog();
+      await cancelStream();
       showNfSnack(context, 'Could not start playback. Try another source.');
     } finally {
       progress.dispose();
