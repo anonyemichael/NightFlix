@@ -313,12 +313,71 @@ class _SourceSheetState extends State<_SourceSheet> {
   static const _qualities = ['Preferred', '1080p', '720p', '420p', '320p', 'Other'];
 
   static String _qualityOf(Map<String, dynamic> source) {
-    final raw = str(source['quality']).toLowerCase().replaceAll(' ', '');
-    if (raw.contains('1080')) return '1080p';
-    if (raw.contains('720')) return '720p';
-    if (raw.contains('420')) return '420p';
-    if (raw.contains('320')) return '320p';
+    // Providers are inconsistent: some send quality separately, others only
+    // include it in the release name or filename.
+    final raw = '${str(source['quality'])} ${str(source['name'] ?? source['title'])}'
+        .toLowerCase()
+        .replaceAll(RegExp(r'[_ .-]+'), ' ');
+    for (final resolution in ['1080', '720', '420', '320']) {
+      if (RegExp('\\\\b$resolution p?\\\\b').hasMatch(raw.replaceAll(' ', ''))) {
+        return '${resolution}p';
+      }
+    }
     return 'Other';
+  }
+
+  static int _sizeBytes(Map<String, dynamic> source) {
+    final raw = str(source['rawSize']).isNotEmpty
+        ? str(source['rawSize'])
+        : str(source['size']);
+    final match = RegExp(r'([0-9]+(?:\\.[0-9]+)?)\\s*(TB|GB|MB|KB|B)?',
+            caseSensitive: false)
+        .firstMatch(raw);
+    if (match == null) return 1 << 62;
+    final amount = double.tryParse(match.group(1) ?? '');
+    if (amount == null) return 1 << 62;
+    final unit = (match.group(2) ?? 'MB').toUpperCase();
+    final multiplier = switch (unit) {
+      'TB' => 1024 * 1024 * 1024 * 1024,
+      'GB' => 1024 * 1024 * 1024,
+      'MB' => 1024 * 1024,
+      'KB' => 1024,
+      'B' => 1,
+      _ => 1024 * 1024,
+    };
+    return (amount * multiplier).round();
+  }
+
+  static String _audioBucket(Map<String, dynamic> source) {
+    final audio = _audioOf(source);
+    if (audio == 'Sub' || audio == 'Dub' || audio == 'Dual') return audio;
+    return 'Original';
+  }
+
+  /// Keep one smallest source per resolution and audio type. This avoids
+  /// showing a long list of equivalent encodes while preserving Sub/Dub choices.
+  static List<Map<String, dynamic>> _bestSources(
+      List<Map<String, dynamic>> sources) {
+    final best = <String, Map<String, dynamic>>{};
+    for (final source in sources) {
+      final key = '${_qualityOf(source)}:${_audioBucket(source)}';
+      final previous = best[key];
+      if (previous == null ||
+          _sizeBytes(source) < _sizeBytes(previous) ||
+          (_sizeBytes(source) == _sizeBytes(previous) &&
+              (int.tryParse(str(source['seeds'])) ?? 0) >
+                  (int.tryParse(str(previous['seeds'])) ?? 0))) {
+        best[key] = source;
+      }
+    }
+    return best.values.toList()
+      ..sort((a, b) {
+        const order = {'1080p': 0, '720p': 1, '420p': 2, '320p': 3, 'Other': 4};
+        final qualityOrder = (order[_qualityOf(a)] ?? 4)
+            .compareTo(order[_qualityOf(b)] ?? 4);
+        if (qualityOrder != 0) return qualityOrder;
+        return _sizeBytes(a).compareTo(_sizeBytes(b));
+      });
   }
 
   static String _audioOf(Map<String, dynamic> source) {
@@ -337,16 +396,17 @@ class _SourceSheetState extends State<_SourceSheet> {
       final audio = _audioOf(s);
       return audio == 'Sub' || audio == 'Dub' || audio == 'Dual';
     });
-    final filtered = widget.sources.where((source) {
+    final filtered = _bestSources(widget.sources.where((source) {
+      final quality = _qualityOf(source);
       final qualityMatches = _quality == 'Preferred'
-          ? const {'1080p', '720p', '420p', '320p'}.contains(_qualityOf(source))
-          : (_quality == 'Other' ? _qualityOf(source) == 'Other' : _qualityOf(source) == _quality);
+          ? const {'1080p', '720p', '420p', '320p'}.contains(quality)
+          : (_quality == 'Other' ? quality == 'Other' : quality == _quality);
       final audio = _audioOf(source);
       final audioMatches = _audio == 'All' ||
           (_audio == 'Sub' && (audio == 'Sub' || audio == 'Dual')) ||
           (_audio == 'Dub' && (audio == 'Dub' || audio == 'Dual'));
       return qualityMatches && audioMatches;
-    }).take(40).toList();
+    }).toList());
 
     return SafeArea(
       child: Column(
