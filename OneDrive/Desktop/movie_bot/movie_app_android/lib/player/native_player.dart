@@ -1,10 +1,12 @@
 // NightFlix native player: libmpv/FFmpeg playback with language tracks and modern controls.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class NativePlayerPage extends StatefulWidget {
   final String url;
@@ -34,8 +36,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   bool _buffering = true;
   String? _error;
   double _speed = 1.0;
+  BoxFit _videoFit = BoxFit.contain;
   int _openAttempt = 0;
   Timer? _startupTimer;
+  Timer? _sleepTimer;
+  int? _sleepMinutes;
+  Duration _lastSavedPosition = Duration.zero;
+  bool _savingProgress = false;
 
   bool get _canSeek => _player.state.duration > Duration.zero;
 
@@ -63,6 +70,15 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       _startupTimer?.cancel();
       if (mounted) setState(() { _buffering = false; _error = _formatPlayerError(e); });
     }));
+    _subs.add(_player.stream.position.listen((position) {
+      if (position.inSeconds - _lastSavedPosition.inSeconds >= 10) {
+        _lastSavedPosition = position;
+        _saveProgress(position);
+      }
+    }));
+    _subs.add(_player.stream.completed.listen((completed) {
+      if (completed) _clearProgress();
+    }));
     _subs.add(_player.stream.tracks.listen((_) {
       if (mounted) setState(() {});
     }));
@@ -89,6 +105,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     });
     try {
       await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
+      if (attempt == _openAttempt && mounted) await _offerResume();
     } on TimeoutException {
       _startupTimer?.cancel();
       if (!mounted || attempt != _openAttempt) return;
@@ -107,6 +124,83 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     }
   }
 
+  int _stableUrlHash(String value) {
+    var hash = 0x811c9dc5;
+    for (final byte in utf8.encode(value)) {
+      hash ^= byte;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash;
+  }
+
+  String get _progressKey {
+    final safeTitle = widget.title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+    return 'nightflix_progress_${safeTitle}_${_stableUrlHash(widget.url).toRadixString(36)}';
+  }
+
+  Future<void> _saveProgress(Duration position) async {
+    if (_savingProgress || position < const Duration(seconds: 15)) return;
+    _savingProgress = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_progressKey, position.inSeconds);
+    } catch (_) {
+      // Playback must continue even if progress storage is unavailable.
+    } finally {
+      _savingProgress = false;
+    }
+  }
+
+  Future<void> _clearProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_progressKey);
+      _lastSavedPosition = Duration.zero;
+    } catch (_) {}
+  }
+
+  Future<void> _offerResume() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final seconds = prefs.getInt(_progressKey) ?? 0;
+      if (!mounted || seconds < 30) return;
+      final saved = Duration(seconds: seconds);
+      final duration = _player.state.duration;
+      if (duration > Duration.zero && saved >= duration - const Duration(seconds: 30)) {
+        await _clearProgress();
+        return;
+      }
+      final resume = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: const Color(0xFF171A23),
+          title: const Text('Continue watching?', style: TextStyle(color: Colors.white)),
+          content: Text('Resume from ${_formatTime(saved)}?', style: const TextStyle(color: Colors.white70)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Start over')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Resume')),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (resume == true) {
+        await _player.seek(saved);
+        _lastSavedPosition = saved;
+      } else {
+        await _clearProgress();
+      }
+    } catch (_) {}
+  }
+
+  String _formatTime(Duration value) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final hours = value.inHours;
+    final minutes = value.inMinutes.remainder(60);
+    final seconds = value.inSeconds.remainder(60);
+    return hours > 0 ? '${two(hours)}:${two(minutes)}:${two(seconds)}' : '${two(minutes)}:${two(seconds)}';
+  }
+
   void _skip(int seconds) {
     if (!_canSeek || _error != null || _buffering) return;
     final target = _player.state.position + Duration(seconds: seconds);
@@ -118,6 +212,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   @override
   void dispose() {
     _startupTimer?.cancel();
+    _sleepTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -133,6 +228,45 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     final codec = (track.codec ?? '').toString().trim();
     final label = title.isNotEmpty ? title : language.isNotEmpty ? language.toUpperCase() : '$kind ${index + 1}';
     return codec.isNotEmpty ? '$label • $codec' : label;
+  }
+
+  Future<void> _chooseVideoTrack() async {
+    final tracks = _player.state.tracks.video;
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF13161E),
+      showDragHandle: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .75),
+      builder: (sheetContext) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 14, 18, 24), children: [
+          const Text('VIDEO TRACK', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const SizedBox(height: 10),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.auto_awesome, color: Colors.white70),
+            title: const Text('Automatic selection', style: TextStyle(color: Colors.white)),
+            onTap: () async {
+              await _player.setVideoTrack(VideoTrack.auto());
+              if (sheetContext.mounted) Navigator.pop(sheetContext);
+            },
+          ),
+          for (var i = 0; i < tracks.length; i++)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                _player.state.track.video.id == tracks[i].id ? Icons.radio_button_checked : Icons.radio_button_off,
+                color: _player.state.track.video.id == tracks[i].id ? accent : Colors.white54,
+              ),
+              title: Text(_trackName(tracks[i], i, 'Video'), style: const TextStyle(color: Colors.white)),
+              onTap: () async {
+                await _player.setVideoTrack(tracks[i]);
+                if (sheetContext.mounted) Navigator.pop(sheetContext);
+              },
+            ),
+        ]),
+      ),
+    );
   }
 
   Future<void> _chooseAudio() async {
@@ -293,17 +427,59 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     );
   }
 
+  Future<void> _chooseSleepTimer() async {
+    const choices = [15, 30, 45, 60, 90];
+    final minutes = await showModalBottomSheet<int?>(
+      context: context,
+      backgroundColor: const Color(0xFF13161E),
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 12, 18, 22), children: [
+          const Text('SLEEP TIMER', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const SizedBox(height: 8),
+          for (final value in choices)
+            ListTile(
+              leading: const Icon(Icons.bedtime_rounded, color: Colors.white70),
+              title: Text('$value minutes', style: const TextStyle(color: Colors.white)),
+              trailing: _sleepMinutes == value ? const Icon(Icons.check_circle, color: accent) : null,
+              onTap: () => Navigator.pop(sheetContext, value),
+            ),
+          ListTile(
+            leading: const Icon(Icons.timer_off_rounded, color: Colors.white70),
+            title: const Text('Turn off timer', style: TextStyle(color: Colors.white)),
+            onTap: () => Navigator.pop(sheetContext, 0),
+          ),
+        ]),
+      ),
+    );
+    if (!mounted || minutes == null) return;
+    _sleepTimer?.cancel();
+    if (minutes == 0) {
+      setState(() => _sleepMinutes = null);
+      return;
+    }
+    setState(() => _sleepMinutes = minutes);
+    _sleepTimer = Timer(Duration(minutes: minutes), () {
+      if (!mounted) return;
+      _player.pause();
+      setState(() => _sleepMinutes = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sleep timer paused playback.')),
+      );
+    });
+  }
+
   MaterialVideoControlsThemeData get _controls => MaterialVideoControlsThemeData(
         seekBarPositionColor: accent,
         seekBarThumbColor: accent,
         seekBarBufferColor: const Color(0x66FFFFFF),
-        seekBarMargin: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+        seekBarMargin: const EdgeInsets.fromLTRB(20, 0, 20, 26),
         seekOnDoubleTap: true,
         seekGesture: true,
         volumeGesture: true,
         brightnessGesture: true,
         topButtonBarMargin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-        bottomButtonBarMargin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        bottomButtonBarMargin: const EdgeInsets.fromLTRB(16, 0, 16, 18),
         topButtonBar: [
           IconButton(
             tooltip: 'Back',
@@ -323,20 +499,54 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                     style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ]),
           ),
-          IconButton(
-            tooltip: 'Audio and language',
-            onPressed: _chooseAudio,
-            icon: const Icon(Icons.audiotrack_rounded, color: Colors.white),
-          ),
-          IconButton(
-            tooltip: 'Subtitles',
-            onPressed: _chooseSubtitles,
-            icon: const Icon(Icons.subtitles_rounded, color: Colors.white),
-          ),
-          TextButton(
-            onPressed: _chooseSpeed,
-            style: TextButton.styleFrom(foregroundColor: Colors.white, minimumSize: const Size(48, 48)),
-            child: Text('${_speed}x', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          PopupMenuButton<String>(
+            tooltip: 'Player settings',
+            color: const Color(0xFF202532),
+            icon: const Icon(Icons.tune_rounded, color: Colors.white, size: 25),
+            onSelected: (value) {
+              switch (value) {
+                case 'video':
+                  _chooseVideoTrack();
+                  break;
+                case 'fit':
+                  setState(() => _videoFit = _videoFit == BoxFit.contain ? BoxFit.cover : BoxFit.contain);
+                  break;
+                case 'audio':
+                  _chooseAudio();
+                  break;
+                case 'subtitles':
+                  _chooseSubtitles();
+                  break;
+                case 'speed':
+                  _chooseSpeed();
+                  break;
+                case 'sleep':
+                  _chooseSleepTimer();
+                  break;
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(value: 'video', child: ListTile(
+                dense: true, leading: Icon(Icons.video_settings_rounded), title: Text('Video track'), contentPadding: EdgeInsets.zero)),
+              PopupMenuItem(value: 'fit', child: ListTile(
+                dense: true,
+                leading: Icon(_videoFit == BoxFit.contain ? Icons.fit_screen_rounded : Icons.crop_free_rounded),
+                title: Text(_videoFit == BoxFit.contain ? 'Fill screen' : 'Fit video'),
+                contentPadding: EdgeInsets.zero,
+              )),
+              const PopupMenuItem(value: 'audio', child: ListTile(
+                dense: true, leading: Icon(Icons.audiotrack_rounded), title: Text('Audio & language'), contentPadding: EdgeInsets.zero)),
+              const PopupMenuItem(value: 'subtitles', child: ListTile(
+                dense: true, leading: Icon(Icons.subtitles_rounded), title: Text('Subtitles'), contentPadding: EdgeInsets.zero)),
+              PopupMenuItem(value: 'speed', child: ListTile(
+                dense: true, leading: const Icon(Icons.speed_rounded), title: Text('Playback speed (${_speed}x)'), contentPadding: EdgeInsets.zero)),
+              PopupMenuItem(value: 'sleep', child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.bedtime_rounded),
+                title: Text(_sleepMinutes == null ? 'Sleep timer' : 'Sleep timer ($_sleepMinutes min)'),
+                contentPadding: EdgeInsets.zero,
+              )),
+            ],
           ),
         ],
         primaryButtonBar: [
@@ -371,14 +581,29 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: Video(
-                controller: _video,
-                controls: MaterialVideoControls,
+              child: Theme(
+                data: ThemeData.dark().copyWith(
+                  iconTheme: const IconThemeData(color: Colors.white, size: 25),
+                  iconButtonTheme: IconButtonThemeData(
+                    style: IconButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: const Color(0x55202735),
+                      shape: const CircleBorder(),
+                      padding: const EdgeInsets.all(10),
+                      minimumSize: const Size(44, 44),
+                    ),
+                  ),
+                ),
+                child: Video(
+                  controller: _video,
+                  fit: _videoFit,
+                  controls: MaterialVideoControls,
                 subtitleViewConfiguration: const SubtitleViewConfiguration(
                   style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600,
                     backgroundColor: Color(0xAA000000), height: 1.35),
                   textAlign: TextAlign.center,
                   padding: EdgeInsets.fromLTRB(28, 0, 28, 56),
+                  ),
                 ),
               ),
             ),

@@ -393,6 +393,41 @@ class _ExploreScreenState extends State<ExploreScreen> {
               },
             ),
           )
+        else if (_kind == 'all') ...[
+          for (final group in const [
+            ('movie', 'Movies'),
+            ('series', 'Series'),
+            ('anime', 'Anime'),
+          ])
+            if (_results.any((item) => str(item['type']) == group.$1)) ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text(
+                        group.$2,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${_results.where((item) => str(item['type']) == group.$1).length}',
+                      style: const TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ]),
+                ),
+              ),
+              posterGridSliver(
+                context,
+                _results.where((item) => str(item['type']) == group.$1).toList(),
+                widget.onOpen,
+              ),
+            ],
+        ]
         else
           posterGridSliver(context, _results, widget.onOpen),
         if (_loading && _results.isNotEmpty)
