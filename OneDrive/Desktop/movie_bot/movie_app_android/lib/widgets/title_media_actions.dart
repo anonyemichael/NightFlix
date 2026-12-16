@@ -56,7 +56,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
           ? '/searchMovie?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}&type=movie'
           : '/episodeSources?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}'
               '&season=${widget.season}&episode=${widget.episode}';
-      final result = await widget.request(path);
+      final result = await widget.request(path).timeout(const Duration(seconds: 25));
       final sources = asMaps(result['torrents']);
       if (!mounted) return;
       setState(() => _loading = false);
@@ -113,8 +113,9 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
     final magnet = str(source['magnet'] ?? source['url']);
     final body = {'magnet': magnet, 'fileIdx': source['fileIdx'], 'name': widget.title};
     var cancelled = false;
+    var dialogVisible = true;
+    final progress = ValueNotifier<String>('Adding source to the torrent engine…');
 
-    // Visible progress while the backend buffers enough data to start playback.
     unawaited(showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -123,17 +124,21 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
         child: AlertDialog(
           backgroundColor: panelHigh,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          content: Row(children: [
-            const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
-            const SizedBox(width: 18),
-            const Expanded(
-              child: Text('Preparing your stream…', style: TextStyle(color: Colors.white, fontSize: 15)),
-            ),
-          ]),
+          content: ValueListenableBuilder<String>(
+            valueListenable: progress,
+            builder: (_, message, __) => Row(children: [
+              const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Text(message, style: const TextStyle(color: Colors.white, fontSize: 14)),
+              ),
+            ]),
+          ),
           actions: [
             TextButton(
               onPressed: () {
                 cancelled = true;
+                dialogVisible = false;
                 Navigator.pop(dialogContext);
               },
               child: const Text('Cancel'),
@@ -144,32 +149,64 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
     ));
 
     void closeDialog() {
-      if (!cancelled && mounted) {
+      if (dialogVisible && mounted) {
+        dialogVisible = false;
         Navigator.of(context, rootNavigator: true).pop();
       }
     }
 
     try {
-      var result = await widget.request('/prepare_stream', body: body);
-      for (var i = 0; i < 90 && !cancelled && result['status'] == 'buffering'; i++) {
-        await Future<void>.delayed(const Duration(seconds: 1));
-        if (!mounted || cancelled) break;
-        result = await widget.request('/prepare_stream', body: body);
+      // Keep a single bounded startup window; the previous loop could spend
+      // 90 x 30 seconds waiting on repeated requests.
+      final deadline = DateTime.now().add(const Duration(seconds: 90));
+      var result = await widget.request('/prepare_stream', body: body)
+          .timeout(const Duration(seconds: 15));
+      var polls = 0;
+      while (!cancelled && result['status'] == 'buffering' && DateTime.now().isBefore(deadline)) {
+        final message = str(result['message']);
+        final bytes = (result['bufferedBytes'] as num?)?.toInt() ?? 0;
+        final total = (result['totalBytes'] as num?)?.toInt() ?? 0;
+        final speed = str(result['speed']);
+        final peers = result['seeds'];
+        final details = <String>[
+          if (message.isNotEmpty) message,
+          if (bytes > 0) '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB buffered',
+          if (speed.isNotEmpty) speed,
+          if (peers != null) '$peers peers',
+          if (total > 0) 'of ${(total / (1024 * 1024)).toStringAsFixed(0)} MB',
+        ];
+        progress.value = details.isEmpty ? 'Preparing your stream…' : details.join(' • ');
+        await Future<void>.delayed(Duration(milliseconds: polls < 8 ? 650 : 1100));
+        if (cancelled || !mounted) break;
+        result = await widget.request('/prepare_stream', body: body)
+            .timeout(const Duration(seconds: 10));
+        polls++;
       }
       if (cancelled || !mounted) return;
       closeDialog();
       if (result['status'] == 'ready' && str(result['streamUrl']).isNotEmpty) {
         widget.onPlay(str(result['streamUrl']), widget.title);
       } else {
+        final message = str(result['message']);
         showNfSnack(
           context,
-          str(result['message']).isEmpty ? 'The stream did not start. Try another source.' : str(result['message']),
+          message.isNotEmpty
+              ? message
+              : result['status'] == 'buffering'
+                  ? 'This source is taking too long to start. Try another source.'
+                  : 'The stream did not start. Try another source.',
         );
       }
+    } on TimeoutException {
+      if (!mounted || cancelled) return;
+      closeDialog();
+      showNfSnack(context, 'The source took too long to respond. Try another source.');
     } catch (_) {
       if (!mounted || cancelled) return;
       closeDialog();
       showNfSnack(context, 'Could not start playback. Try another source.');
+    } finally {
+      progress.dispose();
     }
   }
 
