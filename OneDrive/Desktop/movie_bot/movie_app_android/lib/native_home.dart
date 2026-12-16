@@ -159,7 +159,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
             selectedIndex: _tab,
             savedCount: _saved.length,
             onSelected: _select,
-          ),,
+          ),
         ),
       );
 }
