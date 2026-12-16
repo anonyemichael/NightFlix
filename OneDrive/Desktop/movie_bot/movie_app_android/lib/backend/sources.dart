@@ -448,9 +448,9 @@ query ($id: Int) {
       quality = '1080p';
     } else if (low.contains('720p')) {
       quality = '720p';
-    } else if (low.contains('420p') || low.contains('480p')) {
+    } else if (low.contains('420p')) {
       quality = '420p';
-    } else if (low.contains('320p') || low.contains('360p')) {
+    } else if (low.contains('320p')) {
       quality = '320p';
     }
     final se = RegExp(r'S(\d+)E(\d+)', caseSensitive: false).firstMatch(release);
@@ -824,8 +824,8 @@ query ($id: Int) {
               'title': title,
               'quality': low.contains('1080') ? '1080p'
                   : low.contains('720') ? '720p'
-                  : RegExp(r'\b(420|480)p?\b').hasMatch(low) ? '420p'
-                  : RegExp(r'\b(320|360)p?\b').hasMatch(low) ? '320p'
+                  : RegExp(r'\b420p?\b').hasMatch(low) ? '420p'
+                  : RegExp(r'\b320p?\b').hasMatch(low) ? '320p'
                   : low.contains('2160') || low.contains('4k') ? '4K' : 'Unknown',
               'size': tag(b, 'nyaa:size'),
               'seeds': int.tryParse(tag(b, 'nyaa:seeders')) ?? 0,
