@@ -27,9 +27,6 @@ def save(path: Path, size: int):
     render_icon(size).save(path, "PNG", optimize=True)
 
 # Flutter and Android launcher assets use a consistent dark tile behind the transparent mark.
-save(BRAND / "app_icon.png", 512)
-save(BRAND / "app_icon_round.png", 512)
-save(BRAND / "splash_screen.png", 768)
 save(APP / "android/app/src/main/res/drawable/launch_image.png", 768)
 save(APP / "android/app/src/main/res/drawable-v21/launch_image.png", 768)
 save(APP / "web/favicon.png", 64)
