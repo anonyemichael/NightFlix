@@ -34,6 +34,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   bool _buffering = true;
   String? _error;
   double _speed = 1.0;
+  BoxFit _videoFit = BoxFit.contain;
   int _openAttempt = 0;
   Timer? _startupTimer;
 
@@ -324,6 +325,16 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
             ]),
           ),
           IconButton(
+            tooltip: _videoFit == BoxFit.contain ? 'Fill screen' : 'Fit video',
+            onPressed: () => setState(() {
+              _videoFit = _videoFit == BoxFit.contain ? BoxFit.cover : BoxFit.contain;
+            }),
+            icon: Icon(
+              _videoFit == BoxFit.contain ? Icons.fit_screen_rounded : Icons.crop_free_rounded,
+              color: Colors.white,
+            ),
+          ),
+          IconButton(
             tooltip: 'Audio and language',
             onPressed: _chooseAudio,
             icon: const Icon(Icons.audiotrack_rounded, color: Colors.white),
@@ -373,6 +384,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
             Positioned.fill(
               child: Video(
                 controller: _video,
+                fit: _videoFit,
                 controls: MaterialVideoControls,
                 subtitleViewConfiguration: const SubtitleViewConfiguration(
                   style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600,
