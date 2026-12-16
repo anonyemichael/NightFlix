@@ -168,7 +168,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final activeCount = (_stats['active'] as num?)?.toInt() ?? 0;
     final speed = (_stats['downloadSpeed'] as num?)?.toInt() ?? 0;
     final engine = _stats['engineOnline'] == true;
-    final folder = str(_stats['downloadDir']).isEmpty ? 'Download/NightFlix' : str(_stats['downloadDir']);
     final visible = _visible;
 
     return RefreshIndicator(
