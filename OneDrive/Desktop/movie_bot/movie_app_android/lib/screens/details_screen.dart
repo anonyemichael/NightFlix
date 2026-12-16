@@ -395,7 +395,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
               ],
               if (showEpisodes) ...[
                 _label('Episodes'),
-                if (seasonNumbers.length > 1)
+                if (seasonNumbers.isNotEmpty)
                   ChipStrip(
                     padding: EdgeInsets.zero,
                     values: seasonNumbers.map((s) => '$s').toList(),
@@ -410,6 +410,32 @@ class _DetailsScreenState extends State<DetailsScreen> {
                       if (str(m['source']) == 'TMDB') _loadSeason(s);
                     },
                   ),
+                if (seasonNumbers.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: panel,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: hairline),
+                    ),
+                    child: Row(children: [
+                      const Icon(Icons.video_library_rounded, color: redSoft, size: 19),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          currentSeason == 0 ? 'Specials' : 'Season $currentSeason',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      Text(
+                        '${seasonEpisodes.length} ${seasonEpisodes.length == 1 ? 'episode' : 'episodes'}',
+                        style: const TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                    ]),
+                  ),
+                ],
                 if (seasonEpisodes.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Row(children: [
