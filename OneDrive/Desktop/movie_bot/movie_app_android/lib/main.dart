@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'backend/server.dart';
 import 'native_home.dart';
 import 'player/native_player.dart';
+import 'theme.dart' show buildNightFlixTheme;
 
 final navigatorKey = GlobalKey<NavigatorState>();
 final backend = LocalBackend(onPlayNative: (url, title) {
@@ -21,7 +22,7 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Color(0xFF090B10),
+    systemNavigationBarColor: Color(0xFF13161E),
     systemNavigationBarIconBrightness: Brightness.light,
   ));
   runApp(const MyApp());
@@ -37,6 +38,9 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   String? startupError;
   bool ready = false;
+  int attempt = 0;
+
+  void retryStartup() => setState(() { startupError = null; ready = false; attempt++; });
 
   void finishStartup(String? error) {
     if (!mounted) return;
@@ -49,29 +53,20 @@ class _MyAppState extends State<MyApp> {
       title: 'NightFlix',
       navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF090B10),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFE50914),
-          brightness: Brightness.dark,
-          surface: const Color(0xFF090B10),
-        ),
-        useMaterial3: true,
-      ),
+      theme: buildNightFlixTheme(),
       home: widget.testMode
           ? NightFlixHome(testMode: true, onPlay: (url, title) {
               final context = navigatorKey.currentContext;
               if (context != null) NativePlayerPage.open(context, url: url, title: title);
             })
           : !ready
-          ? CinematicSplash(onComplete: finishStartup)
+          ? CinematicSplash(key: ValueKey(attempt), onComplete: finishStartup)
           : startupError == null
               ? NightFlixHome(onPlay: (url, title) {
                   final context = navigatorKey.currentContext;
                   if (context != null) NativePlayerPage.open(context, url: url, title: title);
                 })
-              : StartupErrorPage(message: startupError!),
+              : StartupErrorPage(message: startupError!, onRetry: retryStartup),
     );
   }
 }
@@ -243,22 +238,33 @@ class _CinemaGlowPainter extends CustomPainter {
 
 class StartupErrorPage extends StatelessWidget {
   final String message;
-  const StartupErrorPage({super.key, required this.message});
+  final VoidCallback onRetry;
+  const StartupErrorPage({super.key, required this.message, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF090B10),
+      backgroundColor: const Color(0xFF07080D),
       body: SafeArea(child: Center(child: Padding(
         padding: const EdgeInsets.all(28),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.error_outline, color: Color(0xFFE50914), size: 48),
-          const SizedBox(height: 16),
-          const Text('NightFlix could not start its local services',
+          const Icon(Icons.error_outline_rounded, color: Color(0xFFFF5A62), size: 56),
+          const SizedBox(height: 18),
+          const Text('NightFlix could not start',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold)),
+            style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
           const SizedBox(height: 10),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+          const Text('Its local services did not come up. Closing other apps and trying again usually fixes it.',
+            textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFA9B1BF), fontSize: 15, height: 1.4)),
+          const SizedBox(height: 14),
+          Text(message, maxLines: 4, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white38, fontSize: 12)),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Try again'),
+          ),
         ]),
       ))),
     );

@@ -1,8 +1,18 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import '../backend/api.dart';
+import '../theme.dart';
+import 'common.dart';
 
 typedef MediaRequest = Future<Map<String, dynamic>> Function(String, {Map<String, dynamic>? body});
 
+enum SourceMode { watch, download }
+
+/// Watch / Download buttons for a title or episode. Both open the same source
+/// picker (quality, audio and seeders from the backend); the chosen button only
+/// decides which action a tap on a source performs.
 class TitleMediaActions extends StatefulWidget {
   final String title;
   final String imdbId;
@@ -28,120 +38,61 @@ class TitleMediaActions extends StatefulWidget {
 }
 
 class _TitleMediaActionsState extends State<TitleMediaActions> {
-  bool loading = false;
-  List<Map<String, dynamic>> sources = [];
+  bool _loading = false;
+  SourceMode? _pending;
 
-  Future<void> openOptions() async {
-    if (loading) return;
+  Future<void> _openOptions(SourceMode mode) async {
+    if (_loading) return;
     if (widget.imdbId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This title has no IMDb ID for source lookup.')),
-      );
+      showNfSnack(context, 'Sources are not available for this title yet.');
       return;
     }
-    setState(() => loading = true);
+    setState(() {
+      _loading = true;
+      _pending = mode;
+    });
     try {
       final path = widget.episode == null
-          ? '/searchMovie?imdb_id=' + Uri.encodeQueryComponent(widget.imdbId) + '&type=movie'
-          : '/episodeSources?imdb_id=' + Uri.encodeQueryComponent(widget.imdbId) +
-              '&season=' + widget.season.toString() + '&episode=' + widget.episode.toString();
+          ? '/searchMovie?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}&type=movie'
+          : '/episodeSources?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}'
+              '&season=${widget.season}&episode=${widget.episode}';
       final result = await widget.request(path);
-      sources = List<Map<String, dynamic>>.from(result['torrents'] ?? []);
+      final sources = asMaps(result['torrents']);
       if (!mounted) return;
-      setState(() => loading = false);
+      setState(() => _loading = false);
       if (sources.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No source options were returned for this title.')),
-        );
+        showNfSnack(context, 'No sources found for this title right now. Try again later.');
         return;
       }
-      showModalBottomSheet<void>(
+      await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: const Color(0xFF11151D),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (sheetContext) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.title, style: const TextStyle(
-                  color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800,
-                )),
-                const SizedBox(height: 5),
-                const Text('Choose quality and audio version', style: TextStyle(color: Colors.white60, fontSize: 12)),
-                const SizedBox(height: 12),
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: sources.length > 30 ? 30 : sources.length,
-                    separatorBuilder: (_, __) => const Divider(color: Colors.white12),
-                    itemBuilder: (_, index) {
-                      final source = sources[index];
-                      final name = (source['name'] ?? source['title'] ?? 'Media source').toString();
-                      final quality = (source['quality'] ?? 'Unknown quality').toString();
-                      final audio = _audio(name, source);
-                      final size = (source['size'] ?? 'Size unknown').toString();
-                      final seeds = (source['seeds'] ?? '?').toString();
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(quality + ' • ' + audio, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                        subtitle: Text(name + '\n' + size + ' • ' + seeds + ' seeders',
-                          maxLines: 2, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white60, fontSize: 11)),
-                        trailing: Wrap(
-                          spacing: 0,
-                          children: [
-                            IconButton(
-                              tooltip: 'Watch',
-                              icon: const Icon(Icons.play_circle_outline, color: Colors.white),
-                              onPressed: () async {
-                                Navigator.pop(sheetContext);
-                                await _watch(source);
-                              },
-                            ),
-                            IconButton(
-                              tooltip: 'Download',
-                              icon: const Icon(Icons.download, color: Color(0xFFFF626A)),
-                              onPressed: () async {
-                                Navigator.pop(sheetContext);
-                                await _download(source);
-                              },
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .82),
+        builder: (sheetContext) => _SourceSheet(
+          title: widget.title,
+          mode: mode,
+          sources: sources,
+          onWatch: (s) {
+            Navigator.pop(sheetContext);
+            _watch(s);
+          },
+          onDownload: (s) {
+            Navigator.pop(sheetContext);
+            _download(s);
+          },
         ),
       );
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
-        setState(() => loading = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load source options: ' + error.toString())));
+        setState(() => _loading = false);
+        showNfSnack(context, 'Could not load sources. Check your connection and try again.');
       }
     }
   }
 
-  String _audio(String name, Map source) {
-    final lower = name.toLowerCase();
-    if (lower.contains('dual audio') || lower.contains('dual-audio') || lower.contains('multi audio')) return 'Dual audio';
-    if (lower.contains('dubbed') || lower.contains('english dub') || lower.contains('eng dub')) return 'Dub';
-    if (lower.contains('subbed') || lower.contains('english sub') || lower.contains('eng sub') || lower.contains('softsub') || lower.contains('multi subs')) return 'Sub';
-    return (source['audio'] ?? 'Original audio').toString();
-  }
-
-  Future<void> _download(Map source) async {
+  Future<void> _download(Map<String, dynamic> source) async {
     try {
-      final magnet = (source['magnet'] ?? source['url'] ?? '').toString();
+      final magnet = str(source['magnet'] ?? source['url']);
       final result = await widget.request('/download', body: {
         'magnet': magnet,
         'fileIdx': source['fileIdx'],
@@ -149,74 +100,216 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
       });
       if (!mounted) return;
       if (result['status'] == 'success') {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Added to Downloads.')));
+        showNfSnack(context, 'Added to Downloads.');
       } else {
-        throw StateError((result['message'] ?? 'Download could not be queued.').toString());
+        showNfSnack(context, str(result['message']).isEmpty ? 'Download could not be queued.' : str(result['message']));
       }
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+    } catch (_) {
+      if (mounted) showNfSnack(context, 'Download could not be queued. Please try again.');
     }
   }
 
-  Future<void> _watch(Map source) async {
-    try {
-      final magnet = (source['magnet'] ?? source['url'] ?? '').toString();
-      var result = await widget.request('/prepare_stream', body: {
-        'magnet': magnet,
-        'fileIdx': source['fileIdx'],
-        'name': widget.title,
-      });
-      for (var i = 0; i < 90 && result['status'] == 'buffering'; i++) {
-        await Future<void>.delayed(const Duration(seconds: 1));
-        result = await widget.request('/prepare_stream', body: {
-          'magnet': magnet,
-          'fileIdx': source['fileIdx'],
-          'name': widget.title,
-        });
-        if (!mounted) return;
+  Future<void> _watch(Map<String, dynamic> source) async {
+    final magnet = str(source['magnet'] ?? source['url']);
+    final body = {'magnet': magnet, 'fileIdx': source['fileIdx'], 'name': widget.title};
+    var cancelled = false;
+
+    // Visible progress while the backend buffers enough data to start playback.
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: panelHigh,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          content: Row(children: [
+            const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+            const SizedBox(width: 18),
+            const Expanded(
+              child: Text('Preparing your stream…', style: TextStyle(color: Colors.white, fontSize: 15)),
+            ),
+          ]),
+          actions: [
+            TextButton(
+              onPressed: () {
+                cancelled = true;
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    ));
+
+    void closeDialog() {
+      if (!cancelled && mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
       }
-      if (result['status'] == 'ready' && (result['streamUrl'] ?? '').toString().isNotEmpty) {
-        widget.onPlay(result['streamUrl'].toString(), widget.title);
-      } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text((result['message'] ?? 'Stream did not become ready. Try another source.').toString())),
+    }
+
+    try {
+      var result = await widget.request('/prepare_stream', body: body);
+      for (var i = 0; i < 90 && !cancelled && result['status'] == 'buffering'; i++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (!mounted || cancelled) break;
+        result = await widget.request('/prepare_stream', body: body);
+      }
+      if (cancelled || !mounted) return;
+      closeDialog();
+      if (result['status'] == 'ready' && str(result['streamUrl']).isNotEmpty) {
+        widget.onPlay(str(result['streamUrl']), widget.title);
+      } else {
+        showNfSnack(
+          context,
+          str(result['message']).isEmpty ? 'The stream did not start. Try another source.' : str(result['message']),
         );
       }
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+    } catch (_) {
+      if (!mounted || cancelled) return;
+      closeDialog();
+      showNfSnack(context, 'Could not start playback. Try another source.');
     }
   }
 
   @override
-  Widget build(BuildContext context) => widget.compact
-      ? IconButton(
-          tooltip: 'Watch or download episode',
-          onPressed: loading ? null : openOptions,
-          icon: loading
-              ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.download_for_offline_outlined, color: Colors.white70, size: 20),
-        )
-      : Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: loading ? null : openOptions,
-                icon: loading
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.play_arrow_rounded),
-                label: Text(loading ? 'Finding options…' : 'Watch'),
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE50914), foregroundColor: Colors.white),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: loading ? null : openOptions,
-                icon: const Icon(Icons.download_rounded),
-                label: const Text('Download'),
-                style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white30)),
-              ),
-            ),
-          ],
-        );
+  Widget build(BuildContext context) {
+    if (widget.compact) {
+      return IconButton(
+        tooltip: 'Watch or download episode',
+        onPressed: _loading ? null : () => _openOptions(SourceMode.watch),
+        icon: _loading
+            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.play_circle_outline_rounded, color: Colors.white, size: 28),
+      );
+    }
+    final watching = _loading && _pending == SourceMode.watch;
+    final downloading = _loading && _pending == SourceMode.download;
+    return Row(children: [
+      Expanded(
+        flex: 5,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
+          onPressed: _loading ? null : () => _openOptions(SourceMode.watch),
+          icon: watching
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+              : const Icon(Icons.play_arrow_rounded, size: 26),
+          label: Text(watching ? 'Finding sources…' : 'Watch'),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        flex: 4,
+        child: OutlinedButton.icon(
+          onPressed: _loading ? null : () => _openOptions(SourceMode.download),
+          icon: downloading
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.download_rounded),
+          label: Text(downloading ? 'Finding…' : 'Download'),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _SourceSheet extends StatelessWidget {
+  final String title;
+  final SourceMode mode;
+  final List<Map<String, dynamic>> sources;
+  final void Function(Map<String, dynamic>) onWatch;
+  final void Function(Map<String, dynamic>) onDownload;
+
+  const _SourceSheet({
+    required this.title,
+    required this.mode,
+    required this.sources,
+    required this.onWatch,
+    required this.onDownload,
+  });
+
+  static String audioOf(String name, Map<String, dynamic> source) {
+    final lower = name.toLowerCase();
+    if (lower.contains('dual audio') || lower.contains('dual-audio') || lower.contains('multi audio')) return 'Dual audio';
+    if (lower.contains('dubbed') || lower.contains('english dub') || lower.contains('eng dub')) return 'Dub';
+    if (lower.contains('subbed') || lower.contains('english sub') || lower.contains('eng sub') || lower.contains('softsub') || lower.contains('multi subs')) return 'Sub';
+    final audio = str(source['audio']);
+    return audio.isEmpty ? 'Original audio' : audio;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = sources.take(30).toList();
+    final watch = mode == SourceMode.watch;
+    return SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+          child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Text(
+            watch ? 'Tap a source to start watching' : 'Tap a source to download it',
+            style: const TextStyle(color: muted, fontSize: 14),
+          ),
+        ),
+        Flexible(
+          child: ListView.separated(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            itemCount: shown.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (_, index) {
+              final source = shown[index];
+              final name = str(source['name'] ?? source['title']).isEmpty ? 'Media source' : str(source['name'] ?? source['title']);
+              final quality = str(source['quality']).isEmpty ? 'Unknown' : str(source['quality']);
+              final size = str(source['size']);
+              final seeds = str(source['seeds']);
+              final audio = audioOf(name, source);
+              return Material(
+                color: panelHigh,
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => watch ? onWatch(source) : onDownload(source),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                    child: Row(children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(color: red.withValues(alpha: .18), borderRadius: BorderRadius.circular(10)),
+                        child: Text(quality,
+                            style: const TextStyle(color: redSoft, fontWeight: FontWeight.w900, fontSize: 13)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(
+                            [audio, if (size.isNotEmpty) size, if (seeds.isNotEmpty) '$seeds seeders'].join(' • '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: muted, fontSize: 12)),
+                        ]),
+                      ),
+                      IconButton(
+                        tooltip: watch ? 'Download instead' : 'Watch instead',
+                        onPressed: () => watch ? onDownload(source) : onWatch(source),
+                        icon: Icon(watch ? Icons.download_rounded : Icons.play_circle_outline_rounded, color: Colors.white70),
+                      ),
+                    ]),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ]),
+    );
+  }
 }

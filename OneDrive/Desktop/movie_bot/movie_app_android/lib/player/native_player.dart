@@ -52,7 +52,22 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     _subs.add(_player.stream.track.listen((_) {
       if (mounted) setState(() {});
     }));
+    _open();
+  }
+
+  void _open() {
+    setState(() {
+      _error = null;
+      _buffering = true;
+    });
     _player.open(Media(widget.url));
+  }
+
+  void _skip(int seconds) {
+    final target = _player.state.position + Duration(seconds: seconds);
+    final total = _player.state.duration;
+    final clamped = target < Duration.zero ? Duration.zero : (total > Duration.zero && target > total ? total : target);
+    _player.seek(clamped);
   }
 
   @override
@@ -79,12 +94,14 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF151821),
+      backgroundColor: const Color(0xFF13161E),
       isScrollControlled: true,
+      showDragHandle: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: ListView(shrinkWrap: true, children: [
             const Text('AUDIO & LANGUAGE', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
             const SizedBox(height: 12),
             if (tracks.isEmpty) const Text('No audio track information is available yet.', style: TextStyle(color: Colors.white70)),
@@ -120,12 +137,14 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF151821),
+      backgroundColor: const Color(0xFF13161E),
       isScrollControlled: true,
+      showDragHandle: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: ListView(shrinkWrap: true, children: [
             const Text('SUBTITLES', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
             const SizedBox(height: 12),
             ListTile(
@@ -206,9 +225,12 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF151821),
+      backgroundColor: const Color(0xFF13161E),
+      showDragHandle: true,
+      isScrollControlled: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
       builder: (sheetContext) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: ListView(shrinkWrap: true, children: [
           const Padding(padding: EdgeInsets.all(16), child: Text('PLAYBACK SPEED', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900))),
           for (final speed in speeds)
             ListTile(
@@ -225,21 +247,81 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     );
   }
 
+  MaterialVideoControlsThemeData get _controls => MaterialVideoControlsThemeData(
+        seekBarPositionColor: accent,
+        seekBarThumbColor: accent,
+        seekBarBufferColor: const Color(0x66FFFFFF),
+        seekBarMargin: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+        seekOnDoubleTap: true,
+        seekGesture: true,
+        volumeGesture: true,
+        brightnessGesture: true,
+        topButtonBarMargin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+        bottomButtonBarMargin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        topButtonBar: [
+          IconButton(
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+              if (widget.subtitle != null)
+                Text(widget.subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            ]),
+          ),
+          IconButton(
+            tooltip: 'Audio and language',
+            onPressed: _chooseAudio,
+            icon: const Icon(Icons.audiotrack_rounded, color: Colors.white),
+          ),
+          IconButton(
+            tooltip: 'Subtitles',
+            onPressed: _chooseSubtitles,
+            icon: const Icon(Icons.subtitles_rounded, color: Colors.white),
+          ),
+          TextButton(
+            onPressed: _chooseSpeed,
+            style: TextButton.styleFrom(foregroundColor: Colors.white, minimumSize: const Size(48, 48)),
+            child: Text('${_speed}x', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          ),
+        ],
+        primaryButtonBar: [
+          const Spacer(flex: 2),
+          IconButton(
+            tooltip: 'Back 10 seconds',
+            iconSize: 38,
+            onPressed: () => _skip(-10),
+            icon: const Icon(Icons.replay_10_rounded, color: Colors.white),
+          ),
+          const Spacer(),
+          MaterialPlayOrPauseButton(iconSize: 62),
+          const Spacer(),
+          IconButton(
+            tooltip: 'Forward 10 seconds',
+            iconSize: 38,
+            onPressed: () => _skip(10),
+            icon: const Icon(Icons.forward_10_rounded, color: Colors.white),
+          ),
+          const Spacer(flex: 2),
+        ],
+        bottomButtonBar: [MaterialPositionIndicator(), const Spacer()],
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: MaterialVideoControlsTheme(
-        normal: const MaterialVideoControlsThemeData(
-          seekBarPositionColor: accent,
-          seekBarThumbColor: accent,
-          seekBarBufferColor: Color(0x66FFFFFF),
-          seekOnDoubleTap: true,
-          volumeGesture: true,
-          brightnessGesture: true,
-          bottomButtonBarMargin: EdgeInsets.fromLTRB(16, 0, 16, 12),
-        ),
-        fullscreen: const MaterialVideoControlsThemeData(seekBarPositionColor: accent, seekBarThumbColor: accent),
+        normal: _controls,
+        fullscreen: _controls,
         child: Stack(
           children: [
             Positioned.fill(
@@ -250,57 +332,56 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                   style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600,
                     backgroundColor: Color(0xAA000000), height: 1.35),
                   textAlign: TextAlign.center,
-                  padding: EdgeInsets.fromLTRB(28, 0, 28, 36),
-                ),
-              ),
-            ),
-            Positioned(
-              top: 0, left: 0, right: 0,
-              child: SafeArea(
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 10, 16),
-                  decoration: const BoxDecoration(gradient: LinearGradient(
-                    begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                    colors: [Color(0xCC000000), Colors.transparent],
-                  )),
-                  child: Row(children: [
-                    IconButton(icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      onPressed: () => Navigator.of(context).maybePop()),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                      Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
-                      if (widget.subtitle != null) Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                    ])),
-                    IconButton(tooltip: 'Audio and language', onPressed: _chooseAudio,
-                      icon: const Icon(Icons.audiotrack, color: Colors.white)),
-                    IconButton(tooltip: 'Subtitles', onPressed: _chooseSubtitles,
-                      icon: const Icon(Icons.subtitles, color: Colors.white)),
-                    IconButton(tooltip: 'Playback speed', onPressed: _chooseSpeed,
-                      icon: Text('${_speed}x', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800))),
-                  ]),
+                  padding: EdgeInsets.fromLTRB(28, 0, 28, 56),
                 ),
               ),
             ),
             if (_buffering && _error == null)
-              const Center(child: SizedBox(width: 46, height: 46,
-                child: CircularProgressIndicator(color: accent, strokeWidth: 3.5))),
+              const IgnorePointer(
+                child: Center(child: SizedBox(width: 52, height: 52,
+                  child: CircularProgressIndicator(color: accent, strokeWidth: 4))),
+              ),
             if (_error != null)
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.all(24), padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(color: const Color(0xF0121212), borderRadius: BorderRadius.circular(14)),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Text("Can't play this video", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 8),
-                    Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
-                    const SizedBox(height: 14),
-                    FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: accent),
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      child: const Text('Back'),
+              Positioned.fill(
+                child: ColoredBox(
+                  color: const Color(0xCC000000),
+                  child: Center(
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      margin: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF13161E),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: const Color(0x1AFFFFFF)),
+                      ),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.error_outline_rounded, color: Color(0xFFFF5A62), size: 44),
+                        const SizedBox(height: 12),
+                        const Text("Can't play this video",
+                            style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 8),
+                        Text(_error!,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white70, height: 1.4)),
+                        const SizedBox(height: 20),
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          OutlinedButton(
+                            onPressed: () => Navigator.of(context).maybePop(),
+                            child: const Text('Back'),
+                          ),
+                          const SizedBox(width: 12),
+                          FilledButton.icon(
+                            onPressed: _open,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Try again'),
+                          ),
+                        ]),
+                      ]),
                     ),
-                  ]),
+                  ),
                 ),
               ),
           ],

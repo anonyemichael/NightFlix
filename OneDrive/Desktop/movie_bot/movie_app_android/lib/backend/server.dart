@@ -138,7 +138,7 @@ class LocalBackend {
       case 'GET /api/catalog':
         final kind = p['kind'] == 'series' ? 'series' : 'movie';
         final skip = int.tryParse('${p['skip']}') ?? 0;
-        final page = await sources.catalog(kind, query: p['query']?.toString(), skip: skip);
+        final page = await sources.catalog(kind, query: p['query']?.toString(), skip: skip, genre: p['genre']?.toString());
         final metas = page.take(24).toList();
         return _json(req, {
           'metas': metas,
