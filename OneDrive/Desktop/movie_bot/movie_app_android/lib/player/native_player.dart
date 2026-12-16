@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class NativePlayerPage extends StatefulWidget {
   final String url;
@@ -37,6 +38,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   BoxFit _videoFit = BoxFit.contain;
   int _openAttempt = 0;
   Timer? _startupTimer;
+  Duration _lastSavedPosition = Duration.zero;
+  bool _savingProgress = false;
 
   bool get _canSeek => _player.state.duration > Duration.zero;
 
@@ -64,6 +67,15 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       _startupTimer?.cancel();
       if (mounted) setState(() { _buffering = false; _error = _formatPlayerError(e); });
     }));
+    _subs.add(_player.stream.position.listen((position) {
+      if (position.inSeconds - _lastSavedPosition.inSeconds >= 10) {
+        _lastSavedPosition = position;
+        _saveProgress(position);
+      }
+    }));
+    _subs.add(_player.stream.completed.listen((completed) {
+      if (completed) _clearProgress();
+    }));
     _subs.add(_player.stream.tracks.listen((_) {
       if (mounted) setState(() {});
     }));
@@ -90,6 +102,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     });
     try {
       await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
+      if (attempt == _openAttempt && mounted) await _offerResume();
     } on TimeoutException {
       _startupTimer?.cancel();
       if (!mounted || attempt != _openAttempt) return;
@@ -106,6 +119,74 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
         _error = _formatPlayerError(detail);
       });
     }
+  }
+
+  String get _progressKey {
+    final safeTitle = widget.title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+    return 'nightflix_progress_${safeTitle}_${widget.url.hashCode}';
+  }
+
+  Future<void> _saveProgress(Duration position) async {
+    if (_savingProgress || position < const Duration(seconds: 15)) return;
+    _savingProgress = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_progressKey, position.inSeconds);
+    } catch (_) {
+      // Playback must continue even if progress storage is unavailable.
+    } finally {
+      _savingProgress = false;
+    }
+  }
+
+  Future<void> _clearProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_progressKey);
+      _lastSavedPosition = Duration.zero;
+    } catch (_) {}
+  }
+
+  Future<void> _offerResume() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final seconds = prefs.getInt(_progressKey) ?? 0;
+      if (!mounted || seconds < 30) return;
+      final saved = Duration(seconds: seconds);
+      final duration = _player.state.duration;
+      if (duration > Duration.zero && saved >= duration - const Duration(seconds: 30)) {
+        await _clearProgress();
+        return;
+      }
+      final resume = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: const Color(0xFF171A23),
+          title: const Text('Continue watching?', style: TextStyle(color: Colors.white)),
+          content: Text('Resume from ${_formatTime(saved)}?', style: const TextStyle(color: Colors.white70)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Start over')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Resume')),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (resume == true) {
+        await _player.seek(saved);
+        _lastSavedPosition = saved;
+      } else {
+        await _clearProgress();
+      }
+    } catch (_) {}
+  }
+
+  String _formatTime(Duration value) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final hours = value.inHours;
+    final minutes = value.inMinutes.remainder(60);
+    final seconds = value.inSeconds.remainder(60);
+    return hours > 0 ? '${two(hours)}:${two(minutes)}:${two(seconds)}' : '${two(minutes)}:${two(seconds)}';
   }
 
   void _skip(int seconds) {
@@ -337,13 +418,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
         seekBarPositionColor: accent,
         seekBarThumbColor: accent,
         seekBarBufferColor: const Color(0x66FFFFFF),
-        seekBarMargin: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+        seekBarMargin: const EdgeInsets.fromLTRB(20, 0, 20, 26),
         seekOnDoubleTap: true,
         seekGesture: true,
         volumeGesture: true,
         brightnessGesture: true,
         topButtonBarMargin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-        bottomButtonBarMargin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        bottomButtonBarMargin: const EdgeInsets.fromLTRB(16, 0, 16, 18),
         topButtonBar: [
           IconButton(
             tooltip: 'Back',
@@ -426,15 +507,29 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: Video(
-                controller: _video,
-                fit: _videoFit,
-                controls: MaterialVideoControls,
+              child: Theme(
+                data: ThemeData.dark().copyWith(
+                  iconTheme: const IconThemeData(color: Colors.white, size: 25),
+                  iconButtonTheme: IconButtonThemeData(
+                    style: IconButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: const Color(0x55202735),
+                      shape: const CircleBorder(),
+                      padding: const EdgeInsets.all(10),
+                      minimumSize: const Size(44, 44),
+                    ),
+                  ),
+                ),
+                child: Video(
+                  controller: _video,
+                  fit: _videoFit,
+                  controls: MaterialVideoControls,
                 subtitleViewConfiguration: const SubtitleViewConfiguration(
                   style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600,
                     backgroundColor: Color(0xAA000000), height: 1.35),
                   textAlign: TextAlign.center,
                   padding: EdgeInsets.fromLTRB(28, 0, 28, 56),
+                  ),
                 ),
               ),
             ),
