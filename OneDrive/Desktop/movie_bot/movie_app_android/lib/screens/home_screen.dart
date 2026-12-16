@@ -271,8 +271,20 @@ class _HomeScreenState extends State<HomeScreen> {
                     onAction: single ? null : widget.onOpenAnime,
                   ),
                 ),
-              if (merged.isNotEmpty) const SliverToBoxAdapter(child: SectionHeader('More to explore')),
-              if (merged.isNotEmpty) posterGridSliver(context, merged, widget.onOpen),
+              if (merged.isNotEmpty && single) ...[
+                const SliverToBoxAdapter(child: SectionHeader('More to explore')),
+                posterGridSliver(context, merged, widget.onOpen),
+              ],
+              if (merged.isNotEmpty && !single)
+                for (final group in const [
+                  ('movie', 'More movies'),
+                  ('series', 'More series'),
+                  ('anime', 'More anime'),
+                ])
+                  if (_discover[group.$1]!.isNotEmpty) ...[
+                    SliverToBoxAdapter(child: SectionHeader(group.$2)),
+                    posterGridSliver(context, _discover[group.$1]!, widget.onOpen),
+                  ],
               if (_loadingMore)
                 const SliverToBoxAdapter(
                   child: Padding(
