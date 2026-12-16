@@ -185,7 +185,7 @@ class PosterCard extends StatelessWidget {
     final name = str(item['name']).isEmpty ? 'Untitled' : str(item['name']);
     final year = yearOf(item);
     final rating = ratingOf(item);
-    final radius = BorderRadius.circular(14);
+    final radius = BorderRadius.circular(16);
     final card = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Expanded(
         child: Stack(fit: StackFit.expand, children: [
@@ -282,15 +282,15 @@ class PosterRow extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SectionHeader(title, actionLabel: actionLabel, onAction: onAction),
       SizedBox(
-        height: 226,
+        height: 270,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 18),
           itemCount: loading ? 6 : items.length,
           separatorBuilder: (_, __) => const SizedBox(width: 12),
           itemBuilder: (_, i) => loading
-              ? const ShimmerBox(width: 122, radius: 14)
-              : PosterCard(item: items[i], width: 122, rank: ranked ? i + 1 : null, onTap: () => onOpen(items[i])),
+              ? const ShimmerBox(width: 148, radius: 16)
+              : PosterCard(item: items[i], width: 148, rank: ranked ? i + 1 : null, onTap: () => onOpen(items[i])),
         ),
       ),
     ]);
@@ -307,15 +307,15 @@ SliverPadding posterGridSliver(
   EdgeInsets padding = const EdgeInsets.fromLTRB(16, 8, 16, 24),
 }) {
   final width = MediaQuery.sizeOf(context).width;
-  final columns = (width / 124).floor().clamp(3, 7);
+  final columns = (width / 160).floor().clamp(2, 5);
   return SliverPadding(
     padding: padding,
     sliver: SliverGrid.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
-        childAspectRatio: .52,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 14,
+        childAspectRatio: .66,
+        crossAxisSpacing: 14,
+        mainAxisSpacing: 18,
       ),
       itemCount: items.length,
       itemBuilder: (_, i) => PosterCard(
@@ -557,7 +557,7 @@ class BrandMark extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(size * .3),
           border: Border.all(color: hairline),
-          boxShadow: [BoxShadow(color: red.withValues(alpha: .25), blurRadius: 14)],
+          boxShadow: [BoxShadow(color: red.withValues(alpha: .20), blurRadius: 14)],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(size * .28),
