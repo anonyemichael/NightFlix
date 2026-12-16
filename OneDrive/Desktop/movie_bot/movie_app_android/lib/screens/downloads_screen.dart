@@ -168,7 +168,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final activeCount = (_stats['active'] as num?)?.toInt() ?? 0;
     final speed = (_stats['downloadSpeed'] as num?)?.toInt() ?? 0;
     final engine = _stats['engineOnline'] == true;
-    final folder = str(_stats['downloadDir']).isEmpty ? 'Download/NightFlix' : str(_stats['downloadDir']);
     final visible = _visible;
 
     return RefreshIndicator(
@@ -181,7 +180,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           SliverToBoxAdapter(
             child: PageHeader(
               title: 'Downloads',
-              subtitle: _items.isEmpty ? 'Your offline library' : '${_items.length} ${_items.length == 1 ? 'item' : 'items'} • $folder',
+              subtitle: _items.isEmpty ? 'Your offline library' : '${_items.length} ${_items.length == 1 ? 'title' : 'titles'} in your library',
               actions: [
                 IconButton(
                   tooltip: 'Pause all',
@@ -215,13 +214,16 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(22),
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF3A1219), Color(0xFF161923)],
+                    colors: [Color(0xFF30244F), Color(0xFF211B35), Color(0xFF11111B)],
                   ),
-                  border: Border.all(color: hairline),
+                  border: Border.all(color: const Color(0xFF8B6CFF).withValues(alpha: .34)),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x33100A26), blurRadius: 26, offset: Offset(0, 12)),
+                  ],
                 ),
                 child: Row(children: [
                   Expanded(child: _Metric(icon: Icons.downloading_rounded, label: 'Active', value: '$activeCount')),
@@ -329,7 +331,7 @@ class _Metric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(children: [
-        Icon(icon, color: redSoft, size: 22),
+        Icon(icon, color: const Color(0xFFB8A4FF), size: 23),
         const SizedBox(height: 6),
         Text(value,
             maxLines: 1,
@@ -337,7 +339,7 @@ class _Metric extends StatelessWidget {
             style: TextStyle(color: valueColor, fontWeight: FontWeight.w900, fontSize: 17)),
         const SizedBox(height: 2),
         Text(label.toUpperCase(),
-            style: const TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.1)),
+            style: const TextStyle(color: Color(0xFFA7A5B8), fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.35)),
       ]);
 }
 
@@ -364,7 +366,7 @@ class _DownloadCard extends StatelessWidget {
     final running = status == 'downloading' || status == 'connecting' || status == 'queued';
     final canWatchNow = !complete && item['canPlayWhileDownloading'] == true;
 
-    final Color tint = complete ? success : failed ? redSoft : paused ? gold : red;
+    final Color tint = complete ? success : failed ? redSoft : paused ? gold : const Color(0xFFAA91FF);
     final String label = complete
         ? 'Completed'
         : failed
@@ -387,9 +389,16 @@ class _DownloadCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 6, 12),
       decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: hairline),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF1D202D), Color(0xFF151822), Color(0xFF12151E)],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFF77718F).withValues(alpha: .24)),
+        boxShadow: const [
+          BoxShadow(color: Color(0x26000000), blurRadius: 18, offset: Offset(0, 8)),
+        ],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

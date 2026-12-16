@@ -131,13 +131,15 @@ class _NightFlixHomeState extends State<NightFlixHome> {
           onToggleSave: _toggleSaved,
           onExplore: () => _select(exploreTab),
         );
-      default:
+      case downloadsTab:
         return DownloadsScreen(
           request: apiRequest,
           enabled: _live,
           active: _tab == downloadsTab,
           onBrowse: () => _select(exploreTab),
         );
+      default:
+        return const SizedBox.shrink();
     }
   }
 

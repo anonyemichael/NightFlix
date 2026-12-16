@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 
-/// NightFlix design tokens: a near-black cinema palette with a single red accent.
+/// NightFlix design tokens: cinematic ink, plum surfaces and a violet accent.
 const bg = Color(0xFF07080D);
-const panel = Color(0xFF13161E);
-const panelHigh = Color(0xFF1B1F2A);
-const red = Color(0xFFE50914);
-const redSoft = Color(0xFFFF5A62);
+const panel = Color(0xFF12121C);
+const panelHigh = Color(0xFF211B35);
+const red = Color(0xFF8B6CFF);
+const redSoft = Color(0xFFB8A6FF);
 const muted = Color(0xFFA9B1BF);
-const gold = Color(0xFFFFC857);
+const gold = Color(0xFFFFC078);
 const success = Color(0xFF3DDC84);
-const hairline = Color(0x1AFFFFFF);
+const hairline = Color(0x24FFFFFF);
 
 ThemeData buildNightFlixTheme() {
   final scheme = ColorScheme.fromSeed(
-    seedColor: red,
+    seedColor: const Color(0xFF8B6CFF),
     brightness: Brightness.dark,
-    surface: bg,
+    surface: const Color(0xFF08090F),
   ).copyWith(primary: red, onPrimary: Colors.white, secondary: redSoft);
 
   return ThemeData(
@@ -27,7 +27,7 @@ ThemeData buildNightFlixTheme() {
       behavior: SnackBarBehavior.floating,
       backgroundColor: panelHigh,
       contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: panel,

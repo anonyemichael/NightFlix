@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import 'backend/server.dart';
 import 'native_home.dart';
@@ -78,59 +77,61 @@ class CinematicSplash extends StatefulWidget {
   State<CinematicSplash> createState() => _CinematicSplashState();
 }
 
-class _CinematicSplashState extends State<CinematicSplash> with SingleTickerProviderStateMixin {
+class _CinematicSplashState extends State<CinematicSplash> with TickerProviderStateMixin {
+  late final AnimationController _timeline = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 5200),
+  );
   late final AnimationController _fade = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 650),
+    duration: const Duration(milliseconds: 420),
     value: 1,
   );
-  WebViewController? _webController;
-  bool _webReady = false;
+
+  late final Animation<double> _leftCurtain = CurvedAnimation(
+    parent: _timeline,
+    curve: const Interval(.04, .42, curve: Curves.easeInOutCubic),
+  );
+  late final Animation<double> _rightCurtain = CurvedAnimation(
+    parent: _timeline,
+    curve: const Interval(.04, .42, curve: Curves.easeInOutCubic),
+  );
+  late final Animation<double> _markReveal = CurvedAnimation(
+    parent: _timeline,
+    curve: const Interval(.30, .62, curve: Curves.easeOutCubic),
+  );
+  late final Animation<double> _wordReveal = CurvedAnimation(
+    parent: _timeline,
+    curve: const Interval(.48, .76, curve: Curves.easeOutCubic),
+  );
+  late final Animation<double> _footerReveal = CurvedAnimation(
+    parent: _timeline,
+    curve: const Interval(.68, .90, curve: Curves.easeOut),
+  );
+
   String status = 'PREPARING YOUR SCREENING ROOM';
 
   @override
   void initState() {
     super.initState();
-    _configureWebView();
     _start();
-  }
-
-  Future<void> _configureWebView() async {
-    try {
-      final controller = WebViewController();
-      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-      await controller.setBackgroundColor(const Color(0xFF090A10));
-      await controller.setNavigationDelegate(NavigationDelegate(
-        onPageFinished: (_) {
-          if (mounted) setState(() => _webReady = true);
-        },
-      ));
-      await controller.loadFlutterAsset('assets/branding/nightflix_splash.html');
-      if (!mounted) return;
-      setState(() {
-        _webController = controller;
-        _webReady = true;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _webReady = false);
-    }
   }
 
   Future<void> _start() async {
     String? error;
-    final minimumShow = Future<void>.delayed(const Duration(milliseconds: 2900));
-    try {
-      await backend.start();
-      status = 'CURATING YOUR NIGHT';
+    final backendStart = () async {
       try {
-        await _webController?.runJavaScript(
-          "window.nightflixSetStatus && window.nightflixSetStatus('CURATING YOUR NIGHT');",
-        );
-      } catch (_) {}
-    } catch (e) {
-      error = e.toString();
-    }
-    await minimumShow;
+        await backend.start();
+        if (mounted) setState(() => status = 'CURATING YOUR NIGHT');
+      } catch (e) {
+        error = e.toString();
+      }
+    }();
+
+    // The complete native animation always gets its full runtime, even if the
+    // local backend starts quickly. No WebView load race or blank transition.
+    await _timeline.forward();
+    await backendStart;
     if (!mounted) return;
     await _fade.reverse();
     if (mounted) widget.onComplete(error);
@@ -138,6 +139,7 @@ class _CinematicSplashState extends State<CinematicSplash> with SingleTickerProv
 
   @override
   void dispose() {
+    _timeline.dispose();
     _fade.dispose();
     super.dispose();
   }
@@ -145,55 +147,134 @@ class _CinematicSplashState extends State<CinematicSplash> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF090A10),
+      backgroundColor: const Color(0xFF080910),
       body: FadeTransition(
         opacity: _fade,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (_webController != null && _webReady)
-              WebViewWidget(controller: _webController!)
-            else
-              _NativeSplashFallback(status: status),
-          ],
+        child: AnimatedBuilder(
+          animation: _timeline,
+          builder: (context, _) {
+            final size = MediaQuery.sizeOf(context);
+            final shift = size.width * 1.08;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(0, -.12),
+                      radius: 1.05,
+                      colors: [Color(0xFF1A1A2B), Color(0xFF0C0D15), Color(0xFF080910)],
+                      stops: [0, .52, 1],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top + 24,
+                  left: 25,
+                  child: Opacity(
+                    opacity: _footerReveal.value,
+                    child: const Text('NIGHTFLIX  /  ORIGINALS',
+                      style: TextStyle(color: Color(0xFF858494), fontSize: 9,
+                        fontWeight: FontWeight.w800, letterSpacing: 2.1)),
+                  ),
+                ),
+                Transform.translate(
+                  offset: Offset(-_leftCurtain.value * shift, 0),
+                  child: Transform(
+                    alignment: Alignment.centerLeft,
+                    transform: Matrix4.identity()..setEntry(3, 2, .001)..rotateY(-.12 * _leftCurtain.value),
+                    child: const _CurtainPanel(left: true),
+                  ),
+                ),
+                Transform.translate(
+                  offset: Offset(_rightCurtain.value * shift, 0),
+                  child: Transform(
+                    alignment: Alignment.centerRight,
+                    transform: Matrix4.identity()..setEntry(3, 2, .001)..rotateY(.12 * _rightCurtain.value),
+                    child: const _CurtainPanel(left: false),
+                  ),
+                ),
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Opacity(
+                        opacity: _markReveal.value,
+                        child: Transform.translate(
+                          offset: Offset(0, 22 * (1 - _markReveal.value)),
+                          child: Transform.scale(
+                            scale: .88 + .12 * _markReveal.value,
+                            child: const _NightFlixMonogram(size: 112, color: Color(0xFFF4F1EB)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 26),
+                      Opacity(
+                        opacity: _wordReveal.value,
+                        child: Transform.translate(
+                          offset: Offset(0, 16 * (1 - _wordReveal.value)),
+                          child: Column(children: const [
+                            Text('NightFlix', style: TextStyle(
+                              color: Color(0xFFF4F1EB), fontSize: 43, fontWeight: FontWeight.w900,
+                              letterSpacing: -2.2, height: 1)),
+                            SizedBox(height: 12),
+                            Text('STORIES AFTER DARK.', style: TextStyle(
+                              color: Color(0xFFFFB56B), fontSize: 10,
+                              fontWeight: FontWeight.w800, letterSpacing: 2.6)),
+                          ]),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 0, right: 0, bottom: MediaQuery.paddingOf(context).bottom + 30,
+                  child: Opacity(
+                    opacity: _footerReveal.value,
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Container(width: 6, height: 6, decoration: const BoxDecoration(
+                        color: Color(0xFF9A7BFF), shape: BoxShape.circle)),
+                      const SizedBox(width: 10),
+                      Text(status, style: const TextStyle(color: Color(0xFF9A99A8),
+                        fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 1.8)),
+                    ]),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 }
 
-class _NativeSplashFallback extends StatelessWidget {
-  final String status;
-  const _NativeSplashFallback({required this.status});
+class _CurtainPanel extends StatelessWidget {
+  final bool left;
+  const _CurtainPanel({required this.left});
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
-      color: Color(0xFF090A10),
-      child: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 34),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _NightFlixMonogram(size: 94, color: Color(0xFFF4F1EB)),
-                SizedBox(height: 30),
-                Text('NightFlix', style: TextStyle(
-                  color: Color(0xFFF4F1EB),
-                  fontSize: 39,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -1.8,
-                  height: 1,
-                )),
-                SizedBox(height: 11),
-                Text('STORIES AFTER DARK.', style: TextStyle(
-                  color: Color(0xFFFFB56B),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 2.2,
-                )),
-              ],
+    return Align(
+      alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+      child: FractionallySizedBox(
+        widthFactor: .51,
+        heightFactor: 1,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: left ? Alignment.centerLeft : Alignment.centerRight,
+              end: left ? Alignment.centerRight : Alignment.centerLeft,
+              colors: const [Color(0xFFF4F1EB), Color(0xFFD9D4CA), Color(0xFFAAA49C)],
+            ),
+            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 34, spreadRadius: 4)],
+          ),
+          child: Align(
+            alignment: left ? const Alignment(-.82, -.72) : const Alignment(.82, -.72),
+            child: RotatedBox(
+              quarterTurns: left ? 1 : 3,
+              child: const Text('NIGHTFLIX ORIGINALS', style: TextStyle(
+                color: Color(0xFF6D6872), fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 2.8)),
             ),
           ),
         ),

@@ -141,7 +141,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
             .timeout(const Duration(seconds: 5));
       } catch (_) {}
     }
-    final progress = ValueNotifier<String>('Adding source to the torrent engine…');
+    final progress = ValueNotifier<String>('Preparing your stream…');
 
     unawaited(showDialog<void>(
       context: context,
@@ -264,10 +264,10 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
       Expanded(
         flex: 5,
         child: FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
+          style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, elevation: 0),
           onPressed: _loading ? null : () => _openOptions(SourceMode.watch),
           icon: watching
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
               : const Icon(Icons.play_arrow_rounded, size: 26),
           label: Text(watching ? 'Finding sources…' : 'Watch'),
         ),
@@ -423,7 +423,7 @@ class _SourceSheetState extends State<_SourceSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
             child: Text(
-              watch ? 'Choose quality and audio, then tap a source' : 'Choose a source to download',
+              watch ? 'Choose a source, quality and audio' : 'Choose a source to download',
               style: const TextStyle(color: muted, fontSize: 14),
             ),
           ),

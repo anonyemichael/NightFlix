@@ -26,7 +26,7 @@ class NativePlayerPage extends StatefulWidget {
 }
 
 class _NativePlayerPageState extends State<NativePlayerPage> {
-  static const accent = Color(0xFFE50914);
+  static const accent = Color(0xFF8B6CFF);
   late final Player _player = Player(configuration: const PlayerConfiguration(
     bufferSize: 64 * 1024 * 1024,
     title: 'NightFlix',
@@ -174,7 +174,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
-          backgroundColor: const Color(0xFF171A23),
+          backgroundColor: const Color(0xFF211B35),
           title: const Text('Continue watching?', style: TextStyle(color: Colors.white)),
           content: Text('Resume from ${_formatTime(saved)}?', style: const TextStyle(color: Colors.white70)),
           actions: [
@@ -235,7 +235,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF13161E),
+      backgroundColor: const Color(0xFF211B35),
       showDragHandle: true,
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .75),
       builder: (sheetContext) => SafeArea(
@@ -274,7 +274,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF13161E),
+      backgroundColor: const Color(0xFF211B35),
       isScrollControlled: true,
       showDragHandle: true,
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
