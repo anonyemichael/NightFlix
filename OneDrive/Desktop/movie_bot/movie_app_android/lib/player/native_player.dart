@@ -56,10 +56,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _subs.add(_player.stream.buffering.listen((b) {
+      if (!b) _startupTimer?.cancel();
       if (mounted) setState(() => _buffering = b);
-    }));
-    _subs.add(_player.stream.playing.listen((playing) {
-      if (playing) _startupTimer?.cancel();
     }));
     _subs.add(_player.stream.error.listen((e) {
       _startupTimer?.cancel();
