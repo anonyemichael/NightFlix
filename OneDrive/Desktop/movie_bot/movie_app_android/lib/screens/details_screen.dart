@@ -232,6 +232,12 @@ class _DetailsScreenState extends State<DetailsScreen> {
     final seasons = asMaps(m['seasons']);
     final rawEpisodes = asMaps(m['episodes']);
     final isSeries = str(m['type']) == 'series';
+    final isAnime = _isAnime;
+    final animeEpisodeCount = isAnime ? (int.tryParse(str(m['episodes'])) ?? 0).clamp(0, 500) : 0;
+    final animeHasEpisodes = isAnime && str(m['format']).toUpperCase() != 'MOVIE' && animeEpisodeCount > 0;
+    final animeEpisodeItems = <Map<String, dynamic>>[
+      for (var n = 1; n <= animeEpisodeCount; n++) {'season': 1, 'episode': n, 'name': 'Episode $n'},
+    ];
     final description = str(m['description']).replaceAll(RegExp(r'<[^>]*>'), '').trim();
     final rating = ratingOf(m);
     final year = yearOf(m);
@@ -241,13 +247,18 @@ class _DetailsScreenState extends State<DetailsScreen> {
             : rawEpisodes.map((e) => int.tryParse(str(e['season'])) ?? 1))
         .where((s) => s >= 0)
         .toSet()
-        .toList()
-      ..sort();
+        .toList();
+    if (animeHasEpisodes && seasonNumbers.isEmpty) seasonNumbers.add(1);
+    seasonNumbers.sort();
     final currentSeason = _selectedSeason ?? (seasonNumbers.isNotEmpty ? seasonNumbers.first : 1);
-    final episodePool = rawEpisodes.isNotEmpty ? rawEpisodes : (_tmdbEpisodes[currentSeason] ?? <Map<String, dynamic>>[]);
+    final episodePool = rawEpisodes.isNotEmpty
+        ? rawEpisodes
+        : animeHasEpisodes
+            ? animeEpisodeItems
+            : (_tmdbEpisodes[currentSeason] ?? <Map<String, dynamic>>[]);
     final seasonEpisodes = episodePool.where((e) => (int.tryParse(str(e['season'])) ?? 1) == currentSeason).toList();
     final canBulk = _selectedEpisodes.isNotEmpty && (_isAnime || _imdbId.isNotEmpty);
-    final showEpisodes = seasonNumbers.isNotEmpty || rawEpisodes.isNotEmpty;
+    final showEpisodes = seasonNumbers.isNotEmpty || rawEpisodes.isNotEmpty || animeHasEpisodes;
 
     final facts = <Widget>[
       if (rating.isNotEmpty) Pill(rating, icon: Icons.star_rounded, iconColor: gold),
@@ -314,7 +325,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(spacing: 8, runSpacing: 8, children: facts),
               const SizedBox(height: 18),
-              if (!isSeries || seasonNumbers.isEmpty) ...[
+              if ((!isSeries || seasonNumbers.isEmpty) && !animeHasEpisodes) ...[
                 TitleMediaActions(title: title, imdbId: _imdbId, animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
                 if (_imdbId.isEmpty && !_isAnime)
                   const Padding(
