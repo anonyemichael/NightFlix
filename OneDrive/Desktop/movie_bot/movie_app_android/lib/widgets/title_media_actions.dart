@@ -92,7 +92,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
 
   Future<void> _download(Map<String, dynamic> source) async {
     try {
-      final magnet = str(source['magnet'] ?? source['url']);
+      final magnet = str(source['magnet']).isNotEmpty ? str(source['magnet']) : str(source['url']);
       final result = await widget.request('/download', body: {
         'magnet': magnet,
         'fileIdx': source['fileIdx'],
@@ -110,7 +110,8 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
   }
 
   Future<void> _watch(Map<String, dynamic> source) async {
-    final sourceAddress = str(source['magnet'] ?? source['url']);
+    final magnetAddress = str(source['magnet']);
+    final sourceAddress = magnetAddress.isNotEmpty ? magnetAddress : str(source['url']);
     final isDirectUrl = sourceAddress.startsWith('http://') || sourceAddress.startsWith('https://');
     // The backend treats direct HTTP media URLs differently from torrent magnets.
     final body = {
