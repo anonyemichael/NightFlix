@@ -34,8 +34,10 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object TorrentSandbox {
     private const val TAG = "NightFlixSandbox"
-    private const val HEAD_BYTES = 3L * 1024 * 1024
-    private const val READ_AHEAD_BYTES = 24L * 1024 * 1024
+    // Launch the player after a smaller initial window; later byte ranges are fetched on demand.
+    private const val HEAD_BYTES = 1L * 1024 * 1024
+    // Keep a modest rolling window so startup pieces are not competing with a huge prefetch.
+    private const val READ_AHEAD_BYTES = 8L * 1024 * 1024
     private const val STREAM_CACHE_LIMIT = 8L * 1024 * 1024 * 1024
 
     /**
@@ -201,9 +203,9 @@ object TorrentSandbox {
             val len = fs.fileSize(idx)
             val first = (off / pl).toInt()
             val last = ((off + len - 1) / pl).toInt()
-            val headLast = minOf(last, ((off + HEAD_BYTES) / pl).toInt())
+            val headLast = minOf(last, ((off + HEAD_BYTES - 1) / pl).toInt())
             for ((k, p) in (first..headLast).withIndex()) h.setPieceDeadline(p, 200 + k * 100)
-            h.setPieceDeadline(last, 400) // container index often lives at the end
+            if (last > headLast) h.setPieceDeadline(last, 400) // container index often lives at the end
         }
         job.configured = true
         persist()

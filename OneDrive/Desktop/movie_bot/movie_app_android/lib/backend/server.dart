@@ -24,6 +24,7 @@ class LocalBackend {
   HttpServer? _server;
   Timer? _janitor;
   final Map<String, DateTime> _streamLastUsed = {}; // torrent streams being watched
+  final Map<String, DateTime> _streamStartedAt = {}; // first request for startup timeout
 
   LocalBackend({required this.onPlayNative});
 
@@ -34,6 +35,7 @@ class LocalBackend {
     _janitor = Timer.periodic(const Duration(minutes: 1), (_) {
       final cutoff = DateTime.now().subtract(const Duration(minutes: 10));
       _streamLastUsed.removeWhere((_, t) => t.isBefore(cutoff));
+      _streamStartedAt.removeWhere((hash, _) => !_streamLastUsed.containsKey(hash));
       Sandbox.dropIdleStreams(_streamLastUsed.keys.toSet()).catchError((_) {});
     });
   }
@@ -207,6 +209,8 @@ class LocalBackend {
         return _json(req, {'status': 'success', ...s});
       case 'POST /api/settings/choose_folder':
         return _json(req, {'status': 'error', 'message': 'On Android, downloads are saved to Download/NightFlix.'});
+      case 'POST /api/cancel_stream':
+        return _json(req, await _cancelStream('${p['streamId'] ?? ''}'));
       case 'POST /api/prepare_stream':
       case 'GET /api/prepare_stream':
         return _json(req, await _prepareStream(p));
@@ -468,16 +472,58 @@ class LocalBackend {
     }
     final magnet = p['magnet'] as String?;
     if (magnet == null || !magnet.startsWith('magnet:')) return {'status': 'error', 'message': 'Missing magnet or stream URL'};
-    final add = await Sandbox.add(magnet, mode: 'stream', fileIdx: int.tryParse('${p['fileIdx'] ?? ''}'), name: name);
-    final hash = '${add['hash']}';
+    Map<String, dynamic> add;
+    try {
+      add = await Sandbox.add(magnet, mode: 'stream', fileIdx: int.tryParse((p['fileIdx'] ?? '').toString()), name: name)
+          .timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      return {'status': 'error', 'message': 'The torrent engine did not accept the source in time. Try another source.'};
+    } catch (e) {
+      return {'status': 'error', 'message': 'Could not add this torrent: ' + e.toString()};
+    }
+    final addError = add['error']?.toString();
+    if (addError != null && addError.isNotEmpty) {
+      return {'status': 'error', 'message': 'Torrent error: ' + addError};
+    }
+    final hash = (add['hash'] ?? '').toString();
+    final suffix = hash.length > 41 ? hash.substring(41) : '';
+    final hashPart = hash.length >= 40 ? hash.substring(0, 40) : '';
+    final validHex = hashPart.length == 40 && hashPart.codeUnits.every((c) =>
+        (c >= 48 && c <= 57) || (c >= 97 && c <= 102));
+    final validSuffix = suffix == 'a' || int.tryParse(suffix) != null;
+    if (hash.length < 42 || hash[40] != '-' || !validHex || !validSuffix) {
+      return {'status': 'error', 'message': 'The torrent engine returned an invalid stream identifier.'};
+    }
+    _streamStartedAt.putIfAbsent(hash, () => DateTime.now());
     _streamLastUsed[hash] = DateTime.now();
-    final st = await Sandbox.status(hash);
+    Map<String, dynamic> st;
+    try {
+      st = await Sandbox.status(hash).timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0,
+        'speed': 'Connecting...', 'seeds': 0, 'streamId': hash, 'message': 'Connecting to torrent peers...'};
+    } catch (e) {
+      return {'status': 'error', 'message': 'Could not read torrent status: ' + e.toString()};
+    }
     final peers = (st['peers'] as num?)?.toInt() ?? 0;
     final speed = (st['speed'] as num?)?.toInt() ?? 0;
-    final speedStr = speed > 0 ? '${_fmt(speed)}/s' : 'Connecting...';
+    final speedStr = speed > 0 ? _fmt(speed) + '/s' : 'Connecting...';
+    final torrentError = st['error']?.toString();
+    if (torrentError != null && torrentError.isNotEmpty) {
+      return {'status': 'error', 'streamId': hash, 'message': 'Torrent failed: ' + torrentError};
+    }
+    if (st['state'] == 'unknown') {
+      return {'status': 'error', 'message': 'The torrent session lost this stream. Select the source again.'};
+    }
+    final startedAt = _streamStartedAt[hash] ?? DateTime.now();
+    if (DateTime.now().difference(startedAt) > const Duration(seconds: 90)) {
+      return {'status': 'error', 'streamId': hash, 'message': 'The torrent did not become playable within 90 seconds. Try another source.'};
+    }
     if (st['state'] != 'ready') {
+      final metadata = st['state'] == 'metadata';
+      final message = metadata ? 'Reading torrent metadata' : 'Connecting to torrent peers';
       return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0, 'speed': speedStr, 'seeds': peers,
-        'message': 'Fetching torrent info ($peers peers)...'};
+        'streamId': hash, 'message': message + ' - ' + peers.toString() + ' peers'};
     }
     final total = (st['length'] as num?)?.toInt() ?? 0;
     final done = (st['downloaded'] as num?)?.toInt() ?? 0;
@@ -486,8 +532,25 @@ class LocalBackend {
       return {...base, 'status': 'ready', 'progress': total > 0 ? done / total * 100 : 0,
         'streamUrl': '$origin/api/stream_file/@$hash', 'downloadUrl': null};
     }
-    final headPct = (done / (3 * 1024 * 1024) * 100).clamp(0, 99).round();
-    return {...base, 'status': 'buffering', 'progress': headPct, 'message': 'Buffering stream: ${_fmt(done)} • $peers peers'};
+    if (DateTime.now().difference(startedAt) > const Duration(seconds: 90)) {
+      return {'status': 'error', 'streamId': hash, 'message': 'The source did not deliver enough initial video data within 90 seconds. Try another source.'};
+    }
+    final headPct = (done / (1 * 1024 * 1024) * 100).clamp(0, 99).round();
+    return {...base, 'status': 'buffering', 'progress': headPct, 'streamId': hash, 'message': 'Buffering stream: ${_fmt(done)} • $peers peers'};
+  }
+
+  Future<Map<String, dynamic>> _cancelStream(String id) async {
+    if (id.length < 42 || id[40] != '-') {
+      return {'status': 'error', 'message': 'Invalid stream identifier'};
+    }
+    try {
+      await Sandbox.remove(id, deleteFiles: false);
+      _streamLastUsed.remove(id);
+      _streamStartedAt.remove(id);
+      return {'status': 'success'};
+    } catch (e) {
+      return {'status': 'error', 'message': 'Could not cancel stream: ' + e.toString()};
+    }
   }
 
   Future<void> _streamFile(HttpRequest req, String name) async {
@@ -498,7 +561,8 @@ class LocalBackend {
       hash = name.substring(1).split('/').first;
       final st = await Sandbox.status(hash);
       if (st['state'] != 'ready') {
-        req.response.statusCode = 404;
+        req.response.statusCode = st['error'] != null ? HttpStatus.badGateway : HttpStatus.serviceUnavailable;
+        req.response.headers.set(HttpHeaders.retryAfterHeader, '2');
         return req.response.close();
       }
       path = st['path'] as String?;

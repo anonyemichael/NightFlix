@@ -20,6 +20,7 @@ class TitleMediaActions extends StatefulWidget {
   final void Function(String, String) onPlay;
   final int? season;
   final int? episode;
+  final String? animeQuery;
   final bool compact;
 
   const TitleMediaActions({
@@ -30,6 +31,7 @@ class TitleMediaActions extends StatefulWidget {
     required this.onPlay,
     this.season,
     this.episode,
+    this.animeQuery,
     this.compact = false,
   });
 
@@ -43,7 +45,9 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
 
   Future<void> _openOptions(SourceMode mode) async {
     if (_loading) return;
-    if (widget.imdbId.isEmpty) {
+    final animeQuery = (widget.animeQuery ?? '').trim();
+    final isAnime = animeQuery.isNotEmpty;
+    if (!isAnime && widget.imdbId.isEmpty) {
       showNfSnack(context, 'Sources are not available for this title yet.');
       return;
     }
@@ -52,11 +56,17 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
       _pending = mode;
     });
     try {
-      final path = widget.episode == null
-          ? '/searchMovie?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}&type=movie'
-          : '/episodeSources?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}'
-              '&season=${widget.season}&episode=${widget.episode}';
-      final result = await widget.request(path);
+      final path = isAnime
+          ? '/searchAnime?query=${Uri.encodeQueryComponent([
+              animeQuery,
+              if (widget.season != null && widget.episode != null)
+                'S${widget.season.toString().padLeft(2, '0')}E${widget.episode.toString().padLeft(2, '0')}',
+            ].join(' '))}'
+          : widget.episode == null
+              ? '/searchMovie?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}&type=movie'
+              : '/episodeSources?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}'
+                  '&season=${widget.season}&episode=${widget.episode}';
+      final result = await widget.request(path).timeout(const Duration(seconds: 25));
       final sources = asMaps(result['torrents']);
       if (!mounted) return;
       setState(() => _loading = false);
@@ -92,7 +102,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
 
   Future<void> _download(Map<String, dynamic> source) async {
     try {
-      final magnet = str(source['magnet'] ?? source['url']);
+      final magnet = str(source['magnet']).isNotEmpty ? str(source['magnet']) : str(source['url']);
       final result = await widget.request('/download', body: {
         'magnet': magnet,
         'fileIdx': source['fileIdx'],
@@ -110,11 +120,29 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
   }
 
   Future<void> _watch(Map<String, dynamic> source) async {
-    final magnet = str(source['magnet'] ?? source['url']);
-    final body = {'magnet': magnet, 'fileIdx': source['fileIdx'], 'name': widget.title};
+    final magnetAddress = str(source['magnet']);
+    final sourceAddress = magnetAddress.isNotEmpty ? magnetAddress : str(source['url']);
+    final isDirectUrl = sourceAddress.startsWith('http://') || sourceAddress.startsWith('https://');
+    // The backend treats direct HTTP media URLs differently from torrent magnets.
+    final body = {
+      if (isDirectUrl) 'url': sourceAddress else 'magnet': sourceAddress,
+      'fileIdx': source['fileIdx'],
+      'name': widget.title,
+    };
     var cancelled = false;
+    var dialogVisible = true;
+    String? streamId;
 
-    // Visible progress while the backend buffers enough data to start playback.
+    Future<void> cancelStream() async {
+      final id = streamId;
+      if (id == null || id.isEmpty) return;
+      try {
+        await widget.request('/cancel_stream', body: {'streamId': id})
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {}
+    }
+    final progress = ValueNotifier<String>('Adding source to the torrent engine…');
+
     unawaited(showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -123,18 +151,23 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
         child: AlertDialog(
           backgroundColor: panelHigh,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-          content: Row(children: [
-            const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
-            const SizedBox(width: 18),
-            const Expanded(
-              child: Text('Preparing your stream…', style: TextStyle(color: Colors.white, fontSize: 15)),
-            ),
-          ]),
+          content: ValueListenableBuilder<String>(
+            valueListenable: progress,
+            builder: (_, message, __) => Row(children: [
+              const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Text(message, style: const TextStyle(color: Colors.white, fontSize: 14)),
+              ),
+            ]),
+          ),
           actions: [
             TextButton(
               onPressed: () {
                 cancelled = true;
+                dialogVisible = false;
                 Navigator.pop(dialogContext);
+                unawaited(cancelStream());
               },
               child: const Text('Cancel'),
             ),
@@ -144,32 +177,73 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
     ));
 
     void closeDialog() {
-      if (!cancelled && mounted) {
+      if (dialogVisible && mounted) {
+        dialogVisible = false;
         Navigator.of(context, rootNavigator: true).pop();
       }
     }
 
     try {
-      var result = await widget.request('/prepare_stream', body: body);
-      for (var i = 0; i < 90 && !cancelled && result['status'] == 'buffering'; i++) {
-        await Future<void>.delayed(const Duration(seconds: 1));
-        if (!mounted || cancelled) break;
-        result = await widget.request('/prepare_stream', body: body);
+      // Keep a single bounded startup window; the previous loop could spend
+      // 90 x 30 seconds waiting on repeated requests.
+      final deadline = DateTime.now().add(const Duration(seconds: 90));
+      var result = await widget.request('/prepare_stream', body: body)
+          .timeout(const Duration(seconds: 15));
+      final firstStreamId = str(result['streamId']);
+      if (firstStreamId.isNotEmpty) streamId = firstStreamId;
+      if (cancelled) { await cancelStream(); return; }
+      var polls = 0;
+      while (!cancelled && result['status'] == 'buffering' && DateTime.now().isBefore(deadline)) {
+        final message = str(result['message']);
+        final bytes = (result['bufferedBytes'] as num?)?.toInt() ?? 0;
+        final total = (result['totalBytes'] as num?)?.toInt() ?? 0;
+        final speed = str(result['speed']);
+        final peers = result['seeds'];
+        final details = <String>[
+          if (message.isNotEmpty) message,
+          if (bytes > 0) '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB buffered',
+          if (speed.isNotEmpty) speed,
+          if (peers != null) '$peers peers',
+          if (total > 0) 'of ${(total / (1024 * 1024)).toStringAsFixed(0)} MB',
+        ];
+        progress.value = details.isEmpty ? 'Preparing your stream…' : details.join(' • ');
+        await Future<void>.delayed(Duration(milliseconds: polls < 8 ? 650 : 1100));
+        if (cancelled || !mounted) break;
+        result = await widget.request('/prepare_stream', body: body)
+            .timeout(const Duration(seconds: 10));
+        final returnedStreamId = str(result['streamId']);
+        if (returnedStreamId.isNotEmpty) streamId = returnedStreamId;
+        if (cancelled) { await cancelStream(); break; }
+        polls++;
       }
       if (cancelled || !mounted) return;
       closeDialog();
       if (result['status'] == 'ready' && str(result['streamUrl']).isNotEmpty) {
         widget.onPlay(str(result['streamUrl']), widget.title);
       } else {
+        if (result['status'] == 'error') await cancelStream();
+        final message = str(result['message']);
         showNfSnack(
           context,
-          str(result['message']).isEmpty ? 'The stream did not start. Try another source.' : str(result['message']),
+          message.isNotEmpty
+              ? message
+              : result['status'] == 'buffering'
+                  ? 'This source is taking too long to start. Try another source.'
+                  : 'The stream did not start. Try another source.',
         );
       }
+    } on TimeoutException {
+      if (!mounted || cancelled) return;
+      closeDialog();
+      await cancelStream();
+      showNfSnack(context, 'The source took too long to respond. Try another source.');
     } catch (_) {
       if (!mounted || cancelled) return;
       closeDialog();
+      await cancelStream();
       showNfSnack(context, 'Could not start playback. Try another source.');
+    } finally {
+      progress.dispose();
     }
   }
 
@@ -213,7 +287,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
   }
 }
 
-class _SourceSheet extends StatelessWidget {
+class _SourceSheet extends StatefulWidget {
   final String title;
   final SourceMode mode;
   final List<Map<String, dynamic>> sources;
@@ -228,88 +302,166 @@ class _SourceSheet extends StatelessWidget {
     required this.onDownload,
   });
 
-  static String audioOf(String name, Map<String, dynamic> source) {
-    final lower = name.toLowerCase();
-    if (lower.contains('dual audio') || lower.contains('dual-audio') || lower.contains('multi audio')) return 'Dual audio';
-    if (lower.contains('dubbed') || lower.contains('english dub') || lower.contains('eng dub')) return 'Dub';
-    if (lower.contains('subbed') || lower.contains('english sub') || lower.contains('eng sub') || lower.contains('softsub') || lower.contains('multi subs')) return 'Sub';
-    final audio = str(source['audio']);
-    return audio.isEmpty ? 'Original audio' : audio;
+  @override
+  State<_SourceSheet> createState() => _SourceSheetState();
+}
+
+class _SourceSheetState extends State<_SourceSheet> {
+  String _quality = 'Preferred';
+  String _audio = 'All';
+
+  static const _qualities = ['Preferred', '1080p', '720p', '420p', '320p', 'Other'];
+
+  static String _qualityOf(Map<String, dynamic> source) {
+    final raw = str(source['quality']).toLowerCase().replaceAll(' ', '');
+    if (raw.contains('1080')) return '1080p';
+    if (raw.contains('720')) return '720p';
+    if (raw.contains('420')) return '420p';
+    if (raw.contains('320')) return '320p';
+    return 'Other';
+  }
+
+  static String _audioOf(Map<String, dynamic> source) {
+    final name = str(source['name'] ?? source['title']).toLowerCase();
+    final raw = str(source['audio']).toLowerCase();
+    if (raw.contains('dual') || name.contains('dual audio') || name.contains('dual-audio')) return 'Dual';
+    if (raw.contains('dub') || source['isDub'] == true || RegExp(r'\b(dub|dubbed|eng dub)\b').hasMatch(name)) return 'Dub';
+    if (raw.contains('sub') || RegExp(r'\b(sub|subbed|eng sub|softsub)\b').hasMatch(name)) return 'Sub';
+    return 'Original';
   }
 
   @override
   Widget build(BuildContext context) {
-    final shown = sources.take(30).toList();
-    final watch = mode == SourceMode.watch;
+    final watch = widget.mode == SourceMode.watch;
+    final hasAnimeAudio = widget.sources.any((s) {
+      final audio = _audioOf(s);
+      return audio == 'Sub' || audio == 'Dub' || audio == 'Dual';
+    });
+    final filtered = widget.sources.where((source) {
+      final qualityMatches = _quality == 'Preferred'
+          ? const {'1080p', '720p', '420p', '320p'}.contains(_qualityOf(source))
+          : (_quality == 'Other' ? _qualityOf(source) == 'Other' : _qualityOf(source) == _quality);
+      final audio = _audioOf(source);
+      final audioMatches = _audio == 'All' ||
+          (_audio == 'Sub' && (audio == 'Sub' || audio == 'Dual')) ||
+          (_audio == 'Dub' && (audio == 'Dub' || audio == 'Dual'));
+      return qualityMatches && audioMatches;
+    }).take(40).toList();
+
     return SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-          child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: Text(
-            watch ? 'Tap a source to start watching' : 'Tap a source to download it',
-            style: const TextStyle(color: muted, fontSize: 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
           ),
-        ),
-        Flexible(
-          child: ListView.separated(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            itemCount: shown.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (_, index) {
-              final source = shown[index];
-              final name = str(source['name'] ?? source['title']).isEmpty ? 'Media source' : str(source['name'] ?? source['title']);
-              final quality = str(source['quality']).isEmpty ? 'Unknown' : str(source['quality']);
-              final size = str(source['size']);
-              final seeds = str(source['seeds']);
-              final audio = audioOf(name, source);
-              return Material(
-                color: panelHigh,
-                borderRadius: BorderRadius.circular(16),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => watch ? onWatch(source) : onDownload(source),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-                    child: Row(children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                        decoration: BoxDecoration(color: red.withValues(alpha: .18), borderRadius: BorderRadius.circular(10)),
-                        child: Text(quality,
-                            style: const TextStyle(color: redSoft, fontWeight: FontWeight.w900, fontSize: 13)),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(
-                            [audio, if (size.isNotEmpty) size, if (seeds.isNotEmpty) '$seeds seeders'].join(' • '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            child: Text(
+              watch ? 'Choose quality and audio, then tap a source' : 'Choose a source to download',
+              style: const TextStyle(color: muted, fontSize: 14),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 7,
+              runSpacing: 6,
+              children: _qualities.map((q) => ChoiceChip(
+                label: Text(q),
+                selected: _quality == q,
+                onSelected: (_) => setState(() => _quality = q),
+                selectedColor: red.withValues(alpha: .28),
+                backgroundColor: panelHigh,
+                labelStyle: TextStyle(color: _quality == q ? Colors.white : muted, fontWeight: FontWeight.w700),
+                side: BorderSide(color: _quality == q ? red : Colors.white12),
+              )).toList(),
+            ),
+          ),
+          if (hasAnimeAudio) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                spacing: 7,
+                children: ['All', 'Sub', 'Dub'].map((a) => ChoiceChip(
+                  label: Text(a == 'All' ? 'All audio' : a == 'Sub' ? 'Subbed' : 'Dubbed'),
+                  selected: _audio == a,
+                  onSelected: (_) => setState(() => _audio = a),
+                  selectedColor: red.withValues(alpha: .28),
+                  backgroundColor: panelHigh,
+                  labelStyle: TextStyle(color: _audio == a ? Colors.white : muted, fontWeight: FontWeight.w700),
+                  side: BorderSide(color: _audio == a ? red : Colors.white12),
+                )).toList(),
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Flexible(
+            child: filtered.isEmpty
+                ? const Center(child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('No sources match these filters.', style: TextStyle(color: muted)),
+                  ))
+                : ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, index) {
+                      final source = filtered[index];
+                      final name = str(source['name'] ?? source['title']).isEmpty ? 'Media source' : str(source['name'] ?? source['title']);
+                      final quality = str(source['quality']).isEmpty ? 'Other' : str(source['quality']);
+                      final size = str(source['size']);
+                      final seeds = str(source['seeds']);
+                      final audio = _audioOf(source);
+                      final audioLabel = audio == 'Sub' ? 'Subbed' : audio == 'Dub' ? 'Dubbed' : audio == 'Dual' ? 'Dual audio' : audio == 'Original' ? 'Original audio' : audio;
+                      return Material(
+                        color: panelHigh,
+                        borderRadius: BorderRadius.circular(16),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => watch ? widget.onWatch(source) : widget.onDownload(source),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                            child: Row(children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                decoration: BoxDecoration(color: red.withValues(alpha: .18), borderRadius: BorderRadius.circular(10)),
+                                child: Text(quality,
+                                    style: const TextStyle(color: redSoft, fontWeight: FontWeight.w900, fontSize: 13)),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(
+                                    [audioLabel, if (size.isNotEmpty) size, if (seeds.isNotEmpty) '$seeds seeders'].join(' • '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: muted, fontSize: 12)),
+                                ]),
+                              ),
+                              IconButton(
+                                tooltip: watch ? 'Download instead' : 'Watch instead',
+                                onPressed: () => watch ? widget.onDownload(source) : widget.onWatch(source),
+                                icon: Icon(watch ? Icons.download_rounded : Icons.play_circle_outline_rounded, color: Colors.white70),
+                              ),
+                            ]),
                           ),
-                          const SizedBox(height: 3),
-                          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: muted, fontSize: 12)),
-                        ]),
-                      ),
-                      IconButton(
-                        tooltip: watch ? 'Download instead' : 'Watch instead',
-                        onPressed: () => watch ? onDownload(source) : onWatch(source),
-                        icon: Icon(watch ? Icons.download_rounded : Icons.play_circle_outline_rounded, color: Colors.white70),
-                      ),
-                    ]),
+                        ),
+                      );
+                    },
                   ),
-                ),
-              );
-            },
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }

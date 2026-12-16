@@ -30,18 +30,30 @@ class Sources {
   DateTime _backoffUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
   Future<dynamic> getJson(String url, {Duration timeout = const Duration(seconds: 20)}) async {
-    final req = await _http.getUrl(Uri.parse(url)).timeout(timeout);
-    final res = await req.close().timeout(timeout);
-    final body = await res.transform(utf8.decoder).join().timeout(timeout);
+    final deadline = DateTime.now().add(timeout);
+    Duration remaining() {
+      final left = deadline.difference(DateTime.now());
+      if (left <= Duration.zero) throw TimeoutException('Request timed out');
+      return left;
+    }
+    final req = await _http.getUrl(Uri.parse(url)).timeout(remaining());
+    final res = await req.close().timeout(remaining());
+    final body = await res.transform(utf8.decoder).join().timeout(remaining());
     if (res.statusCode == 429) throw const HttpException('429');
     if (res.statusCode >= 400) throw HttpException('HTTP ${res.statusCode}');
     return jsonDecode(body);
   }
 
   Future<String> getText(String url, {Duration timeout = const Duration(seconds: 20)}) async {
-    final req = await _http.getUrl(Uri.parse(url)).timeout(timeout);
-    final res = await req.close().timeout(timeout);
-    return res.transform(utf8.decoder).join().timeout(timeout);
+    final deadline = DateTime.now().add(timeout);
+    Duration remaining() {
+      final left = deadline.difference(DateTime.now());
+      if (left <= Duration.zero) throw TimeoutException('Request timed out');
+      return left;
+    }
+    final req = await _http.getUrl(Uri.parse(url)).timeout(remaining());
+    final res = await req.close().timeout(remaining());
+    return res.transform(utf8.decoder).join().timeout(remaining());
   }
 
   Future<T> _cached<T extends Object>(String key, Duration ttl, Future<T> Function() fetch, {bool Function(T)? keep}) async {
@@ -62,17 +74,25 @@ class Sources {
     }
     _torrentioActive++;
     try {
-      for (var attempt = 0; attempt < 3; attempt++) {
+      // Source discovery is on the critical path to playback. Keep retries
+      // bounded so a rate-limited provider cannot hold the Watch action open
+      // for several minutes.
+      for (var attempt = 0; attempt < 2; attempt++) {
         final wait = _backoffUntil.difference(DateTime.now());
-        if (wait > Duration.zero) await Future.delayed(wait > const Duration(seconds: 5) ? const Duration(seconds: 5) : wait);
+        if (wait > Duration.zero) {
+          await Future.delayed(wait > const Duration(seconds: 2) ? const Duration(seconds: 2) : wait);
+        }
         try {
-          return await getJson('https://torrentio.strem.fun/$path');
+          return await getJson(
+            'https://torrentio.strem.fun/$path',
+            timeout: const Duration(seconds: 12),
+          );
         } on HttpException catch (e) {
           if (e.message != '429') rethrow;
-          _backoffUntil = DateTime.now().add(Duration(milliseconds: 1500 * (attempt + 1)));
+          _backoffUntil = DateTime.now().add(const Duration(milliseconds: 900));
         }
       }
-      throw const HttpException('Torrentio rate limit');
+      throw const HttpException('Torrentio rate limit; try again shortly');
     } finally {
       _torrentioActive--;
       if (_torrentioWaiters.isNotEmpty) _torrentioWaiters.removeAt(0).complete();
@@ -428,8 +448,10 @@ query ($id: Int) {
       quality = '1080p';
     } else if (low.contains('720p')) {
       quality = '720p';
-    } else if (low.contains('480p')) {
-      quality = '480p';
+    } else if (low.contains('420p')) {
+      quality = '420p';
+    } else if (low.contains('320p')) {
+      quality = '320p';
     }
     final se = RegExp(r'S(\d+)E(\d+)', caseSensitive: false).firstMatch(release);
     if (se != null && season != null && episode != null &&
@@ -485,7 +507,9 @@ query ($id: Int) {
             ? 'Multi Audio'
             : has(r'\b(dub|dubbed|eng[\s._-]?dub|english[\s._-]?dub)\b')
                 ? 'Dubbed'
-                : 'Original';
+                : has(r'\b(sub|subbed|eng[\s._-]?sub|english[\s._-]?sub|softsub|multi[\s._-]?subs)\b|subsplease')
+                    ? 'Subbed'
+                    : 'Original';
     String? codec;
     for (final (name, rx) in [
       ('TrueHD', r'truehd'), ('DTS', r'\bdts'), ('EAC3', r'\b(ddp|dd\+|e-?ac-?3)'),
@@ -501,7 +525,7 @@ query ($id: Int) {
     codec ??= has(r'web[\s._-]?dl|\bweb\b') && !has(r'\b(yts|yify|rarbg|psa)\b') ? 'EAC3?' : 'AAC';
     return {
       'audio': audio,
-      'isDub': audio != 'Original',
+      'isDub': audio == 'Dubbed' || audio == 'Dual Audio' || audio == 'Multi Audio',
       'langs': langs,
       'audioCodec': codec,
       'audioOk': const {'AAC', 'Opus', 'FLAC'}.contains(codec),
@@ -524,8 +548,22 @@ query ($id: Int) {
       final key = '${h ?? t['url']}:${t['fileIdx']}';
       if (seen.add(key)) out.add(t);
     }
-    double score(Map t) =>
-        (t['seeds'] is int ? t['seeds'] as int : 0) * (t['audioOk'] == true ? 1.3 : 1.0) - max(0.0, _sizeGb(t['size']) - 8) * 2;
+    double score(Map t) {
+      final quality = '${t['quality'] ?? ''}'.toLowerCase();
+      final qualityBonus = switch (quality) {
+        '1080p' => 500.0,
+        '720p' => 400.0,
+        '420p' => 300.0,
+        '320p' => 200.0,
+        _ => -500.0,
+      };
+      final sizeGb = _sizeGb(t['size']);
+      final sizePenalty = sizeGb <= 0 ? 0.0 : min(sizeGb, 25.0) * 18.0;
+      final seedCount = t['seeds'] is int ? t['seeds'] as int : 0;
+      final seedScore = seedCount.clamp(0, 1000).toDouble() * 0.8;
+      final audioBonus = t['audioOk'] == true ? 20.0 : 0.0;
+      return qualityBonus + seedScore + audioBonus - sizePenalty;
+    }
     out.sort((a, b) => score(b).compareTo(score(a)));
     return out;
   }
@@ -779,20 +817,29 @@ query ($id: Int) {
             final hash = tag(b, 'nyaa:infoHash');
             if (hash.isEmpty) continue;
             final low = title.toLowerCase();
-            final ep = RegExp(r'(?:\s-\s|\bE|\bEP)(\d{1,4})\b', caseSensitive: false).firstMatch(title);
+            final seasonEpisode = RegExp(r'\bS(\d{1,2})E(\d{1,3})\b', caseSensitive: false).firstMatch(title);
+            final ep = seasonEpisode?.group(2) ??
+                RegExp(r'(?:\s-\s|\bE|\bEP)(\d{1,4})\b', caseSensitive: false).firstMatch(title)?.group(1);
             final magnet = _magnet(hash, title);
             out.add({
               'name': title,
               'title': title,
-              'quality': low.contains('1080') ? '1080p' : low.contains('720') ? '720p' : low.contains('2160') ? '4K' : 'Unknown',
+              'quality': low.contains('1080') ? '1080p'
+                  : low.contains('720') ? '720p'
+                  : RegExp(r'\b420p?\b').hasMatch(low) ? '420p'
+                  : RegExp(r'\b320p?\b').hasMatch(low) ? '320p'
+                  : low.contains('2160') || low.contains('4k') ? '4K' : 'Unknown',
               'size': tag(b, 'nyaa:size'),
               'seeds': int.tryParse(tag(b, 'nyaa:seeders')) ?? 0,
               'peers': int.tryParse(tag(b, 'nyaa:leechers')) ?? 0,
               'url': magnet,
               'magnet': magnet,
-              'season': 1,
-              'episode': ep != null ? int.parse(ep.group(1)!) : null,
+              'season': seasonEpisode != null ? int.parse(seasonEpisode.group(1)!) : 1,
+              'episode': ep != null ? int.parse(ep) : null,
               'isDub': RegExp(r'dub|dual', caseSensitive: false).hasMatch(title),
+              'audio': RegExp(r'dual[ -]?audio', caseSensitive: false).hasMatch(title)
+                  ? 'Dual Audio'
+                  : RegExp(r'dub', caseSensitive: false).hasMatch(title) ? 'Dubbed' : 'Subbed',
             });
           }
           return rank(out);

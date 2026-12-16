@@ -34,17 +34,34 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   bool _buffering = true;
   String? _error;
   double _speed = 1.0;
+  int _openAttempt = 0;
+  Timer? _startupTimer;
 
+  bool get _canSeek => _player.state.duration > Duration.zero;
+
+  String _formatPlayerError(String raw) {
+    final message = raw.trim();
+    final lower = message.toLowerCase();
+    if (lower.contains('codec') || lower.contains('decoder')) {
+      return 'This source uses an audio or video format the player could not decode. Try another source or quality. Details: ' + message;
+    }
+    if (lower.contains('http') || lower.contains('network') || lower.contains('connection')) {
+      return 'The stream connection failed. Check the network or try another source. Details: ' + message;
+    }
+    return message.isEmpty ? 'The player could not open this media. Try another source.' : message;
+  }
   @override
   void initState() {
     super.initState();
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _subs.add(_player.stream.buffering.listen((b) {
+      if (!b) _startupTimer?.cancel();
       if (mounted) setState(() => _buffering = b);
     }));
     _subs.add(_player.stream.error.listen((e) {
-      if (mounted) setState(() => _error = e);
+      _startupTimer?.cancel();
+      if (mounted) setState(() { _buffering = false; _error = _formatPlayerError(e); });
     }));
     _subs.add(_player.stream.tracks.listen((_) {
       if (mounted) setState(() {});
@@ -55,23 +72,52 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     _open();
   }
 
-  void _open() {
+  Future<void> _open() async {
+    final attempt = ++_openAttempt;
+    if (!mounted) return;
+    _startupTimer?.cancel();
     setState(() {
       _error = null;
       _buffering = true;
     });
-    _player.open(Media(widget.url));
+    _startupTimer = Timer(const Duration(seconds: 35), () {
+      if (!mounted || attempt != _openAttempt || !_buffering) return;
+      setState(() {
+        _buffering = false;
+        _error = 'The player did not begin playback within 35 seconds. Check the source or try another one.';
+      });
+    });
+    try {
+      await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
+    } on TimeoutException {
+      _startupTimer?.cancel();
+      if (!mounted || attempt != _openAttempt) return;
+      setState(() {
+        _buffering = false;
+        _error = 'Playback took too long to initialise. Check your connection or try another source.';
+      });
+    } catch (e) {
+      _startupTimer?.cancel();
+      if (!mounted || attempt != _openAttempt) return;
+      final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
+      setState(() {
+        _buffering = false;
+        _error = _formatPlayerError(detail);
+      });
+    }
   }
 
   void _skip(int seconds) {
+    if (!_canSeek || _error != null || _buffering) return;
     final target = _player.state.position + Duration(seconds: seconds);
     final total = _player.state.duration;
-    final clamped = target < Duration.zero ? Duration.zero : (total > Duration.zero && target > total ? total : target);
+    final clamped = target < Duration.zero ? Duration.zero : (target > total ? total : target);
     _player.seek(clamped);
   }
 
   @override
   void dispose() {
+    _startupTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -298,7 +344,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
           IconButton(
             tooltip: 'Back 10 seconds',
             iconSize: 38,
-            onPressed: () => _skip(-10),
+            onPressed: _canSeek && !_buffering && _error == null ? () => _skip(-10) : null,
             icon: const Icon(Icons.replay_10_rounded, color: Colors.white),
           ),
           const Spacer(),
@@ -307,7 +353,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
           IconButton(
             tooltip: 'Forward 10 seconds',
             iconSize: 38,
-            onPressed: () => _skip(10),
+            onPressed: _canSeek && !_buffering && _error == null ? () => _skip(10) : null,
             icon: const Icon(Icons.forward_10_rounded, color: Colors.white),
           ),
           const Spacer(flex: 2),
@@ -370,13 +416,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                         Row(mainAxisSize: MainAxisSize.min, children: [
                           OutlinedButton(
                             onPressed: () => Navigator.of(context).maybePop(),
-                            child: const Text('Back'),
+                            child: const Text('Choose another source'),
                           ),
                           const SizedBox(width: 12),
                           FilledButton.icon(
                             onPressed: _open,
                             icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Try again'),
+                            label: const Text('Retry same source'),
                           ),
                         ]),
                       ]),
