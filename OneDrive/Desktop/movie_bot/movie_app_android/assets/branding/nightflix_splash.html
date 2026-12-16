@@ -73,7 +73,15 @@ function createMark(){
     new THREE.MeshStandardMaterial({color:0xf4f1eb,metalness:.18,roughness:.34}),
     new THREE.MeshStandardMaterial({color:0x8b6cff,metalness:.35,roughness:.28})
   ]);
-  return mesh;
+  const monogram=new THREE.Group();
+  monogram.add(mesh);
+  const accent=new THREE.MeshStandardMaterial({color:0x8b6cff,metalness:.28,roughness:.3});
+  for(const y of [.93,.28]){
+    const bar=new THREE.Mesh(new THREE.BoxGeometry(.72,.17,.30),accent);
+    bar.position.set(.91,y,.17);
+    monogram.add(bar);
+  }
+  return monogram;
 }
 function init(){
   renderer=new THREE.WebGLRenderer({canvas,alpha:false,antialias:true,powerPreference:'low-power'});
