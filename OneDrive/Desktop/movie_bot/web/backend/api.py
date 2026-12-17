@@ -1611,11 +1611,6 @@ async def retry_download(gid: str = None, request: Request = None):
 
 
 _UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
-CDN_HEADERS = [
-    "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Referer: https://videodownloader.site/",
-]
-
 
 def _add_http_download(url: str, name: str = None):
     """Direct (non-torrent) file: queue it in aria2 like a torrent, so it lands in
