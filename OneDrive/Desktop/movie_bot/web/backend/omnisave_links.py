@@ -108,7 +108,7 @@ def create_saved_link(payload: dict = Body(...)):
     }
     with _LOCK:
         items = _read()
-        if any(x.get("normalizedUrl") or x.get("url") == normalized for x in items):
+        if any((x.get("normalizedUrl") or x.get("url")) == normalized for x in items):
             raise HTTPException(409, "This URL is already saved.")
         items.append(item)
         _write(items)
