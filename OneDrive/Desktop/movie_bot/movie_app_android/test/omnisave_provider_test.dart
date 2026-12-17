@@ -26,7 +26,7 @@ void main() {
 
   test('rejects URLs with whitespace or excessive length', () {
     expect(OmniSaveProvider.recognize('https://exa mple.com'), isNull);
-    expect(OmniSaveProvider.recognize('https://example.com/${'x' * 4100}'), isNull);
+    expect(OmniSaveProvider.recognize('https://example.com/' + List.filled(4100, 'x').join()), isNull);
   });
 
   test('recognizes ordinary HTTPS links without mislabelling them', () {
