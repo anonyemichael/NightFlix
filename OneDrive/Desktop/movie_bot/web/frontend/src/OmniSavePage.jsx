@@ -29,8 +29,7 @@ export default function OmniSavePage({ apiUrl, showToast }) {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return links;
-    return links.filter(item => {
+        return links.filter(item => {
       const sourceMatches = providerFilter === 'all' || item.providerId === providerFilter;
       const textMatches = !q || [item.title, item.providerName, item.host, item.url, item.notes].join(' ').toLowerCase().includes(q);
       return sourceMatches && textMatches;
