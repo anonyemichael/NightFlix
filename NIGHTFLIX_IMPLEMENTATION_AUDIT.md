@@ -27,7 +27,7 @@ Audited against the repository state on 2026-12-17.
 | Native playback | Implemented with media_kit; resume prompt, speed and sleep timer are present | Lifecycle, subtitle/audio selection and episode progress need runtime tests. |
 | Android downloads | Implemented with native sandbox and direct-transfer manager; downloads screen has pause/resume/retry/remove flows | Queue persistence and interrupted-transfer behavior need device tests. |
 | Desktop downloads | Implemented in FastAPI backend with aria2-related state and endpoints | Audit security and actual engine call paths. |
-| OmniSave | Partially implemented, but current provider adapter uses undocumented third-party endpoints and exposes download proxying | Does not meet plan's documented/authorized integration boundary. Replace with safe external-link intake and bookmarking unless an authorized API is supplied. |
+| OmniSave | Legacy generic resolver and download proxy remain in the backend; a new metadata-only scraper now supports the two configured provider hosts through `/api/providers/metadata`. | Scraper extracts title, synopsis, and poster metadata only; it does not inspect player frames, manifests, stream URLs, or download links. Provider live access remains unverified. |
 | Android cloud status | Disconnected/hard-coded: `GET /api/cloud_seedbox/status` returns offline | Must not report connected until backed by a verified authenticated status contract. |
 | Android folder selection | Not implemented: `POST /api/settings/choose_folder` returns an error and fixed Download/NightFlix location | Needs Storage Access Framework and persisted URI grants. |
 | Desktop cloud seedbox | Partially implemented against configured URL; status and enqueue paths exist | Auth, ownership, idempotency, timeout and secret handling need verification. |
@@ -38,7 +38,7 @@ Audited against the repository state on 2026-12-17.
 ## Priority findings
 1. Android cloud status is hard-coded offline.
 2. Android folder selection is explicitly unsupported.
-3. OmniSave currently obtains a guest token from an undocumented service, calls undocumented search/detail/download endpoints, and returns remote download URLs. The Python backend also proxies a caller-supplied URL without a strict host allowlist. This is outside the plan's authorization boundary and must not be expanded.
+3. The legacy generic OmniSave adapter and caller-supplied download proxy remain separate legacy code paths and have not been extended. The new provider scraper is host-allowlisted and metadata-only; it must not be treated as a stream resolver.
 4. The Android and desktop clients do not share a complete saved-link contract.
 5. Existing tests are present but have not yet been executed in a build environment.
 
@@ -50,29 +50,27 @@ Audited against the repository state on 2026-12-17.
 ## Phase 0 exit
 The architecture and high-priority gaps are now identified. Implementation can proceed on the isolated working branch, beginning with the safe OmniSave saved-link foundation and preserving external-link-only behavior for sources without documented authorization.
 
-## Phase 1 implementation status — OmniSave
+## Phase 1 implementation status — OmniSave provider metadata
 
 Implementation is in progress on the isolated working branch.
 
-### Implemented
-- Added a desktop saved-link store with local JSON persistence, CRUD routes, URL validation, normalized duplicate detection, provider recognition, and title/episode notes.
-- Added an Android saved-link store backed by SharedPreferences and matching list/create/update/delete API routes.
-- Added Android and desktop OmniSave screens with source filters, search, add/edit/delete actions, external opening, and explicit external-only status.
-- Added source recognition while entering a link on both clients.
-- Disabled the undocumented provider token/search/detail/download adapter in the Android source layer and the separate Dart engine.
-- Removed legacy desktop CDN-proxy handling and provider-derived download/subtitle options from the desktop download modal.
-- Legacy provider-options endpoints now return an explicit disabled response.
-- Added Python unittest coverage and Flutter tests for saved-link validation and CRUD.
-- Added a test-only GitHub Actions workflow for backend tests and Android static analysis/unit tests. It contains no APK build or release steps.
-- Synced the latest player and trailer source files from main into the working branch so the in-progress branch retains those recent user changes.
+### Implemented in this update
+- Added `provider_metadata_scraper.py` with HTTPS host allowlisting for NetNaija and HiAnime.
+- Added robots.txt permission checks, request timeouts, response-size limits, content-type validation, and redirect-host validation.
+- Extracts descriptive metadata only: page title, synopsis/description, and poster image from Open Graph, Twitter metadata, or supported JSON-LD types.
+- Added `GET /api/providers/metadata?url=...` to expose the metadata scraper through the desktop FastAPI backend.
+- Added unit tests for Open Graph parsing, JSON-LD parsing, relative poster URLs, and rejection of unapproved hosts/schemes.
+
+### Explicitly not implemented
+- No player iframe inspection, media manifest parsing, stream URL extraction, download URL extraction, DRM/access-control bypass, or provider playback integration.
+- The legacy generic OmniSave resolver and download proxy remain existing separate code paths and were not expanded in this update.
 
 ### Verification still required
-- The new Python and Flutter tests have been authored but have not yet executed successfully in this environment.
-- No Android APK build or release has been triggered for this implementation work.
-- The Android and desktop interfaces still need runtime/device testing, especially external-link opening and persistence after app restart.
+- The new Python tests have been authored but have not been executed in this remote editing environment.
+- Live requests to both provider example URLs previously failed in the browser tool; the actual provider HTML structure and robots policies have not been verified.
+- No APK build, merge, or release has been triggered.
 
 ### Branch and release controls
-- All implementation changes remain on `implementation/phase-0-audit-phase-1-omnisave`; `main` has not been modified by this work.
+- All changes remain on `implementation/phase-0-audit-phase-1-omnisave`; `main` has not been modified.
 - The branch has not been merged or released.
-- The APK workflow on the working branch is manual-dispatch only. The older failed push-triggered run predates that workflow change and is not a successful APK artifact.
-- Phase 1 must not be marked fully verified until the test workflow and runtime checks pass.
+- Do not mark the provider integration fully verified until tests and live permitted metadata checks pass.
