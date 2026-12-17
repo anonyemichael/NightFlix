@@ -4,6 +4,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'direct_transfer_manager.dart';
 import 'sandbox.dart';
 import 'sources.dart';
@@ -136,6 +138,10 @@ class LocalBackend {
       return _json(req, {'detail': 'bad id'}, status: 400);
     }
 
+    if (path.startsWith('/api/omnisave/links')) {
+      return _handleSavedLinks(req, p, path);
+    }
+
     switch ('${req.method} $path') {
       case 'GET /api/catalog':
         final kind = p['kind'] == 'series' ? 'series' : 'movie';
@@ -238,6 +244,113 @@ class LocalBackend {
         return _json(req, {'status': 'offline'});
     }
     return _json(req, {'detail': 'Not Found'}, status: 404);
+  }
+
+  Future<List<Map<String, dynamic>>> _readSavedLinks() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('omnisave_saved_links_v1');
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded.whereType<Map>().map((x) => Map<String, dynamic>.from(x)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _writeSavedLinks(List<Map<String, dynamic>> links) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('omnisave_saved_links_v1', jsonEncode(links));
+  }
+
+  Map<String, String> _classifySavedUrl(String value) {
+    if (value.isEmpty || value.length > 4096) throw const FormatException('A valid HTTP or HTTPS URL is required.');
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null || !uri.hasAuthority || !{'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
+        uri.userInfo.isNotEmpty || uri.host.isEmpty) {
+      throw const FormatException('URL must use HTTP(S) and must not contain embedded credentials.');
+    }
+    final host = uri.host.toLowerCase();
+    if (host == 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
+      throw const FormatException('Local and private-network URLs are not supported.');
+    }
+    final ip = InternetAddress.tryParse(host);
+    if (ip != null) {
+      final b = ip.rawAddress;
+      final privateV4 = ip.type == InternetAddressType.IPv4 &&
+          (b[0] == 10 || b[0] == 127 || (b[0] == 192 && b[1] == 168) ||
+           (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 169 && b[1] == 254));
+      if (privateV4 || ip.isLoopback || ip.isLinkLocal || ip.isMulticast) {
+        throw const FormatException('Local and private-network URLs are not supported.');
+      }
+    }
+    if (host == 'hianime123.me' || host.endsWith('.hianime123.me')) {
+      return {'providerId': 'hianime', 'providerName': 'HiAnime'};
+    }
+    if (host == 'netnaijafilm.run' || host.endsWith('.netnaijafilm.run')) {
+      return {'providerId': 'netnaija', 'providerName': 'NetNaija'};
+    }
+    return {'providerId': 'external', 'providerName': 'External link'};
+  }
+
+  Future<void> _handleSavedLinks(HttpRequest req, Map<String, dynamic> p, String path) async {
+    try {
+      if (req.method == 'GET' && path == '/api/omnisave/links') {
+        final links = await _readSavedLinks();
+        links.sort((a, b) => '\${b['createdAt']}'.compareTo('\${a['createdAt']}'));
+        return _json(req, {'status': 'success', 'links': links});
+      }
+      if (req.method == 'POST' && path == '/api/omnisave/links') {
+        final url = '\${p['url'] ?? ''}'.trim();
+        final provider = _classifySavedUrl(url);
+        final links = await _readSavedLinks();
+        if (links.any((x) => x['url'] == url)) {
+          return _json(req, {'status': 'error', 'message': 'This URL is already saved.'}, status: 409);
+        }
+        final now = DateTime.now().toUtc().toIso8601String();
+        final rawTitle = '\${p['title'] ?? ''}'.trim();
+        final rawNotes = '\${p['notes'] ?? ''}'.trim();
+        final item = <String, dynamic>{
+          'id': DateTime.now().microsecondsSinceEpoch.toString(),
+          'url': url, 'host': Uri.parse(url).host, ...provider,
+          'title': rawTitle.substring(0, rawTitle.length.clamp(0, 200)),
+          'notes': rawNotes.substring(0, rawNotes.length.clamp(0, 2000)),
+          'status': 'external_only', 'createdAt': now, 'updatedAt': now,
+        };
+        links.add(item);
+        await _writeSavedLinks(links);
+        return _json(req, {'status': 'success', 'link': item});
+      }
+      const prefix = '/api/omnisave/links/';
+      if (path.startsWith(prefix)) {
+        final id = path.substring(prefix.length);
+        final links = await _readSavedLinks();
+        final index = links.indexWhere((x) => x['id'] == id);
+        if (index < 0) return _json(req, {'status': 'error', 'message': 'Saved link not found.'}, status: 404);
+        if (req.method == 'PATCH') {
+          if (p.containsKey('title')) {
+            final value = '\${p['title'] ?? ''}'.trim();
+            links[index]['title'] = value.substring(0, value.length.clamp(0, 200));
+          }
+          if (p.containsKey('notes')) {
+            final value = '\${p['notes'] ?? ''}'.trim();
+            links[index]['notes'] = value.substring(0, value.length.clamp(0, 2000));
+          }
+          links[index]['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+          await _writeSavedLinks(links);
+          return _json(req, {'status': 'success', 'link': links[index]});
+        }
+        if (req.method == 'DELETE') {
+          links.removeAt(index);
+          await _writeSavedLinks(links);
+          return _json(req, {'status': 'success', 'id': id});
+        }
+      }
+      return _json(req, {'status': 'error', 'message': 'Method not allowed.'}, status: 405);
+    } on FormatException catch (e) {
+      return _json(req, {'status': 'error', 'message': e.message}, status: 400);
+    }
   }
 
   // ── sources ──
