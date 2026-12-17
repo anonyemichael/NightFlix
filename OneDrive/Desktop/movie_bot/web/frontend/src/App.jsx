@@ -596,14 +596,10 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
         const [selectedQualityTier, setSelectedQualityTier] = React.useState("1080P");
         const [showAdvancedSwarm, setShowAdvancedSwarm] = React.useState(false);
         const [showDownloadModal, setShowDownloadModal] = React.useState(false);
-        const [omniData, setOmniData] = React.useState(null);
-        const [omniLoading, setOmniLoading] = React.useState(false);
         const [bufferModal, setBufferModal] = React.useState(null);
         const bufferPollRef = React.useRef(null);
         const bufferGenRef = React.useRef(0); // bumps on every new/cancelled poll run
         const isSeries = movie?.type === 'series' || Boolean(results?.seasons) || Boolean(results?.type === 'series_group');
-        // Site (MovieBox) audio version picked in the download modal: null = best match
-        const [omniDub, setOmniDub] = React.useState(null);
         const [epLoading, setEpLoading] = React.useState({}); // "s:e" -> loading | done | empty | failed
 
         // Every aired episode from the metadata, with sources where we have them.
@@ -658,8 +654,6 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [selectedSeason, selectedEpisode, seriesGroup]);
 
-        React.useEffect(() => { setOmniDub(null); }, [baseMovie]);
-
         // OpenSubtitles (free Stremio addon) for torrent downloads, which ship without subtitles
         const [extSubs, setExtSubs] = React.useState([]);
         React.useEffect(() => {
@@ -679,33 +673,6 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             return () => ctrl.abort();
             // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [showDownloadModal, selectedSeason, selectedEpisode, movie.id]);
-
-        React.useEffect(() => {
-            if (!showDownloadModal) return;
-            let isCancelled = false;
-            const fetchOmni = async () => {
-                setOmniLoading(true);
-                setOmniData(null);
-                try {
-                    const s = parseInt(selectedSeason) || 1;
-                    const ep = parseInt(selectedEpisode) || 1;
-                    const year = String(movie.year || movie.releaseInfo || '').slice(0, 4);
-                    const kind = movie.type === 'series' ? 'series' : movie.type === 'movie' ? 'movie' : '';
-                    const dub = omniDub ? `&subject=${encodeURIComponent(omniDub.subjectId)}&detailPath=${encodeURIComponent(omniDub.detailPath)}` : '';
-                    const res = await fetch(`${API_URL}/omnisave/options?title=${encodeURIComponent(movie.name || '')}&season=${s}&episode=${ep}&year=${year}&kind=${kind}${dub}`);
-                    const data = await res.json();
-                    if (!isCancelled && data && data.status === 'success') {
-                        setOmniData(data);
-                    }
-                } catch (e) {
-                    console.error("OmniSave options fetch error:", e);
-                } finally {
-                    if (!isCancelled) setOmniLoading(false);
-                }
-            };
-            fetchOmni();
-            return () => { isCancelled = true; };
-        }, [showDownloadModal, selectedSeason, selectedEpisode, movie.name, omniDub]);
 
         React.useEffect(() => {
             return () => {
@@ -1108,84 +1075,29 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             const activeList = audioFilter === 'All' ? (torrentsList || []) : filteredTorrents;
             const torrentQualityTiers = getQualityTiers(activeList);
 
-            // Direct site files (H.264 + AAC MP4, sound plays everywhere) and torrents
-            // side by side; the site one is the fast choice when it exists.
-            const cdnTiers = (omniData?.downloads || []).map(d => ({
-                tierId: `cdn-${d.label}`,
-                label: d.label,
-                format: d.format || 'MP4',
-                size: d.size,
-                rawSize: d.rawSize,
-                star: d.star,
-                url: d.url,
-                vipLocked: d.vipLocked,
-                filename: d.filename,
-                audioOk: true,
-                source: 'Direct',
-                isCdn: true
-            }));
+            // Only show options from the app's existing, explicitly available source list.
             const torTiers = torrentQualityTiers.map(q => ({ ...q, tierId: `tor-${q.tierId}`, source: 'Torrent', isCdn: false }));
-            let displayTiers = [...cdnTiers, ...torTiers];
+            let displayTiers = [...torTiers];
 
-            // Placeholder tiers while sources load. Sizes used to be invented
-            // ("1.2 GB"); show the real state instead.
+            // Placeholder tiers while source lookup is still running.
             if (displayTiers.length === 0) {
-                const pending = searching || omniLoading ? 'Finding sources…' : 'Not available';
+                const pending = searching ? 'Finding sources…' : 'Not available';
                 displayTiers = ['1080P', '720P', '480P'].map((id, i) => (
                     { tierId: id, label: id, format: 'MP4', size: pending, star: i === 0 }
                 ));
             }
 
-            // Direct first, then highest quality
-            const tierRank = (t) => {
-                const s = String(t.label || t.tierId || '').toUpperCase();
-                if (/2160|4K/.test(s)) return 2160;
-                const m = s.match(/(\d{3,4})P?/);
-                return m ? parseInt(m[1], 10) : 0;
-            };
-            displayTiers = [...displayTiers].sort((a, b) => (b.isCdn ? 1 : 0) - (a.isCdn ? 1 : 0) || tierRank(b) - tierRank(a));
-
             const activeTier = displayTiers.find(q => q.tierId === selectedQualityTier)
-                || displayTiers.find(q => q.isCdn && /1080/.test(q.label))
                 || displayTiers.find(q => /1080/.test(q.label)) || displayTiers[0] || null;
-            const activeTorrent = activeTier && !activeTier.isCdn ? activeTier.torrent : null;
-            const inApp = typeof window !== 'undefined' && Boolean(window.flutter_inappwebview);
+            const activeTorrent = activeTier?.torrent || null;
 
             const handleModalDownload = () => {
-                const cdnTier = activeTier?.isCdn && activeTier?.url ? activeTier
-                    : activeTier?.isCdn && activeTier?.vipLocked ? displayTiers.find(t => t.isCdn && t.url) : null;
-                if (cdnTier) {
-                    setShowDownloadModal(false);
-                    const name = cdnTier.filename || `${movie.name}_${cdnTier.label}.mp4`;
-                    const href = `${API_URL.replace(/\/api$/, '')}${cdnTier.url}`;
-                    if (inApp) {
-                        // Phone: Android's own download manager fetches it (no PC involved)
-                        startStreamAction({ url: href, name, filename: cdnTier.filename }, 'download');
-                        return;
-                    }
-                    // Desktop: the browser's download manager handles site files
-                    const a = document.createElement('a');
-                    a.href = href;
-                    a.download = name;
-                    a.rel = 'noopener';
-                    document.body.appendChild(a);
-                    a.click();
-                    a.remove();
-                    setBufferModal({
-                        status: 'queued', pending: false, ok: true, browser: true, fileName: name, title: movie.name,
-                        message: "Downloading in your browser. Open the browser's downloads (Ctrl+J) to pause, resume or open it.",
-                    });
-                    return;
-                }
-
                 if (activeTorrent) {
                     setShowDownloadModal(false);
                     startStreamAction(activeTorrent, 'download');
                     return;
                 }
 
-                // No source for this quality (yet). Previously this queued a fake
-                // "btih:dummy" magnet, which can only fail in the engine.
                 setShowDownloadModal(false);
                 setBufferModal({
                     status: 'queued',
@@ -1293,21 +1205,6 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                                     <span>Audio</span>
                                 </div>
                             </div>
-                            {omniData?.dubs?.length > 0 && (
-                                <div className="dl-sub-chips-wrap" style={{marginBottom:'10px'}}>
-                                    {[...omniData.dubs].sort((a, b) => ({original:0, dub:1, sub:2}[a.kind] - {original:0, dub:1, sub:2}[b.kind])).map(d => (
-                                        <button
-                                            key={d.subjectId}
-                                            type="button"
-                                            className={`dl-sub-chip ${d.active ? 'active' : ''}`}
-                                            onClick={() => !d.active && setOmniDub({ subjectId: d.subjectId, detailPath: d.detailPath })}
-                                            title={d.kind === 'sub' ? 'Original audio with burned-in subtitles' : d.kind === 'dub' ? 'Dubbed audio' : 'Original audio'}
-                                        >
-                                            {d.kind === 'original' ? '🎬' : d.kind === 'dub' ? '🎙️' : '💬'} {d.name}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
                             <div className="audio-toggle-pills">
                                 {[['All', 'All torrents'], ['Dub', '🎙️ Dubbed / Dual'], ['Sub', '💬 Original + Subs']].map(([id, label]) => (
                                     <button key={id} type="button" className={`audio-pill ${audioFilter === id ? 'active' : ''}`} onClick={() => setAudioFilter(id)}>
@@ -1375,23 +1272,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                             </div>
 
                             <div className="dl-sub-box">
-                                {omniData?.captions && omniData.captions.length > 0 ? (
-                                    <div className="dl-sub-chips-wrap">
-                                        {omniData.captions.map((cap, idx) => (
-                                            <a 
-                                                key={idx} 
-                                                href={cap.url} 
-                                                target="_blank" 
-                                                rel="noreferrer"
-                                                className="dl-sub-chip active"
-                                                title={`Download ${cap.lanName || cap.lan} Subtitles (.srt)`}
-                                                style={{textDecoration:'none'}}
-                                            >
-                                                📝 {cap.lanName || cap.lan} (.srt)
-                                            </a>
-                                        ))}
-                                    </div>
-                                ) : extSubs.length > 0 ? (
+                                {extSubs.length > 0 ? (
                                     <div className="dl-sub-chips-wrap">
                                         {extSubs.slice(0, 24).map(s => (
                                             <a key={s.lang} href={s.url} target="_blank" rel="noreferrer" className="dl-sub-chip active"
