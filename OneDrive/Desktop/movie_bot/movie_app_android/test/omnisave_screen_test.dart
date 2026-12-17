@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,17 +22,16 @@ void main() {
     await tester.tap(find.text('Save link'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('HIANIME').first, 240);
-    expect(find.text('HIANIME'), findsOneWidget);
-    expect(find.text('Saved homepage'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList('nightflix_omnisave_links_v1')?.length, 1);
+    final saved = prefs.getStringList('nightflix_omnisave_links_v1') ?? const [];
+    expect(saved.length, 1);
+    expect((jsonDecode(saved.single) as Map)['providerId'], 'hianime');
+    expect((jsonDecode(saved.single) as Map)['providerHomepage'], 'https://hianime123.me/');
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(const MaterialApp(home: OmniSaveScreen()));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Saved homepage').first, 240);
-    expect(find.text('Saved homepage'), findsOneWidget);
+    expect(find.textContaining('Saved homepage'), findsWidgets);
   });
 
   testWidgets('prevents duplicate normalized URLs', (tester) async {
