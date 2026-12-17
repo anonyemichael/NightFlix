@@ -24,15 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _speedLimit = 0;
   String _downloadDir = 'Download/NightFlix';
   String _cacheDir = '';
-  String _cloudSeedboxStatus = 'not_configured';
-  final TextEditingController _cloudSeedboxUrl = TextEditingController();
   String? _error;
-
-  @override
-  void dispose() {
-    _cloudSeedboxUrl.dispose();
-    super.dispose();
-  }
 
   @override
   void initState() {
@@ -46,14 +38,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _error = null;
     });
     try {
-      final s = await widget.request('/settings');
-      final health = await widget.request('/health');
-      Map<String, dynamic> seedbox = const {'status': 'not_configured'};
-      try {
-        seedbox = await widget.request('/cloud_seedbox/status');
-      } catch (_) {
-        // A Seedbox outage must not make local download settings unavailable.
-      }
+      final values = await Future.wait([widget.request('/settings'), widget.request('/health')]);
+      final s = values[0];
+      final health = values[1];
       if (!mounted) return;
       setState(() {
         _maxConcurrent = ((s['maxConcurrent'] as num?)?.toInt() ?? 3).clamp(1, 10);
@@ -62,8 +49,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _metered = s['onMetered'] == true;
         _downloadDir = str(s['downloadDir']).isEmpty ? 'Download/NightFlix' : str(s['downloadDir']);
         _cacheDir = str(s['streamCacheDir']);
-        _cloudSeedboxUrl.text = str(s['cloudSeedboxUrl']);
-        _cloudSeedboxStatus = str(seedbox['status']).isEmpty ? 'not_configured' : str(seedbox['status']);
         _tmdb = health['tmdbConfigured'] == true;
         _connected = health['status'] == 'ok';
         _loading = false;
@@ -87,7 +72,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         'maxConcurrent': _maxConcurrent,
         'speedLimitKBps': _speedLimit,
         'wifiOnly': _wifiOnly,
-        'cloudSeedboxUrl': _cloudSeedboxUrl.text.trim(),
       });
       if (!mounted) return;
       setState(() {
@@ -204,35 +188,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           style: const TextStyle(color: muted, fontSize: 13, height: 1.4),
                         ),
                         const SizedBox(height: 10),
-                        _statusRow(
-                          'Cloud Seedbox',
-                          _cloudSeedboxStatus == 'connected'
-                              ? 'Connected'
-                              : _cloudSeedboxStatus == 'offline'
-                                  ? 'Unavailable'
-                                  : _cloudSeedboxStatus == 'invalid_configuration'
-                                      ? 'Invalid URL'
-                                      : 'Not configured',
-                          _cloudSeedboxStatus == 'connected',
-                        ),
-                        TextField(
-                          controller: _cloudSeedboxUrl,
-                          keyboardType: TextInputType.url,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          style: const TextStyle(color: Colors.white, fontSize: 14),
-                          decoration: InputDecoration(
-                            labelText: 'Cloud Seedbox HTTPS base URL',
-                            hintText: 'https://your-seedbox.example',
-                            filled: true,
-                            fillColor: panelHigh,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                          ),
-                          onChanged: (_) => _change(() {}),
-                        ),
-                        const SizedBox(height: 6),
+                        _statusRow('Cloud Seedbox', 'Not configured', false),
                         const Text(
-                          'Optional. Enter your own HTTPS service address. NightFlix checks its health when Settings opens; leave blank to disable it.',
+                          'Cloud Seedbox is not connected in the Android backend yet. Local downloads remain available.',
                           style: TextStyle(color: muted, fontSize: 12, height: 1.4),
                         ),
                       ]),
