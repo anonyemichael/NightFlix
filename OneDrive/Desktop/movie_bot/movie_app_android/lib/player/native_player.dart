@@ -38,7 +38,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   double _speed = 1.0;
   BoxFit _videoFit = BoxFit.contain;
   int _openAttempt = 0;
-  bool _softwareFallbackAttempted = false;
+  bool _decoderRetryAttempted = false;
   Timer? _startupTimer;
   Timer? _sleepTimer;
   int? _sleepMinutes;
@@ -68,8 +68,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       if (mounted) setState(() => _buffering = b);
     }));
     _subs.add(_player.stream.error.listen((e) {
-      if (_isCodecFailure(e) && !_softwareFallbackAttempted) {
-        _retryWithSoftwareDecoder(e);
+      if (_isCodecFailure(e) && !_decoderRetryAttempted) {
+        _retryAfterDecoderError(e);
         return;
       }
       _startupTimer?.cancel();
@@ -98,9 +98,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     return value.contains('codec') || value.contains('decoder');
   }
 
-  Future<void> _retryWithSoftwareDecoder(String originalError) async {
-    if (!mounted || _softwareFallbackAttempted) return;
-    _softwareFallbackAttempted = true;
+  Future<void> _retryAfterDecoderError(String originalError) async {
+    if (!mounted || _decoderRetryAttempted) return;
+    _decoderRetryAttempted = true;
     final attempt = ++_openAttempt;
     _startupTimer?.cancel();
     setState(() {
@@ -111,7 +111,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       if (!mounted || attempt != _openAttempt || !_buffering) return;
       setState(() {
         _buffering = false;
-        _error = 'This source could not be decoded, even after switching to software decoding. Try another quality or source.';
+        _error = 'This source could not be decoded after retrying the player. Try another quality or source.';
       });
     });
     try {
@@ -128,13 +128,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
       setState(() {
         _buffering = false;
-        _error = 'Automatic decoding failed. Software decoding was also attempted. ${detail.isEmpty ? originalError : detail}';
+        _error = 'Automatic decoding retry failed. ${detail.isEmpty ? originalError : detail}';
       });
     }
   }
 
   Future<void> _open() async {
-    _softwareFallbackAttempted = false;
+    _decoderRetryAttempted = false;
     final attempt = ++_openAttempt;
     if (!mounted) return;
     _startupTimer?.cancel();
@@ -163,8 +163,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       _startupTimer?.cancel();
       if (!mounted || attempt != _openAttempt) return;
       final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
-      if (_isCodecFailure(detail) && !_softwareFallbackAttempted) {
-        await _retryWithSoftwareDecoder(detail);
+      if (_isCodecFailure(detail) && !_decoderRetryAttempted) {
+        await _retryAfterDecoderError(detail);
         return;
       }
       setState(() {
