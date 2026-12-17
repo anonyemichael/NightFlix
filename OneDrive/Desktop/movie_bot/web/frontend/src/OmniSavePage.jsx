@@ -16,6 +16,8 @@ export default function OmniSavePage() {
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
+  const [filter, setFilter] = useState('');
+  const [providerFilter, setProviderFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -94,6 +96,13 @@ export default function OmniSavePage() {
     }
   };
 
+  const visibleLinks = links.filter((link) => {
+    const query = filter.trim().toLowerCase();
+    const matchesQuery = !query || [link.providerName, link.providerId, link.title, link.notes, link.url, link.host, link.status].some((value) => String(value || '').toLowerCase().includes(query));
+    const matchesProvider = providerFilter === 'all' || link.providerId === providerFilter;
+    return matchesQuery && matchesProvider;
+  });
+
   const open = (link) => {
     const target = window.open(link.url, '_blank', 'noopener,noreferrer');
     if (!target) setError('The browser blocked opening this link. Allow pop-ups for NightFlix and try again.');
@@ -122,9 +131,18 @@ export default function OmniSavePage() {
 
       {error && <div role="alert" style={{ marginBottom: 18, padding: 13, borderRadius: 12, background: '#351c2a', color: '#ffbdc7' }}>{error}</div>}
 
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(150px, 220px)', gap: 10, marginBottom: 14 }}>
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search title, provider, URL or notes" style={styles.input} />
+        <select value={providerFilter} onChange={(e) => setProviderFilter(e.target.value)} style={styles.input}>
+          <option value="all">All providers</option>
+          <option value="hianime">HiAnime</option>
+          <option value="netnaija">NetNaija</option>
+          <option value="external">External links</option>
+        </select>
+      </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
         <h2 style={{ margin: 0, fontSize: 14, letterSpacing: 1.4 }}>SAVED LINKS</h2>
-        <span style={styles.muted}>{links.length}</span>
+        <span style={styles.muted}>{visibleLinks.length} / {links.length}</span>
       </div>
 
       {loading ? <p style={styles.muted}>Loading saved links…</p> : links.length === 0 ? (
@@ -133,9 +151,11 @@ export default function OmniSavePage() {
           <strong>No saved links yet</strong>
           <p style={{ ...styles.muted, marginBottom: 0 }}>Links you save will appear here and remain on this desktop.</p>
         </div>
+      ) : visibleLinks.length === 0 ? (
+        <div style={{ ...styles.panel, textAlign: 'center', padding: 28 }}><p style={styles.muted}>No links match this filter.</p></div>
       ) : (
         <div style={{ display: 'grid', gap: 12 }}>
-          {links.map((link) => (
+          {visibleLinks.map((link) => (
             <article key={link.id} style={styles.panel}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap' }}>
                 <div style={{ minWidth: 0, flex: '1 1 420px' }}>
