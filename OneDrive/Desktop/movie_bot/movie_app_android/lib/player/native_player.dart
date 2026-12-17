@@ -115,9 +115,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       });
     });
     try {
-      // Retry with FFmpeg software decoding only when Android's hardware
-      // decoder cannot initialise this stream. Hardware decoding stays default.
-      await _player.setProperty('hwdec', 'no');
+      // Retry opening once after resetting the player. media_kit's public
+      // Player API does not expose mpv's setProperty method here.
       await _player.stop();
       await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
       if (!mounted || attempt != _openAttempt) return;
@@ -731,7 +730,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                     ),
                   ),
                 ),
-                child: Video(                child: Video(
+                child: Video(
                   controller: _video,
                   fit: _videoFit,
                   controls: MaterialVideoControls,
