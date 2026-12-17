@@ -31,7 +31,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     bufferSize: 64 * 1024 * 1024,
     title: 'NightFlix',
   ));
-  late final VideoController _video = VideoController(_player);
+  late VideoController _video = VideoController(_player);
   final List<StreamSubscription> _subs = [];
   bool _buffering = true;
   String? _error;
@@ -117,7 +117,23 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     try {
       // Retry with FFmpeg software decoding only when Android's hardware
       // decoder cannot initialise this stream. Hardware decoding stays default.
-      await _player.setProperty('hwdec', 'no');
+      // Recreate the video output with media_kit's supported configuration
+      // API. Player itself does not expose mpv's setProperty method.
+      try {
+        final oldOutput = await _video.platform.future;
+        oldOutput.dispose();
+      } catch (_) {
+        // The first video output may not have finished initializing.
+      }
+      _video = VideoController(
+        _player,
+        configuration: const VideoControllerConfiguration(
+          hwdec: 'no',
+          enableHardwareAcceleration: false,
+        ),
+      );
+      if (mounted) setState(() {});
+      await _video.platform.future;
       await _player.stop();
       await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
       if (!mounted || attempt != _openAttempt) return;
