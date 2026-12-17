@@ -23,7 +23,7 @@ class FakeResolver implements MovieSourceResolver {
 
 void main() {
   group('UnifiedMovieSourceManager', () {
-    test('searches registered providers and removes duplicate titles', () async {
+    test('searches registered providers and preserves provider choices', () async {
       final first = FakeResolver('first', [
         const MovieCandidate(id: '1', title: 'Example Film', source: 'first'),
       ]);
@@ -38,7 +38,7 @@ void main() {
       final results = await manager.search(' example ');
 
       expect(results.map((item) => item.title),
-          ['Example Film', 'Another Film']);
+          ['Example Film', 'Example Film', 'Another Film']);
       expect(manager.registeredSourceIds, ['first', 'second']);
     });
 
