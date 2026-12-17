@@ -241,15 +241,10 @@ class LocalBackend {
         // The app plays through its native player, which decodes every codec
         return _json(req, {'available': false, 'native': true});
       case 'GET /api/omnisave/options':
-        String? opt(String k) => (p[k] == null || '${p[k]}'.isEmpty) ? null : '${p[k]}';
-        final o = await sources.omniOptions('${p['title'] ?? ''}',
-            season: int.tryParse('${p['season']}') ?? 1,
-            episode: int.tryParse('${p['episode']}') ?? 1,
-            year: opt('year'),
-            kind: opt('kind'),
-            subject: opt('subject'),
-            detailPath: opt('detailPath'));
-        return _json(req, o ?? {'status': 'not_found', 'downloads': [], 'captions': [], 'seasons': [], 'dubs': []});
+        return _json(req, {
+          'status': 'error',
+          'message': 'Provider extraction is disabled. Save the website URL in OmniSave instead.',
+        }, status: 410);
       case 'GET /api/episodeSources':
         final id = '${p['imdb_id'] ?? ''}';
         final s = int.tryParse('${p['season']}'), e = int.tryParse('${p['episode']}');
