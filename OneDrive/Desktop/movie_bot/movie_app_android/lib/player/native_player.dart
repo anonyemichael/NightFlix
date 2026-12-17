@@ -653,6 +653,58 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
             Positioned.fill(
               child: Theme(
                 data: ThemeData.dark().copyWith(
+                  scaffoldBackgroundColor: const Color(0xFF08090D),
+                  colorScheme: const ColorScheme.dark(
+                    primary: Color(0xFF9B7BFF),
+                    secondary: Color(0xFFB9A5FF),
+                    surface: Color(0xFF171A23),
+                  ),
+                  dialogTheme: DialogThemeData(
+                    backgroundColor: const Color(0xFF171A23),
+                    surfaceTintColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      side: const BorderSide(color: Color(0x2A9B7BFF)),
+                    ),
+                    titleTextStyle: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                    contentTextStyle: const TextStyle(color: Color(0xFFD2D0DC), fontSize: 14),
+                  ),
+                  bottomSheetTheme: const BottomSheetThemeData(
+                    backgroundColor: Color(0xFF13161E),
+                    modalBackgroundColor: Color(0xFF13161E),
+                    surfaceTintColor: Colors.transparent,
+                    showDragHandle: true,
+                    dragHandleColor: Color(0xFF9B7BFF),
+                    modalElevation: 20,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+                      side: BorderSide(color: Color(0x229B7BFF)),
+                    ),
+                  ),
+                  snackBarTheme: SnackBarThemeData(
+                    backgroundColor: const Color(0xFF202331),
+                    contentTextStyle: const TextStyle(color: Colors.white),
+                    behavior: SnackBarBehavior.floating,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  listTileTheme: const ListTileThemeData(
+                    iconColor: Color(0xFFB9A5FF),
+                    textColor: Colors.white,
+                    minVerticalPadding: 10,
+                  ),
+                  inputDecorationTheme: InputDecorationTheme(
+                    filled: true,
+                    fillColor: const Color(0xFF0E1017),
+                    hintStyle: const TextStyle(color: Color(0xFF85899A)),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Color(0x333B3F50)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Color(0xFF9B7BFF), width: 1.5),
+                    ),
+                  ),
                   iconTheme: const IconThemeData(color: Colors.white, size: 25),
                   iconButtonTheme: IconButtonThemeData(
                     style: IconButton.styleFrom(
@@ -667,7 +719,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                     ),
                   ),
                 ),
-                child: Video(
+                child: Video(                child: Video(
                   controller: _video,
                   fit: _videoFit,
                   controls: MaterialVideoControls,
