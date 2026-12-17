@@ -6,6 +6,8 @@ void main() {
     final result = OmniSaveProvider.recognize('https://hianime123.me/watch/example?id=12#player');
     expect(result?['providerId'], 'hianime');
     expect(result?['providerHomepage'], 'https://hianime123.me/');
+    expect(result?['host'], 'hianime123.me');
+    expect(result?['status'], 'saved');
     expect(result?['url'], 'https://hianime123.me/watch/example?id=12#player');
     expect(result?['normalizedUrl'], 'https://hianime123.me/watch/example?id=12');
   });
@@ -14,6 +16,17 @@ void main() {
     final result = OmniSaveProvider.recognize('https://netnaijafilm.run/');
     expect(result?['providerId'], 'netnaija');
     expect(result?['providerHomepage'], 'https://netnaijafilm.run/');
+  });
+
+  test('normalizes empty paths consistently with the desktop contract', () {
+    final result = OmniSaveProvider.recognize('HTTPS://EXAMPLE.COM');
+    expect(result?['normalizedUrl'], 'https://example.com/');
+    expect(result?['host'], 'example.com');
+  });
+
+  test('rejects URLs with whitespace or excessive length', () {
+    expect(OmniSaveProvider.recognize('https://exa mple.com'), isNull);
+    expect(OmniSaveProvider.recognize('https://example.com/${'x' * 4100}'), isNull);
   });
 
   test('recognizes ordinary HTTPS links without mislabelling them', () {
