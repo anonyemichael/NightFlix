@@ -46,6 +46,7 @@ def _validate_url(value):
         if parsed.username is not None or parsed.password is not None:
             raise ValueError("embedded credentials")
         host = host.encode("idna").decode("ascii").lower().rstrip(".")
+        port = parsed.port  # Accessing this also rejects malformed port values.
         if host in ("localhost",) or host.endswith(".localhost") or host.endswith(".local"):
             raise ValueError("local host")
         try:
@@ -55,7 +56,16 @@ def _validate_url(value):
         except ValueError as exc:
             if str(exc) == "non-public address":
                 raise
-        return value, host
+        scheme = parsed.scheme.lower()
+        default_port = 80 if scheme == "http" else 443
+        authority = f"[{host}]" if ":" in host else host
+        if port is not None and port != default_port:
+            authority = f"{authority}:{port}"
+        path = parsed.path or "/"
+        normalized = f"{scheme}://{authority}{path}"
+        if parsed.query:
+            normalized += f"?{parsed.query}"
+        return value, host, normalized
     except (ValueError, UnicodeError):
         raise HTTPException(400, "URL must use HTTP(S), contain no credentials, and must not target a local or private host.")
 
@@ -85,20 +95,20 @@ def list_saved_links():
 
 @router.post("/api/omnisave/links")
 def create_saved_link(payload: dict = Body(...)):
-    url, host = _validate_url(payload.get("url"))
+    url, host, normalized = _validate_url(payload.get("url"))
     title = str(payload.get("title") or "").strip()[:_MAX_TITLE]
     notes = str(payload.get("notes") or "").strip()[:_MAX_NOTES]
     provider_id, provider_name = _provider(host)
     now = _now()
     item = {
-        "id": str(uuid.uuid4()), "url": url, "host": host,
+        "id": str(uuid.uuid4()), "url": url, "normalizedUrl": normalized, "host": host,
         "providerId": provider_id, "providerName": provider_name,
         "title": title, "notes": notes, "status": "external_only",
         "createdAt": now, "updatedAt": now,
     }
     with _LOCK:
         items = _read()
-        if any(x.get("url") == url for x in items):
+        if any(x.get("normalizedUrl") or x.get("url") == normalized for x in items):
             raise HTTPException(409, "This URL is already saved.")
         items.append(item)
         _write(items)
