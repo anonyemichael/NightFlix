@@ -335,7 +335,7 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
                 Row(children: [
                   const Expanded(child: Text('SAVED LINKS',
                     style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1.2))),
-                  Text('\${_visibleLinks.length} / \${_links.length}', style: const TextStyle(color: muted, fontSize: 12)),
+                  Text('${_visibleLinks.length} / ${_links.length}', style: const TextStyle(color: muted, fontSize: 12)),
                 ]),
                 const SizedBox(height: 12),
                 if (_links.isEmpty)
