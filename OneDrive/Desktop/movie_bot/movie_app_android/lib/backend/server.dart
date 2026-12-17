@@ -7,7 +7,6 @@ import 'dart:io';
 import 'direct_transfer_manager.dart';
 import 'sandbox.dart';
 import 'sources.dart';
-import 'omnisave_store.dart';
 
 typedef PlayCallback = void Function(String url, String title);
 
@@ -20,7 +19,6 @@ class LocalBackend {
   static const origin = 'http://127.0.0.1:$port';
 
   final Sources sources = Sources();
-  final OmniSaveStore _omniSaveStore = OmniSaveStore();
   final DirectTransferManager directTransfers = DirectTransferManager();
   final PlayCallback onPlayNative;
   HttpServer? _server;
@@ -53,7 +51,7 @@ class LocalBackend {
     if (o != null && _allowedOrigin.hasMatch(o)) {
       req.response.headers
         ..set('Access-Control-Allow-Origin', o)
-        ..set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, HEAD, OPTIONS')
+        ..set('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS')
         ..set('Access-Control-Allow-Headers', 'Content-Type, Range')
         ..set('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
     }
@@ -74,7 +72,7 @@ class LocalBackend {
 
   Future<Map<String, dynamic>> _body(HttpRequest req) async {
     final q = Map<String, dynamic>.from(req.uri.queryParameters);
-    if (req.method == 'POST' || req.method == 'PATCH' || req.method == 'PUT') {
+    if (req.method == 'POST') {
       try {
         final raw = await utf8.decoder.bind(req).join();
         if (raw.isNotEmpty) {
@@ -94,33 +92,12 @@ class LocalBackend {
       return req.response.close();
     }
     // Writes from any other web page are refused (CORS alone doesn't stop form posts)
-    if ((req.method == 'POST' || req.method == 'PATCH' || req.method == 'DELETE' || req.method == 'PUT') && o != null && o != 'null' && !_allowedOrigin.hasMatch(o)) {
+    if (req.method == 'POST' && o != null && o != 'null' && !_allowedOrigin.hasMatch(o)) {
       return _json(req, {'status': 'error', 'message': 'Forbidden origin'}, status: 403);
     }
     final path = req.uri.path;
     final p = await _body(req);
 
-    if (path == '/api/omnisave/links') {
-      if (req.method == 'GET') {
-        return _json(req, {'status': 'success', 'links': await _omniSaveStore.list()});
-      }
-      if (req.method == 'POST') {
-        final result = await _omniSaveStore.create(p);
-        return _json(req, result, status: (result['code'] as int?) ?? 200);
-      }
-    }
-    if (path.startsWith('/api/omnisave/links/')) {
-      final id = Uri.decodeComponent(path.substring('/api/omnisave/links/'.length));
-      if (id.isEmpty || id.contains('/')) return _json(req, {'status': 'error', 'message': 'Invalid saved-link ID.'}, status: 400);
-      if (req.method == 'PATCH') {
-        final result = await _omniSaveStore.update(id, p);
-        return _json(req, result, status: (result['code'] as int?) ?? 200);
-      }
-      if (req.method == 'DELETE') {
-        final result = await _omniSaveStore.delete(id);
-        return _json(req, result, status: (result['code'] as int?) ?? 200);
-      }
-    }
     if (path.startsWith('/api/stream_file/')) return _streamFile(req, Uri.decodeComponent(path.substring('/api/stream_file/'.length)));
     if (path == '/api/trending') {
       return _json(req, await sources.tmdbTrending(
@@ -241,10 +218,15 @@ class LocalBackend {
         // The app plays through its native player, which decodes every codec
         return _json(req, {'available': false, 'native': true});
       case 'GET /api/omnisave/options':
-        return _json(req, {
-          'status': 'error',
-          'message': 'Provider extraction is disabled. Save the website URL in OmniSave instead.',
-        }, status: 410);
+        String? opt(String k) => (p[k] == null || '${p[k]}'.isEmpty) ? null : '${p[k]}';
+        final o = await sources.omniOptions('${p['title'] ?? ''}',
+            season: int.tryParse('${p['season']}') ?? 1,
+            episode: int.tryParse('${p['episode']}') ?? 1,
+            year: opt('year'),
+            kind: opt('kind'),
+            subject: opt('subject'),
+            detailPath: opt('detailPath'));
+        return _json(req, o ?? {'status': 'not_found', 'downloads': [], 'captions': [], 'seasons': [], 'dubs': []});
       case 'GET /api/episodeSources':
         final id = '${p['imdb_id'] ?? ''}';
         final s = int.tryParse('${p['season']}'), e = int.tryParse('${p['episode']}');
