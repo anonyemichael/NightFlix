@@ -4,13 +4,13 @@ import 'dart:io';
 /// Loopback address of the in-app backend started in lib/backend/server.dart.
 const apiBase = 'http://127.0.0.1:8000/api';
 
-typedef ApiRequest = Future<Map<String, dynamic>> Function(String path, {Map<String, dynamic>? body, String method});
+typedef ApiRequest = Future<Map<String, dynamic>> Function(String path, {Map<String, dynamic>? body, String? method});
 
-Future<Map<String, dynamic>> apiRequest(String path, {Map<String, dynamic>? body, String method = 'GET'}) async {
+Future<Map<String, dynamic>> apiRequest(String path, {Map<String, dynamic>? body, String? method}) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   try {
     final uri = Uri.parse(apiBase + path);
-    final req = await client.openUrl(method, uri);
+    final req = await client.openUrl(method ?? (body == null ? 'GET' : 'POST'), uri);
     if (body != null) {
       req.headers.contentType = ContentType.json;
       req.write(jsonEncode(body));
