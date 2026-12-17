@@ -64,7 +64,8 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: panel,
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Padding(
         padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.viewInsetsOf(sheetContext).bottom + 24),
         child: Form(
           key: formKey,
@@ -78,6 +79,7 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
               controller: url,
               autofocus: true,
               keyboardType: TextInputType.url,
+              onChanged: (_) => setSheetState(() {}),
               decoration: const InputDecoration(labelText: 'Website URL', hintText: 'https://…', prefixIcon: Icon(Icons.link_rounded)),
               validator: (value) {
                 final uri = Uri.tryParse((value ?? '').trim());
@@ -87,6 +89,8 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
                 return null;
               },
             ),
+            const SizedBox(height: 7),
+            Text('Detected source: ${_providerName(url.text)}', style: const TextStyle(color: redSoft, fontSize: 11, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             TextFormField(controller: title, decoration: const InputDecoration(labelText: 'Title (optional)', prefixIcon: Icon(Icons.title_rounded))),
             const SizedBox(height: 10),
@@ -100,6 +104,7 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
             )),
           ]),
         ),
+      ),
       ),
     );
     if (accepted == true) {
@@ -181,6 +186,13 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
     if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (mounted) _toast('Could not open this link');
     }
+  }
+
+  String _providerName(String value) {
+    final host = Uri.tryParse(value.trim())?.host.toLowerCase() ?? '';
+    if (host == 'hianime123.me' || host.endsWith('.hianime123.me')) return 'HiAnime';
+    if (host == 'netnaijafilm.run' || host.endsWith('.netnaijafilm.run')) return 'NetNaija';
+    return host.isEmpty ? 'Paste a link to detect its source' : 'External link';
   }
 
   void _toast(String message) {
