@@ -44,7 +44,7 @@
 | Torrentio source discovery | Implemented | Android and desktop Torrentio call paths exist |
 | Existing OmniSave options | Partially implemented | Android and desktop query the existing OmniSave API; this is not the same as a saved-link library |
 | Provider registry | Partially implemented, now connected | Registry endpoint mounted; canonical homepages and save/open capabilities are recorded |
-| HiAnime / NetNaija saved-link handling | Implemented on Android and desktop | Provider recognition, persistent save, edit, delete, duplicate prevention and external open; Android uses SharedPreferences and desktop uses a local JSON store |
+| HiAnime / NetNaija saved-link handling | Implemented locally on Android and desktop | Both clients persist, edit, delete, de-duplicate, search/filter and open links; record fields now align (`id`, URL/normalized URL, provider identity/homepage, host, title, notes, created time, status). Stores remain device-local, not synced. |
 | HiAnime / NetNaija direct provider playback | Not implemented | No verified documented/authorized provider API has been established; no stream extraction is implemented |
 | Android player | Implemented with a repaired fallback | media_kit player lifecycle exists; fallback now uses supported VideoControllerConfiguration rather than Player.setProperty |
 | Android download queue | Implemented | Local transfer/torrent queue and controls exist; interruption/resume behavior still needs dedicated tests |
@@ -52,7 +52,7 @@
 | Cloud Seedbox on desktop | Partially implemented | Python backend has configured URL, status probe, queue handoff and circuit breaker; auth/ownership and job lifecycle need audit |
 | Android folder selection | Incomplete | choose-folder route returns an unsupported response; downloads use app-managed Download/NightFlix location |
 | Library / My List | Implemented locally | SharedPreferences-based My List exists; OmniSave links are stored separately |
-| Cross-client saved-link sync | Not implemented | Android and desktop currently keep separate local stores; no authenticated shared account service is configured |
+| Cross-client saved-link sync | Not implemented | Android SharedPreferences and desktop backend JSON store are separate local stores; no authenticated shared account service is configured |
 | Security / privacy review | Incomplete | Local-only desktop origin protection exists; user-scoped cloud and shared records need deeper verification |
 
 ## 4. Corrections made during the audit
@@ -63,7 +63,7 @@
 4. Added an Android OmniSave screen with persistent local saved links, source recognition, duplicate detection, edit/delete and external opening.
 5. Added matching desktop saved-link CRUD endpoints backed by an atomic local JSON store and a desktop OmniSave page.
 6. Removed the metadata-only provider scraper, its API endpoint and its scraper-only tests.
-7. Added provider-recognition and saved-link persistence tests for canonical HiAnime and NetNaija homepages.
+7. Added provider-recognition, URL-normalization, URL-validation and saved-link persistence tests for canonical HiAnime and NetNaija homepages.
 8. Added canonical homepage URLs and active `save_link` / `open_external` capabilities to the provider registry.
 9. Mounted the provider registry router in the desktop FastAPI application.
 10. Fixed Python test discovery/import configuration and added registry/store test suites.
@@ -78,20 +78,20 @@ Canonical provider entry points:
 
 The submitted URL is stored separately from the provider homepage. Current implemented actions are saving, editing, deleting, recognizing and opening a saved link. Search, stream extraction, playback handoff and downloads are not advertised as active capabilities. The plan requires documented authorization and permitted content before enabling deeper provider adapters.
 
-## 6. Baseline verification
+## 6. Verification
 
 A GitHub Actions run on the working branch completed successfully for:
 - Python backend tests.
 - Android static analysis and Flutter tests.
 - Download-engine tests.
 
-The latest GitHub Actions run completed successfully: desktop frontend production build, Python backend tests, Android static analysis and Flutter tests, and download-engine tests all passed.
+The previous full GitHub Actions run passed all four jobs. The latest contract/search changes are being re-tested; do not treat them as green until that run completes.
 
 No APK was built. No merge or GitHub release was performed.
 
 ## 7. Remaining phase gates
 
-1. Finish Phase 1: verify Android/desktop saved-link parity; add cross-client sync only after an authenticated account/ownership path is available.
+1. Phase 1 local saved-link flows and schema parity are implemented; verify on physical Android/desktop. Cross-client sync remains separate work requiring an authenticated account/ownership path.
 2. Finish Phase 2: add only documented and authorized provider adapters; keep unverified capabilities disabled.
 3. Repair Cloud Seedbox status/job APIs and Android integration.
 4. Implement Android Storage Access Framework folder selection with persisted URI grants and actual download-engine URI support.
