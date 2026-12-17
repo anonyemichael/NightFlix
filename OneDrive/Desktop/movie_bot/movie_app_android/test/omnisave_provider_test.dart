@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/backend/omnisave_provider.dart';
+import 'package:movie_app_android/backend/omnisave_provider.dart';
 
 void main() {
   test('recognizes HiAnime using its canonical homepage and preserves submitted link', () {
