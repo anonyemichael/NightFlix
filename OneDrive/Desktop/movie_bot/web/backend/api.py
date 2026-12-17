@@ -71,10 +71,12 @@ async def _block_foreign_writes(request: Request, call_next):
 app.add_middleware(GZipMiddleware, minimum_size=2048)
 
 def sslctx():
-    c = ssl.create_default_context()
-    c.check_hostname = False
-    c.verify_mode = ssl.CERT_NONE
-    return c
+    """Return a TLS context that verifies certificate chains and hostnames.
+
+    Do not disable verification for remote HTTPS requests: doing so makes
+    tracker-list and other HTTPS responses vulnerable to interception.
+    """
+    return ssl.create_default_context()
 
 
 BASE_DIR = Path(os.path.dirname(os.path.abspath(__file__))).parent.parent
