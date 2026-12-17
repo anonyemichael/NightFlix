@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 export default function OmniSavePage({ apiUrl, showToast }) {
   const [links, setLinks] = useState([]);
   const [query, setQuery] = useState('');
+  const [providerFilter, setProviderFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -27,10 +28,12 @@ export default function OmniSavePage({ apiUrl, showToast }) {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return links;
-    return links.filter(item =>
-      [item.title, item.providerName, item.host, item.url, item.notes].join(' ').toLowerCase().includes(q)
-    );
-  }, [links, query]);
+    return links.filter(item => {
+      const sourceMatches = providerFilter === 'all' || item.providerId === providerFilter;
+      const textMatches = !q || [item.title, item.providerName, item.host, item.url, item.notes].join(' ').toLowerCase().includes(q);
+      return sourceMatches && textMatches;
+    });
+  }, [links, query, providerFilter]);
 
   const addLink = async () => {
     const url = window.prompt('Paste a website URL to save:');
@@ -106,6 +109,22 @@ export default function OmniSavePage({ apiUrl, showToast }) {
       <div style={{ background: 'linear-gradient(120deg,#241b3b,#15151f)', border: '1px solid #ffffff14', borderRadius: 18, padding: 18, marginBottom: 20 }}>
         <strong style={{ display: 'block', marginBottom: 5 }}>External links only</strong>
         <span style={{ color: '#b5b5c4', fontSize: 13 }}>NightFlix stores the URL and your notes. It does not extract streams or download options from these sites.</span>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+        {[
+          ['all', 'All sources'],
+          ['hianime', 'HiAnime'],
+          ['netnaija', 'NetNaija'],
+          ['external', 'Other']
+        ].map(([id, label]) => (
+          <button key={id} onClick={() => setProviderFilter(id)}
+            style={{ borderRadius: 22, padding: '8px 13px', border: providerFilter === id ? '1px solid #a78bfa' : '1px solid #ffffff20',
+              background: providerFilter === id ? '#8b5cf633' : '#15151f', color: providerFilter === id ? '#ddd6fe' : '#a1a1aa',
+              fontWeight: 750, cursor: 'pointer', fontSize: 12 }}>
+            {label}
+          </button>
+        ))}
       </div>
 
       <div style={{ display: 'flex', gap: 10, marginBottom: 20, flexWrap: 'wrap' }}>
