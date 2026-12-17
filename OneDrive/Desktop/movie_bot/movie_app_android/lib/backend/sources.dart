@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:movie_download_engine/movie_download_engine.dart';
 
 const _trackers = [
   'udp://tracker.opentrackr.org:1337/announce',
@@ -16,6 +17,24 @@ const _trackers = [
 ];
 
 class Sources {
+  // Single resolver registry shared by Android source discovery and playback.
+  final CompositeMovieResolver _sourceRegistry = CompositeMovieResolver();
+
+  List<String> get registeredSourceIds => _sourceRegistry.registeredSourceIds;
+
+  Future<List<MovieCandidate>> unifiedSearch(String query) =>
+      _sourceRegistry.search(query);
+
+  Future<MovieResolutionResult> unifiedResolve(
+    MovieCandidate candidate, {
+    int preferredResolution = 720,
+  }) =>
+      _sourceRegistry.resolve(
+        candidate,
+        preferredResolution: preferredResolution,
+      );
+
+
   final HttpClient _http = HttpClient()
     ..connectionTimeout = const Duration(seconds: 15)
     ..userAgent = 'Mozilla/5.0 (Linux; Android 14) NightFlix';
