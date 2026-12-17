@@ -552,8 +552,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
           ),
           PopupMenuButton<String>(
             tooltip: 'Player settings',
-            color: const Color(0xFF202532),
-            icon: const Icon(Icons.tune_rounded, color: Colors.white, size: 25),
+            color: const Color(0xFF191C28),
+            elevation: 18,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(color: Color(0x2A9B7BFF)),
+            ),
+            icon: const Icon(Icons.tune_rounded, color: Color(0xFFB9A5FF), size: 25),
             onSelected: (value) {
               switch (value) {
                 case 'video':
@@ -619,7 +624,21 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
           ),
           const Spacer(flex: 2),
         ],
-        bottomButtonBar: [MaterialPositionIndicator(), const Spacer()],
+        bottomButtonBar: [
+          MaterialPositionIndicator(),
+          const Spacer(),
+          IconButton(
+            tooltip: 'Audio tracks',
+            onPressed: _chooseAudio,
+            icon: const Icon(Icons.audio_file_rounded, color: Colors.white),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Subtitles',
+            onPressed: _chooseSubtitles,
+            icon: const Icon(Icons.subtitles_rounded, color: Colors.white),
+          ),
+        ],
       );
 
   @override
@@ -638,10 +657,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                   iconButtonTheme: IconButtonThemeData(
                     style: IconButton.styleFrom(
                       foregroundColor: Colors.white,
-                      backgroundColor: const Color(0x55202735),
-                      shape: const CircleBorder(),
+                      backgroundColor: const Color(0xDD171A23),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                        side: const BorderSide(color: Color(0x24FFFFFF)),
+                      ),
                       padding: const EdgeInsets.all(10),
-                      minimumSize: const Size(44, 44),
+                      minimumSize: const Size(46, 46),
                     ),
                   ),
                 ),
