@@ -34,7 +34,7 @@ class OmniSaveStore {
     try {
       final uri = Uri.parse(input.trim());
       final scheme = uri.scheme.toLowerCase();
-      final host = uri.host.toLowerCase().replaceFirst(RegExp(r'\\.$'), '');
+      final host = uri.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
       if (!{'http', 'https'}.contains(scheme) || host.isEmpty || uri.userInfo.isNotEmpty) return null;
       if (host == 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return null;
       if (RegExp(r'^(127\\.|10\\.|192\\.168\\.|169\\.254\\.)').hasMatch(host) ||
