@@ -29,7 +29,6 @@ if _backend_dir not in sys.path:
 
 from datetime import datetime, timezone
 
-from provider_metadata_scraper import fetch_metadata
 from provider_registry import router as provider_registry_router
 from saved_links_store import SavedLinksStore
 
@@ -3364,21 +3363,6 @@ def delete_saved_link(link_id: str):
         raise HTTPException(status_code=404, detail="Saved link not found.")
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail="Saved links storage is unavailable.") from exc
-
-
-@app.get("/api/providers/metadata")
-def provider_metadata_endpoint(url: str):
-    """Fetch descriptive metadata from an allowed public provider page only."""
-    try:
-        return fetch_metadata(url)
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc))
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail="Provider metadata request failed.") from exc
 
 
 @app.get("/api/omnisave/options")
