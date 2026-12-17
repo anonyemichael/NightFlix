@@ -4,6 +4,7 @@ class OmniSaveProvider {
 
   static Map<String, dynamic>? recognize(String input) {
     final raw = input.trim();
+    if (raw.isEmpty || raw.length > 4096 || raw.contains(RegExp(r'\\s'))) return null;
     final uri = Uri.tryParse(raw);
     if (uri == null || !uri.hasAuthority || uri.host.isEmpty) return null;
     final scheme = uri.scheme.toLowerCase();
@@ -15,7 +16,7 @@ class OmniSaveProvider {
       scheme: scheme,
       host: host,
       port: uri.hasPort ? uri.port : null,
-      path: uri.path,
+      path: uri.path.isEmpty ? '/' : uri.path,
       query: uri.hasQuery ? uri.query : null,
     ).toString();
     if (host == 'hianime123.me' || host.endsWith('.hianime123.me')) {
@@ -25,6 +26,7 @@ class OmniSaveProvider {
         'providerHomepage': hianimeHomepage,
         'host': host,
         'url': uri.toString(),
+        'status': 'saved',
         'normalizedUrl': normalized,
       };
     }
@@ -44,6 +46,7 @@ class OmniSaveProvider {
       'providerHomepage': '',
       'host': host,
       'url': uri.toString(),
+      'status': 'saved',
       'normalizedUrl': normalized,
     };
   }
