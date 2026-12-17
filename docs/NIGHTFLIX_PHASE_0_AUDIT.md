@@ -85,7 +85,7 @@ A GitHub Actions run on the working branch completed successfully for:
 - Android static analysis and Flutter tests.
 - Download-engine tests.
 
-A newer CI run now includes the desktop frontend build as well as backend, Android and download-engine checks. The desktop build and Python tests have passed in the latest run; Android analysis/tests and download-engine tests are still running.
+The latest GitHub Actions run completed successfully: desktop frontend production build, Python backend tests, Android static analysis and Flutter tests, and download-engine tests all passed.
 
 No APK was built. No merge or GitHub release was performed.
 
