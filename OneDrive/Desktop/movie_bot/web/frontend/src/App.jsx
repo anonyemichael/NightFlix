@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { VideoPlayer } from "./VideoPlayer";
 import DownloadsPage from "./DownloadsPage";
+import OmniSavePage from "./OmniSavePage";
 import { API_URL } from './api.js';
 import { useLibrary, removeFromHistory, toggleList, inList, lastWatched } from './library.js';
 import './index.css';
@@ -2445,6 +2446,7 @@ function App() {
         }, []);
 
         useEffect(() => {
+            if (['omnisave', 'downloads', 'search'].includes(activeTab)) return;
             let cat = 'movie';
             let genreStr = '';
             if (activeTab === 'series') cat = 'series';
@@ -2465,7 +2467,7 @@ function App() {
 
         useEffect(() => {
             // Don't rotate (and re-render App) while the hero is hidden or covered
-            const heroVisible = !selectedMovie && !activeStream && activeTab !== 'search' && activeTab !== 'downloads';
+            const heroVisible = !selectedMovie && !activeStream && activeTab !== 'search' && activeTab !== 'downloads' && activeTab !== 'omnisave';
             if (heroMovies.length <= 1 || !heroVisible) return;
             const interval = setInterval(() => {
                 if (!document.hidden) setHeroIndex(prev => (prev + 1) % heroMovies.length);
@@ -2627,6 +2629,13 @@ function App() {
                     <span>Trending</span>
                   </button>
                   <button
+                    className={`nav-pill-btn ${activeTab === 'omnisave' ? 'active' : ''}`}
+                    onClick={() => openTab('omnisave')}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 13.5 12 21l-8-7.5V4h8z"/><circle cx="8" cy="8" r="1"/></svg>
+                    <span>OmniSave</span>
+                  </button>
+                  <button
                     className={`nav-pill-btn ${activeTab === 'downloads' ? 'active' : ''}`}
                     onClick={() => openTab('downloads')}
                   >
@@ -2746,8 +2755,9 @@ function App() {
                 onPlay={(stream) => setActiveStream(stream)}
               />
             )}
+            {activeTab === 'omnisave' && <OmniSavePage apiUrl={API_URL} showToast={showToast} />}
 
-            <div style={{ display: activeTab !== 'search' && activeTab !== 'downloads' ? 'block' : 'none' }}>
+            <div style={{ display: activeTab !== 'search' && activeTab !== 'downloads' && activeTab !== 'omnisave' ? 'block' : 'none' }}>
               <React.Fragment>
                 {heroMovies.length > 0 ? (
                   <div className="hero" style={{position:'relative', height:'80vh', overflow:'hidden'}}>
@@ -2892,6 +2902,14 @@ function App() {
               >
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
                 <span>Trending</span>
+              </button>
+              <button
+                className={`mobile-nav-item ${activeTab === 'omnisave' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('omnisave'); window.scrollTo(0,0); }}
+                aria-label="OmniSave"
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 13.5 12 21l-8-7.5V4h8z"/><circle cx="8" cy="8" r="1"/></svg>
+                <span>OmniSave</span>
               </button>
               <button
                 className={`mobile-nav-item ${activeTab === 'downloads' ? 'active' : ''}`}
