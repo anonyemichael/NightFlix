@@ -29,6 +29,13 @@ void main() {
     expect(OmniSaveProvider.recognize('https://example.com/' + List.filled(4100, 'x').join()), isNull);
   });
 
+  test('recognizes provider subdomains and normalizes trailing dots', () {
+    final result = OmniSaveProvider.recognize('https://WWW.HIANIME123.ME./');
+    expect(result?['providerId'], 'hianime');
+    expect(result?['host'], 'www.hianime123.me');
+    expect(result?['status'], 'saved');
+  });
+
   test('recognizes ordinary HTTPS links without mislabelling them', () {
     final result = OmniSaveProvider.recognize('https://example.com/item');
     expect(result?['providerId'], 'external');
