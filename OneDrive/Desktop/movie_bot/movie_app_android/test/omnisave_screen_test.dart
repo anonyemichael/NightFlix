@@ -31,11 +31,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(const MaterialApp(home: OmniSaveScreen()));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Saved homepage').first,
-      240,
-      scrollable: find.byType(ListView).first,
-    );
+    await tester.pumpAndSettle();
     expect(find.text('Saved homepage'), findsWidgets);
   });
 
