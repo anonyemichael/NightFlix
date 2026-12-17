@@ -44,7 +44,7 @@
 | Torrentio source discovery | Implemented | Android and desktop Torrentio call paths exist |
 | Existing OmniSave options | Partially implemented | Android and desktop query the existing OmniSave API; this is not the same as a saved-link library |
 | Provider registry | Partially implemented, now connected | Registry endpoint mounted; canonical homepages and save/open capabilities are recorded |
-| HiAnime / NetNaija saved-link handling | Implemented locally on Android and desktop | Both clients persist, edit, delete, de-duplicate, search/filter and open links; record fields now align (`id`, URL/normalized URL, provider identity/homepage, host, title, notes, created time, status). Stores remain device-local, not synced. |
+| HiAnime / NetNaija saved-link handling | Implemented locally on Android and desktop | Both clients persist, edit, delete, de-duplicate, search/filter and open links plus canonical provider homepages; record fields align (`id`, URL/normalized URL, provider identity/homepage, host, title, notes, created time, status). Stores remain device-local, not synced. |
 | HiAnime / NetNaija direct provider playback | Not implemented | No verified documented/authorized provider API has been established; no stream extraction is implemented |
 | Android player | Implemented with a repaired fallback | media_kit player lifecycle exists; fallback now uses supported VideoControllerConfiguration rather than Player.setProperty |
 | Android download queue | Implemented | Local transfer/torrent queue and controls exist; interruption/resume behavior still needs dedicated tests |
@@ -53,7 +53,7 @@
 | Android folder selection | Incomplete | choose-folder route returns an unsupported response; downloads use app-managed Download/NightFlix location |
 | Library / My List | Implemented locally | SharedPreferences-based My List exists; OmniSave links are stored separately |
 | Cross-client saved-link sync | Not implemented | Android SharedPreferences and desktop backend JSON store are separate local stores; no authenticated shared account service is configured |
-| Security / privacy review | Incomplete | Local-only desktop origin protection exists; user-scoped cloud and shared records need deeper verification |
+| Security / privacy review | In progress | Saved-link desktop API now rejects non-loopback callers because its JSON store is device-local; authenticated cloud ownership and broader endpoint review remain |
 
 ## 4. Corrections made during the audit
 
@@ -67,8 +67,8 @@
 8. Added canonical homepage URLs and active `save_link` / `open_external` capabilities to the provider registry.
 9. Mounted the provider registry router in the desktop FastAPI application.
 10. Fixed Python test discovery/import configuration and added registry/store test suites.
-11. Corrected the Android Cloud Seedbox endpoint to report `not_configured` rather than falsely claiming the service is offline.
-12. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
+11. Corrected the Android Cloud Seedbox endpoint to report `not_configured` rather than falsely claiming the service is offline.\n12. Restricted the desktop device-local saved-links API to loopback clients so a hosted backend cannot expose one shared JSON file to remote users.\n13. Added Android player lifecycle handling to save progress on background transitions and pause playback when the app is paused.
+14. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
 
 ## 5. Provider boundary
 
@@ -85,7 +85,7 @@ A GitHub Actions run on the working branch completed successfully for:
 - Android static analysis and Flutter tests.
 - Download-engine tests.
 
-The previous full GitHub Actions run passed all four jobs. The latest contract/search changes are being re-tested; do not treat them as green until that run completes.
+A full run passed all four jobs before the latest UI/player changes. A newer run has passed Python backend tests and the desktop production build; Android and download-engine jobs are still running. Earlier Android runs exposed a widget-test viewport assumption; the test now scrolls to the record before asserting visibility. The latest player-lifecycle change is queued for a separate run.
 
 No APK was built. No merge or GitHub release was performed.
 
