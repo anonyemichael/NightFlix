@@ -31,6 +31,7 @@ from datetime import datetime, timezone
 
 from provider_metadata_scraper import fetch_metadata
 from provider_registry import router as provider_registry_router
+from saved_links_store import SavedLinksStore
 
 try:
     from senpwai_integration import get_senpwai_direct_links
@@ -124,6 +125,7 @@ TRACKERS_URL = "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers
 TRACKERS_MAX_AGE = 24 * 3600
 BT_LISTEN_PORT = 51413
 os.makedirs(ARIA2_STATE_DIR, exist_ok=True)
+SAVED_LINKS_STORE = SavedLinksStore(ARIA2_STATE_DIR / "saved_links.json")
 if not ARIA2_SESSION.exists():
     ARIA2_SESSION.touch()
 
@@ -3319,6 +3321,50 @@ def fetch_omnisave_options(title: str, season: int = 1, episode: int = 1, year=N
     except Exception as e:
         print(f"OmniSave search/download error: {e}")
         return None
+
+@app.get("/api/saved-links")
+def list_saved_links():
+    return {"status": "success", "links": SAVED_LINKS_STORE.list()}
+
+
+@app.post("/api/saved-links")
+async def create_saved_link(request: Request):
+    try:
+        payload = await request.json()
+        link = SAVED_LINKS_STORE.create(payload)
+        return JSONResponse({"status": "success", "link": link}, status_code=201)
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail="Saved links storage is unavailable.") from exc
+
+
+@app.patch("/api/saved-links/{link_id}")
+async def update_saved_link(link_id: str, request: Request):
+    try:
+        payload = await request.json()
+        link = SAVED_LINKS_STORE.update(link_id, payload)
+        return {"status": "success", "link": link}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Saved link not found.")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail="Saved links storage is unavailable.") from exc
+
+
+@app.delete("/api/saved-links/{link_id}")
+def delete_saved_link(link_id: str):
+    try:
+        SAVED_LINKS_STORE.delete(link_id)
+        return {"status": "success", "deleted": True}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Saved link not found.")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail="Saved links storage is unavailable.") from exc
+
 
 @app.get("/api/providers/metadata")
 def provider_metadata_endpoint(url: str):
