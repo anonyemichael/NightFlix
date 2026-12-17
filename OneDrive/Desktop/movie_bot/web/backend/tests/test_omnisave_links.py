@@ -55,7 +55,7 @@ class OmniSaveLinksTests(unittest.TestCase):
         self.assertEqual(created["normalizedUrl"], "https://netnaijafilm.run/watch/one")
 
         with self.assertRaises(HTTPException) as duplicate:
-            links.create_saved_link({"url": "https://netnaijafilm.run/watch/one"})
+            links.create_saved_link({"url": "https://www.netnaijafilm.run/watch/one"})
         self.assertEqual(duplicate.exception.status_code, 409)
 
         updated = links.update_saved_link(created["id"], {"title": "Updated"})["link"]
