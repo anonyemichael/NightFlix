@@ -25,7 +25,7 @@ class NativePlayerPage extends StatefulWidget {
   State<NativePlayerPage> createState() => _NativePlayerPageState();
 }
 
-class _NativePlayerPageState extends State<NativePlayerPage> {
+class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBindingObserver {
   static const accent = Color(0xFF8B6CFF);
   late final Player _player = Player(configuration: const PlayerConfiguration(
     bufferSize: 64 * 1024 * 1024,
@@ -61,6 +61,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _subs.add(_player.stream.buffering.listen((b) {
@@ -277,7 +278,22 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _saveProgress(_player.state.position);
+    }
+    if (state == AppLifecycleState.paused && _player.state.playing) {
+      _player.pause();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveProgress(_player.state.position);
     _startupTimer?.cancel();
     _sleepTimer?.cancel();
     for (final s in _subs) {
