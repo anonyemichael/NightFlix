@@ -4,7 +4,7 @@ class OmniSaveProvider {
 
   static Map<String, dynamic>? recognize(String input) {
     final raw = input.trim();
-    if (raw.isEmpty || raw.length > 4096 || raw.contains(RegExp(r'\\s'))) return null;
+    if (raw.isEmpty || raw.length > 4096 || raw.contains(RegExp(r'\s'))) return null;
     final uri = Uri.tryParse(raw);
     if (uri == null || !uri.hasAuthority || uri.host.isEmpty) return null;
     final scheme = uri.scheme.toLowerCase();
@@ -37,6 +37,7 @@ class OmniSaveProvider {
         'providerHomepage': netnaijaHomepage,
         'host': host,
         'url': uri.toString(),
+        'status': 'saved',
         'normalizedUrl': normalized,
       };
     }
