@@ -1,0 +1,175 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { API_URL } from './api.js';
+
+const styles = {
+  page: { maxWidth: 1120, margin: '0 auto', padding: '34px 24px 90px', color: '#f5f3fa' },
+  heading: { fontSize: 28, fontWeight: 900, margin: '0 0 8px' },
+  muted: { color: '#a9b1bf', lineHeight: 1.5 },
+  panel: { background: '#12121c', border: '1px solid #292638', borderRadius: 18, padding: 20 },
+  input: { width: '100%', boxSizing: 'border-box', border: '1px solid #39344a', borderRadius: 12, padding: '13px 14px', background: '#090a12', color: '#fff', outline: 'none' },
+  button: { border: 0, borderRadius: 12, padding: '12px 16px', background: '#8b6cff', color: '#fff', fontWeight: 800, cursor: 'pointer' },
+  secondary: { border: '1px solid #4a455a', borderRadius: 10, padding: '8px 12px', background: 'transparent', color: '#eee', cursor: 'pointer' },
+};
+
+export default function OmniSavePage() {
+  const [links, setLinks] = useState([]);
+  const [url, setUrl] = useState('');
+  const [title, setTitle] = useState('');
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(API_URL + '/saved-links');
+      const data = await response.json();
+      if (!response.ok || data.status !== 'success') throw new Error(data.detail || 'Could not load saved links.');
+      setLinks(Array.isArray(data.links) ? data.links : []);
+      setError('');
+    } catch (err) {
+      setError(err.message || 'Could not connect to the NightFlix backend.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const save = async (event) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const response = await fetch(API_URL + '/saved-links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, title, notes }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not save this link.');
+      setLinks((current) => [data.link, ...current]);
+      setUrl('');
+      setTitle('');
+      setNotes('');
+    } catch (err) {
+      setError(err.message || 'Could not save this link.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const update = async (event) => {
+    event.preventDefault();
+    if (!editing) return;
+    try {
+      const response = await fetch(API_URL + '/saved-links/' + encodeURIComponent(editing.id), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: editing.title, notes: editing.notes }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not update this link.');
+      setLinks((current) => current.map((item) => item.id === editing.id ? data.link : item));
+      setEditing(null);
+      setError('');
+    } catch (err) {
+      setError(err.message || 'Could not update this link.');
+    }
+  };
+
+  const remove = async (link) => {
+    if (!window.confirm('Delete this saved link from this desktop?')) return;
+    try {
+      const response = await fetch(API_URL + '/saved-links/' + encodeURIComponent(link.id), { method: 'DELETE' });
+      const data = await response.json();
+      if (!response.ok || data.deleted !== true) throw new Error(data.detail || 'Could not delete this link.');
+      setLinks((current) => current.filter((item) => item.id !== link.id));
+      setError('');
+    } catch (err) {
+      setError(err.message || 'Could not delete this link.');
+    }
+  };
+
+  const open = (link) => {
+    const target = window.open(link.url, '_blank', 'noopener,noreferrer');
+    if (!target) setError('The browser blocked opening this link. Allow pop-ups for NightFlix and try again.');
+  };
+
+  return (
+    <section style={styles.page}>
+      <div style={{ marginBottom: 24 }}>
+        <div style={{ color: '#b8a6ff', fontSize: 11, fontWeight: 900, letterSpacing: 2, marginBottom: 9 }}>YOUR LINK LIBRARY</div>
+        <h1 style={styles.heading}>OmniSave</h1>
+        <p style={{ ...styles.muted, margin: 0 }}>Save provider homepages and individual links in one place. Your submitted URL stays separate from its recognized provider.</p>
+      </div>
+
+      <form onSubmit={save} style={{ ...styles.panel, marginBottom: 28 }}>
+        <h2 style={{ margin: '0 0 7px', fontSize: 16, letterSpacing: 1 }}>SAVE A LINK</h2>
+        <p style={{ ...styles.muted, margin: '0 0 16px', fontSize: 13 }}>HiAnime and NetNaija are recognized by their canonical hostnames. Other HTTP/HTTPS links are saved as external links.</p>
+        <div style={{ display: 'grid', gap: 11 }}>
+          <input required type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste an HTTP or HTTPS URL" style={styles.input} />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={180} placeholder="Title (optional)" style={styles.input} />
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} rows={3} placeholder="Notes (optional)" style={{ ...styles.input, resize: 'vertical' }} />
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="submit" disabled={saving} style={{ ...styles.button, opacity: saving ? .65 : 1 }}>{saving ? 'Saving…' : 'Save link'}</button>
+          </div>
+        </div>
+      </form>
+
+      {error && <div role="alert" style={{ marginBottom: 18, padding: 13, borderRadius: 12, background: '#351c2a', color: '#ffbdc7' }}>{error}</div>}
+
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+        <h2 style={{ margin: 0, fontSize: 14, letterSpacing: 1.4 }}>SAVED LINKS</h2>
+        <span style={styles.muted}>{links.length}</span>
+      </div>
+
+      {loading ? <p style={styles.muted}>Loading saved links…</p> : links.length === 0 ? (
+        <div style={{ ...styles.panel, textAlign: 'center', padding: 34 }}>
+          <div style={{ fontSize: 30, marginBottom: 10 }}>↗</div>
+          <strong>No saved links yet</strong>
+          <p style={{ ...styles.muted, marginBottom: 0 }}>Links you save will appear here and remain on this desktop.</p>
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gap: 12 }}>
+          {links.map((link) => (
+            <article key={link.id} style={styles.panel}>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <div style={{ minWidth: 0, flex: '1 1 420px' }}>
+                  <div style={{ color: '#b8a6ff', fontSize: 11, fontWeight: 900, letterSpacing: 1.2, marginBottom: 7 }}>{link.providerName || 'External link'}</div>
+                  {editing?.id === link.id ? (
+                    <form onSubmit={update} style={{ display: 'grid', gap: 9 }}>
+                      <input value={editing.title} maxLength={180} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="Title" style={styles.input} />
+                      <textarea value={editing.notes} maxLength={2000} rows={2} onChange={(e) => setEditing({ ...editing, notes: e.target.value })} placeholder="Notes" style={{ ...styles.input, resize: 'vertical' }} />
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button type="submit" style={styles.button}>Save changes</button>
+                        <button type="button" onClick={() => setEditing(null)} style={styles.secondary}>Cancel</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>{link.title || link.providerName || 'Saved link'}</h3>
+                      {link.notes && <p style={{ ...styles.muted, margin: '0 0 8px', fontSize: 13 }}>{link.notes}</p>}
+                      <div style={{ ...styles.muted, fontSize: 12, overflowWrap: 'anywhere' }}>{link.url}</div>
+                      <div style={{ ...styles.muted, fontSize: 11, marginTop: 8 }}>{(link.createdAt || '').split('T')[0]}</div>
+                    </>
+                  )}
+                </div>
+                {editing?.id !== link.id && (
+                  <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                    <button type="button" onClick={() => open(link)} style={styles.button}>Open link ↗</button>
+                    <button type="button" onClick={() => setEditing({ id: link.id, title: link.title || '', notes: link.notes || '' })} style={styles.secondary}>Edit</button>
+                    <button type="button" onClick={() => remove(link)} style={styles.secondary}>Delete</button>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
