@@ -31,7 +31,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(const MaterialApp(home: OmniSaveScreen()));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Saved homepage'), findsWidgets);
+    await tester.scrollUntilVisible(find.text('Saved homepage').first, 240);
+    expect(find.text('Saved homepage'), findsWidgets);
   });
 
   testWidgets('prevents duplicate normalized URLs', (tester) async {
