@@ -180,7 +180,8 @@ export default function OmniSavePage() {
                 </div>
                 {editing?.id !== link.id && (
                   <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
-                    <button type="button" onClick={() => open(link)} style={styles.button}>Open link ↗</button>
+                    {link.providerHomepage && <button type="button" onClick={() => open({ ...link, url: link.providerHomepage })} style={styles.secondary}>Provider homepage ↗</button>}
+                    <button type="button" onClick={() => open(link)} style={styles.button}>Open saved link ↗</button>
                     <button type="button" onClick={() => setEditing({ id: link.id, title: link.title || '', notes: link.notes || '' })} style={styles.secondary}>Edit</button>
                     <button type="button" onClick={() => remove(link)} style={styles.secondary}>Delete</button>
                   </div>
