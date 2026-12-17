@@ -1,0 +1,50 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../lib/screens/omnisave_screen.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('saves provider links and restores them after reopening', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: OmniSaveScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), 'https://hianime123.me/');
+    await tester.enterText(find.byType(TextField).at(1), 'Saved homepage');
+    await tester.tap(find.text('Save link'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('HIANIME'), findsOneWidget);
+    expect(find.text('Saved homepage'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('nightflix_omnisave_links_v1')?.length, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const MaterialApp(home: OmniSaveScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved homepage'), findsOneWidget);
+  });
+
+  testWidgets('prevents duplicate normalized URLs', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: OmniSaveScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), 'https://netnaijafilm.run/watch?id=3#one');
+    await tester.tap(find.text('Save link'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), 'https://netnaijafilm.run/watch?id=3#two');
+    await tester.tap(find.text('Save link'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This link is already in OmniSave.'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('nightflix_omnisave_links_v1')?.length, 1);
+  });
+}
