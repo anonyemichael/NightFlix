@@ -235,7 +235,7 @@ class LocalBackend {
         }
         return _json(req, {'torrents': await sources.episodeTorrents(id, s, e), 'season': s, 'episode': e});
       case 'GET /api/cloud_seedbox/status':
-        return _json(req, {'status': 'offline'});
+        return _json(req, {'status': 'not_configured', 'configured': false});
     }
     return _json(req, {'detail': 'Not Found'}, status: 404);
   }
