@@ -21,6 +21,7 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
   bool _saving = false;
   String? _error;
   String _query = '';
+  String _providerFilter = 'all';
 
   @override
   void initState() {
@@ -46,10 +47,12 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
 
   List<Map<String, dynamic>> get _visible {
     final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return _links;
-    return _links.where((item) =>
-      '${item['title'] ?? ''} ${item['providerName'] ?? ''} ${item['url'] ?? ''} ${item['notes'] ?? ''}'
-        .toLowerCase().contains(q)).toList();
+    return _links.where((item) {
+      final sourceMatches = _providerFilter == 'all' || str(item['providerId']) == _providerFilter;
+      final textMatches = q.isEmpty || '${item['title'] ?? ''} ${item['providerName'] ?? ''} ${item['url'] ?? ''} ${item['notes'] ?? ''}'
+          .toLowerCase().contains(q);
+      return sourceMatches && textMatches;
+    }).toList();
   }
 
   Future<void> _add() async {
@@ -231,7 +234,28 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 9),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(children: [
+            for (final option in const [
+              ('all', 'All sources'),
+              ('hianime', 'HiAnime'),
+              ('netnaija', 'NetNaija'),
+              ('external', 'Other'),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(right: 7),
+                child: ChoiceChip(
+                  label: Text(option.$2),
+                  selected: _providerFilter == option.$1,
+                  onSelected: (_) => setState(() => _providerFilter = option.$1),
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 7),
         Expanded(child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
