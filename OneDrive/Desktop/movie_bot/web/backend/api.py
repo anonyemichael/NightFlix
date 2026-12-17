@@ -30,6 +30,7 @@ if _backend_dir not in sys.path:
 from datetime import datetime, timezone
 
 from provider_metadata_scraper import fetch_metadata
+from provider_registry import router as provider_registry_router
 
 try:
     from senpwai_integration import get_senpwai_direct_links
@@ -38,6 +39,7 @@ except ImportError:
 
 
 app = FastAPI()
+app.include_router(provider_registry_router)
 
 # Only NightFlix itself may drive the API: the Vite/web UI on a local port, and
 # the packaged Electron app (file:// pages send Origin "null"). With "*", any web
