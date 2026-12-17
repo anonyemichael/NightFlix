@@ -4,6 +4,7 @@ import '../backend/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/title_media_actions.dart';
+import '../widgets/trailer_preview.dart';
 
 class DetailsScreen extends StatefulWidget {
   final Map<String, dynamic> item;
@@ -324,6 +325,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(spacing: 8, runSpacing: 8, children: facts),
+              TrailerPreview(trailer: m['trailer']),
               const SizedBox(height: 18),
               if ((!isSeries || seasonNumbers.isEmpty) && !animeHasEpisodes) ...[
                 TitleMediaActions(title: title, imdbId: _imdbId, animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
