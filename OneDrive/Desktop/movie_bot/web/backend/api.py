@@ -3321,13 +3321,24 @@ def fetch_omnisave_options(title: str, season: int = 1, episode: int = 1, year=N
         print(f"OmniSave search/download error: {e}")
         return None
 
+def _require_local_saved_links_client(request: Request):
+    # This store is device-local, not an authenticated cloud account store.
+    # Refuse remote callers so a hosted backend cannot expose one shared JSON file
+    # to every NightFlix user.
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(status_code=403, detail="Saved links are available only on this device.")
+
+
 @app.get("/api/saved-links")
-def list_saved_links():
+def list_saved_links(request: Request):
+    _require_local_saved_links_client(request)
     return {"status": "success", "links": SAVED_LINKS_STORE.list()}
 
 
 @app.post("/api/saved-links")
 async def create_saved_link(request: Request):
+    _require_local_saved_links_client(request)
     try:
         payload = await request.json()
         link = SAVED_LINKS_STORE.create(payload)
@@ -3342,6 +3353,7 @@ async def create_saved_link(request: Request):
 
 @app.patch("/api/saved-links/{link_id}")
 async def update_saved_link(link_id: str, request: Request):
+    _require_local_saved_links_client(request)
     try:
         payload = await request.json()
         link = SAVED_LINKS_STORE.update(link_id, payload)
@@ -3355,7 +3367,8 @@ async def update_saved_link(link_id: str, request: Request):
 
 
 @app.delete("/api/saved-links/{link_id}")
-def delete_saved_link(link_id: str):
+def delete_saved_link(link_id: str, request: Request):
+    _require_local_saved_links_client(request)
     try:
         SAVED_LINKS_STORE.delete(link_id)
         return {"status": "success", "deleted": True}
