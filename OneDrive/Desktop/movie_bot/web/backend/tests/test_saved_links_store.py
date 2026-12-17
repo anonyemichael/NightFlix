@@ -17,6 +17,7 @@ class SavedLinksStoreTests(unittest.TestCase):
         link = self.store.create({"url": "https://hianime123.me/watch/demo?id=5#player", "title": "Demo"})
         self.assertEqual(link["providerId"], "hianime")
         self.assertEqual(link["providerHomepage"], "https://hianime123.me/")
+        self.assertEqual(link["host"], "hianime123.me")
         self.assertEqual(link["url"], "https://hianime123.me/watch/demo?id=5#player")
         self.assertEqual(link["normalizedUrl"], "https://hianime123.me/watch/demo?id=5")
 
@@ -40,6 +41,12 @@ class SavedLinksStoreTests(unittest.TestCase):
 
     def test_rejects_unsupported_schemes_and_embedded_credentials(self):
         for url in ("javascript:alert(1)", "file:///tmp/a", "https://user:pass@example.com/"):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    self.store.create({"url": url})
+
+    def test_rejects_malformed_ports_and_whitespace(self):
+        for url in ("https://example.com:99999/item", "https://example.com:abc/item", "https://exa mple.com/item"):
             with self.subTest(url=url):
                 with self.assertRaises(ValueError):
                     self.store.create({"url": url})
