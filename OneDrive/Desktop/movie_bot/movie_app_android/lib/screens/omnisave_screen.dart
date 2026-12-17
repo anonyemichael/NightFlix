@@ -19,6 +19,7 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
   final _url = TextEditingController();
   final _title = TextEditingController();
   final _notes = TextEditingController();
+  final _filter = TextEditingController();
   List<Map<String, dynamic>> _links = [];
   bool _loading = true;
   bool _saving = false;
@@ -35,6 +36,7 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
     _url.dispose();
     _title.dispose();
     _notes.dispose();
+    _filter.dispose();
     super.dispose();
   }
 
@@ -190,6 +192,15 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
     );
   }
 
+  List<Map<String, dynamic>> get _visibleLinks {
+    final query = _filter.text.trim().toLowerCase();
+    if (query.isEmpty) return _links;
+    return _links.where((link) => [
+      link['providerName'], link['providerId'], link['title'],
+      link['notes'], link['url'], link['host'], link['status'],
+    ].any((value) => value?.toString().toLowerCase().contains(query) == true)).toList();
+  }
+
   Widget _linkCard(Map<String, dynamic> link) {
     final provider = link['providerName']?.toString() ?? 'External link';
     final title = link['title']?.toString().trim() ?? '';
@@ -279,10 +290,23 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
                   ]),
                 ),
                 const SizedBox(height: 22),
+                TextField(
+                  controller: _filter,
+                  onChanged: (_) => setState(() {}),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded, color: muted),
+                    hintText: 'Search title, provider, URL or notes',
+                    filled: true,
+                    fillColor: panel,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Row(children: [
                   const Expanded(child: Text('SAVED LINKS',
                     style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1.2))),
-                  Text(_links.length.toString(), style: const TextStyle(color: muted, fontSize: 12)),
+                  Text('\${_visibleLinks.length} / \${_links.length}', style: const TextStyle(color: muted, fontSize: 12)),
                 ]),
                 const SizedBox(height: 12),
                 if (_links.isEmpty)
@@ -299,8 +323,14 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
                         textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12, height: 1.4)),
                     ]),
                   )
+                else if (_visibleLinks.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(22),
+                    child: Text('No links match this search.', textAlign: TextAlign.center,
+                      style: TextStyle(color: muted)),
+                  )
                 else
-                  for (final link in _links) _linkCard(link),
+                  for (final link in _visibleLinks) _linkCard(link),
               ],
             ),
     );
