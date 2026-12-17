@@ -1,7 +1,8 @@
-"""Single source catalogue for NightFlix provider capabilities.
+"""Explicit provider registry for documented and external-link-only sources.
 
-This registry reports implemented capabilities only. External providers remain
-link/metadata-only until a supported adapter is integrated and verified.
+No provider in the current registry has an extraction, playback, or download
+adapter. Those capabilities remain disabled until a documented and authorized
+integration is implemented and tested.
 """
 from copy import deepcopy
 
@@ -11,32 +12,12 @@ router = APIRouter()
 
 _REGISTRY = (
     {
-        "providerId": "torrentio",
-        "displayName": "Torrentio",
-        "hosts": ("torrentio.strem.fun",),
-        "documentationUrl": "https://torrentio.strem.fun",
-        "capabilities": ("source_discovery",),
-        "integrationStatus": "integrated",
-        "requiresAuthorization": False,
-        "healthCheckEnabled": False,
-    },
-    {
-        "providerId": "omnisave",
-        "displayName": "OmniSave",
-        "hosts": ("videodownloader.site", "h5-api.aoneroom.com"),
-        "documentationUrl": None,
-        "capabilities": ("catalog_search", "resolve"),
-        "integrationStatus": "integrated",
-        "requiresAuthorization": False,
-        "healthCheckEnabled": False,
-    },
-    {
         "providerId": "hianime",
         "displayName": "HiAnime",
         "hosts": ("hianime123.me",),
         "documentationUrl": None,
-        "capabilities": ("save_link", "open_external", "public_metadata"),
-        "integrationStatus": "metadata_only",
+        "capabilities": ("catalog_search", "source_selection", "playback_handoff", "authorized_download"),
+        "integrationStatus": "planned",
         "requiresAuthorization": False,
         "healthCheckEnabled": False,
     },
@@ -45,8 +26,8 @@ _REGISTRY = (
         "displayName": "NetNaija",
         "hosts": ("netnaijafilm.run",),
         "documentationUrl": None,
-        "capabilities": ("save_link", "open_external", "public_metadata"),
-        "integrationStatus": "metadata_only",
+        "capabilities": ("catalog_search", "source_selection", "playback_handoff", "authorized_download"),
+        "integrationStatus": "planned",
         "requiresAuthorization": False,
         "healthCheckEnabled": False,
     },
@@ -55,8 +36,8 @@ _REGISTRY = (
         "displayName": "External link",
         "hosts": (),
         "documentationUrl": None,
-        "capabilities": ("save_link", "open_external"),
-        "integrationStatus": "external_only",
+        "capabilities": ("catalog_search", "source_selection", "playback_handoff", "authorized_download"),
+        "integrationStatus": "planned",
         "requiresAuthorization": False,
         "healthCheckEnabled": False,
     },
