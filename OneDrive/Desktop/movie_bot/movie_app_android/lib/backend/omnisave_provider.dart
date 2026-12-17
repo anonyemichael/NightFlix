@@ -11,7 +11,13 @@ class OmniSaveProvider {
     if (uri.userInfo.isNotEmpty) return null;
 
     final host = uri.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
-    final normalized = uri.replace(fragment: '').toString();
+    final normalized = Uri(
+      scheme: scheme,
+      host: host,
+      port: uri.hasPort ? uri.port : null,
+      path: uri.path,
+      query: uri.hasQuery ? uri.query : null,
+    ).toString();
     if (host == 'hianime123.me' || host.endsWith('.hianime123.me')) {
       return {
         'providerId': 'hianime',
