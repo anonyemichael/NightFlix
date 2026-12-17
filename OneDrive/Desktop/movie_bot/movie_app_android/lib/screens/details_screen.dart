@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../backend/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/title_media_actions.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 class DetailsScreen extends StatefulWidget {
   final Map<String, dynamic> item;
@@ -111,6 +111,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
     }
   }
 
+
   String? get _trailerId {
     final raw = _m['trailer'];
     if (raw is Map) {
@@ -120,18 +121,19 @@ class _DetailsScreenState extends State<DetailsScreen> {
       if (value.isEmpty) return null;
       return _youtubeId(value);
     }
-    final value = str(raw).trim();
-    if (value.isEmpty) return null;
-    return _youtubeId(value);
+    return _youtubeId(str(raw).trim());
   }
 
   String? _youtubeId(String value) {
+    if (value.isEmpty) return null;
     final uri = Uri.tryParse(value);
     if (uri != null && uri.hasAuthority) {
-      if (uri.host.contains('youtu.be')) return uri.pathSegments.isEmpty ? null : uri.pathSegments.first;
+      if (uri.host.contains('youtu.be')) {
+        return uri.pathSegments.isEmpty ? null : uri.pathSegments.first;
+      }
       if (uri.host.contains('youtube.com')) {
-        final v = uri.queryParameters['v'];
-        if (v != null && v.isNotEmpty) return v;
+        final id = uri.queryParameters['v'];
+        if (id != null && id.isNotEmpty) return id;
         final index = uri.pathSegments.indexOf('embed');
         if (index >= 0 && index + 1 < uri.pathSegments.length) return uri.pathSegments[index + 1];
       }
