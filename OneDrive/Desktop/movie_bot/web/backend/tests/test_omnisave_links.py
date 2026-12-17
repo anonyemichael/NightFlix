@@ -1,7 +1,11 @@
+import sys
+from pathlib import Path
+
 import pytest
 from fastapi import HTTPException
 
-from web.backend import omnisave_links as links
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import omnisave_links as links
 
 
 def test_url_validation_normalizes_host_scheme_port_and_fragment():
