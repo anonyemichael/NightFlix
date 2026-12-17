@@ -37,8 +37,8 @@ class OmniSaveStore {
       final host = uri.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
       if (!{'http', 'https'}.contains(scheme) || host.isEmpty || uri.userInfo.isNotEmpty) return null;
       if (host == 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return null;
-      if (RegExp(r'^(127\\.|10\\.|192\\.168\\.|169\\.254\\.)').hasMatch(host) ||
-          RegExp(r'^172\\.(1[6-9]|2[0-9]|3[01])\\.').hasMatch(host) ||
+      if (RegExp(r'^(127\.|10\.|192\.168\.|169\.254\.)').hasMatch(host) ||
+          RegExp(r'^172\.(1[6-9]|2[0-9]|3[01])\\.').hasMatch(host) ||
           host == '::1' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) return null;
       final port = uri.hasPort ? uri.port : null;
       final defaultPort = scheme == 'https' ? 443 : 80;
