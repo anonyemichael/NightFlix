@@ -65,3 +65,20 @@ jobs:
       - name: Run engine tests
         working-directory: OneDrive/Desktop/movie_bot/movie_download_engine
         run: flutter test
+
+  desktop-frontend-build:
+    name: Desktop frontend build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: OneDrive/Desktop/movie_bot/web/frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: OneDrive/Desktop/movie_bot/web/frontend
+        run: npm ci
+      - name: Build desktop frontend
+        working-directory: OneDrive/Desktop/movie_bot/web/frontend
+        run: npm run build
