@@ -61,8 +61,8 @@ class UnifiedMovieSourceManager {
       for (final candidate in group) {
         final sourceId = candidate.source;
         if (!_resolvers.containsKey(sourceId)) continue;
-        final key = '${_normalise(candidate.title)}|${candidate.releaseDate ?? ''}';
-        // Keep the first matching result from the provider ordering.
+        final key = '${sourceId}|${_normalise(candidate.title)}|${candidate.releaseDate ?? ''}';
+        // Deduplicate within a provider, but preserve the same title from other providers.
         if (seen.add(key)) merged.add(candidate);
       }
     }
