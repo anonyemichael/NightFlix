@@ -1,0 +1,30 @@
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/backend/omnisave_provider.dart';
+
+void main() {
+  test('recognizes HiAnime using its canonical homepage and preserves submitted link', () {
+    final result = OmniSaveProvider.recognize('https://hianime123.me/watch/example?id=12#player');
+    expect(result?['providerId'], 'hianime');
+    expect(result?['providerHomepage'], 'https://hianime123.me/');
+    expect(result?['url'], 'https://hianime123.me/watch/example?id=12#player');
+    expect(result?['normalizedUrl'], 'https://hianime123.me/watch/example?id=12');
+  });
+
+  test('recognizes NetNaija using its canonical homepage', () {
+    final result = OmniSaveProvider.recognize('https://netnaijafilm.run/');
+    expect(result?['providerId'], 'netnaija');
+    expect(result?['providerHomepage'], 'https://netnaijafilm.run/');
+  });
+
+  test('recognizes ordinary HTTPS links without mislabelling them', () {
+    final result = OmniSaveProvider.recognize('https://example.com/item');
+    expect(result?['providerId'], 'external');
+  });
+
+  test('rejects unsafe or malformed URL schemes and credentialed URLs', () {
+    expect(OmniSaveProvider.recognize('javascript:alert(1)'), isNull);
+    expect(OmniSaveProvider.recognize('file:///etc/passwd'), isNull);
+    expect(OmniSaveProvider.recognize('https://user:pass@example.com/item'), isNull);
+    expect(OmniSaveProvider.recognize('not a url'), isNull);
+  });
+}
