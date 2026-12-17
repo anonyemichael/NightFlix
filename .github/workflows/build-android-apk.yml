@@ -69,14 +69,14 @@ jobs:
         run: flutter test
 
       - name: Build installable debug APK
-        if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
+        if: github.event_name == 'workflow_dispatch'
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: flutter build apk --debug --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
 
       - name: Upload APK artifact
-        if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: NightFlix-Android-APK
@@ -97,7 +97,7 @@ jobs:
           fi
 
       - name: Publish APK to GitHub Releases
-        if: steps.latest.outputs.is_latest == 'true'
+        if: github.event_name == 'workflow_dispatch' && steps.latest.outputs.is_latest == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           APK_PATH: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-debug.apk
