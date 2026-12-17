@@ -59,14 +59,15 @@ Implementation is in progress on the isolated working branch.
 - Added robots.txt permission checks, request timeouts, response-size limits, content-type validation, and redirect-host validation.
 - Extracts descriptive metadata only: page title, synopsis/description, and poster image from Open Graph, Twitter metadata, or supported JSON-LD types.
 - Added `GET /api/providers/metadata?url=...` to expose the metadata scraper through the desktop FastAPI backend.
-- Added unit tests for Open Graph parsing, JSON-LD parsing, relative poster URLs, and rejection of unapproved hosts/schemes.
+- Added unit tests for Open Graph parsing, JSON-LD parsing, relative poster URLs, and rejection of unapproved hosts/schemes. Additional cases cover credentials, nonstandard ports, and unsafe canonical/poster metadata URLs.
+- Hardened redirect handling so requests are rejected before following redirects to a different host, scheme, or port; the same restriction applies to robots.txt retrieval.
 
 ### Explicitly not implemented
 - No player iframe inspection, media manifest parsing, stream URL extraction, download URL extraction, DRM/access-control bypass, or provider playback integration.
 - The legacy generic OmniSave resolver and download proxy remain existing separate code paths and were not expanded in this update.
 
 ### Verification still required
-- The new Python tests have been authored but have not been executed in this remote editing environment.
+- The Python tests have been authored and expanded, but have not been executed in this remote editing environment. No passing test result is claimed.
 - Live requests to both provider example URLs previously failed in the browser tool; the actual provider HTML structure and robots policies have not been verified.
 - No APK build, merge, or release has been triggered.
 
