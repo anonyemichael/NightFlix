@@ -1,0 +1,308 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../backend/omnisave_provider.dart';
+import '../theme.dart';
+
+class OmniSaveScreen extends StatefulWidget {
+  const OmniSaveScreen({super.key});
+
+  @override
+  State<OmniSaveScreen> createState() => _OmniSaveScreenState();
+}
+
+class _OmniSaveScreenState extends State<OmniSaveScreen> {
+  static const _storageKey = 'nightflix_omnisave_links_v1';
+  final _url = TextEditingController();
+  final _title = TextEditingController();
+  final _notes = TextEditingController();
+  List<Map<String, dynamic>> _links = [];
+  bool _loading = true;
+  bool _saving = false;
+  String? _validation;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _url.dispose();
+    _title.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList(_storageKey) ?? const [];
+      final loaded = <Map<String, dynamic>>[];
+      for (final value in raw) {
+        try {
+          loaded.add(Map<String, dynamic>.from(jsonDecode(value) as Map));
+        } catch (_) {
+          // Ignore a damaged row without discarding the rest of the library.
+        }
+      }
+      if (mounted) setState(() { _links = loaded; _loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<bool> _persist(List<Map<String, dynamic>> next) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ok = await prefs.setStringList(_storageKey, next.map(jsonEncode).toList());
+      if (!ok) throw StateError('Preferences write was not accepted');
+      return true;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save this link on this device.')),
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _saveLink() async {
+    if (_saving) return;
+    final recognized = OmniSaveProvider.recognize(_url.text);
+    if (recognized == null) {
+      setState(() => _validation = 'Enter a valid HTTP or HTTPS link.');
+      return;
+    }
+    final normalized = recognized['normalizedUrl'] as String;
+    if (_links.any((link) => link['normalizedUrl'] == normalized)) {
+      setState(() => _validation = 'This link is already in OmniSave.');
+      return;
+    }
+    setState(() { _saving = true; _validation = null; });
+    final entry = <String, dynamic>{
+      'id': DateTime.now().microsecondsSinceEpoch.toString(),
+      ...recognized,
+      'title': _title.text.trim(),
+      'notes': _notes.text.trim(),
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'status': 'saved',
+    };
+    final next = [entry, ..._links];
+    final ok = await _persist(next);
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (ok) {
+        _links = next;
+        _url.clear();
+        _title.clear();
+        _notes.clear();
+      }
+    });
+  }
+
+  Future<void> _open(Map<String, dynamic> link) async {
+    final uri = Uri.tryParse(link['url']?.toString() ?? '');
+    if (uri == null) return;
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open this link.')),
+      );
+    }
+  }
+
+  Future<void> _edit(Map<String, dynamic> link) async {
+    final title = TextEditingController(text: link['title']?.toString() ?? '');
+    final notes = TextEditingController(text: link['notes']?.toString() ?? '');
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: panelHigh,
+        title: const Text('Edit saved link'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: title, decoration: const InputDecoration(labelText: 'Title')),
+          const SizedBox(height: 10),
+          TextField(controller: notes, minLines: 2, maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Notes')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, [title.text.trim(), notes.text.trim()]),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    title.dispose();
+    notes.dispose();
+    if (result == null || !mounted) return;
+    final next = _links.map((item) {
+      if (item['id'] != link['id']) return item;
+      return {...item, 'title': result[0], 'notes': result[1]};
+    }).toList();
+    if (await _persist(next) && mounted) setState(() => _links = next);
+  }
+
+  Future<void> _delete(Map<String, dynamic> link) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: panelHigh,
+        title: const Text('Delete saved link?'),
+        content: const Text('This removes the saved reference from this device.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    final next = _links.where((item) => item['id'] != link['id']).toList();
+    if (await _persist(next) && mounted) setState(() => _links = next);
+  }
+
+  Widget _field(TextEditingController controller, String label, {int maxLines = 1, String? hint}) {
+    return TextField(
+      controller: controller,
+      maxLines: maxLines,
+      minLines: maxLines == 1 ? 1 : 2,
+      style: const TextStyle(color: Colors.white),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        filled: true,
+        fillColor: panel,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: hairline)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: hairline)),
+      ),
+    );
+  }
+
+  Widget _linkCard(Map<String, dynamic> link) {
+    final provider = link['providerName']?.toString() ?? 'External link';
+    final title = link['title']?.toString().trim() ?? '';
+    final notes = link['notes']?.toString().trim() ?? '';
+    final url = link['url']?.toString() ?? '';
+    final created = link['createdAt']?.toString().split('T').first ?? '';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: hairline)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(provider.toUpperCase(),
+            style: const TextStyle(color: redSoft, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2))),
+          IconButton(tooltip: 'Edit', onPressed: () => _edit(link),
+            icon: const Icon(Icons.edit_outlined, color: Colors.white70, size: 19)),
+          IconButton(tooltip: 'Delete', onPressed: () => _delete(link),
+            icon: const Icon(Icons.delete_outline_rounded, color: Colors.white70, size: 19)),
+        ]),
+        Text(title.isEmpty ? provider : title,
+          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+        if (notes.isNotEmpty) Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Text(notes, style: const TextStyle(color: muted, fontSize: 13, height: 1.4)),
+        ),
+        const SizedBox(height: 7),
+        Text(url, maxLines: 2, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white54, fontSize: 11)),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: Text(created, style: const TextStyle(color: muted, fontSize: 11))),
+          OutlinedButton.icon(
+            onPressed: () => _open(link),
+            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+            label: const Text('Open link'),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: AppBar(
+        backgroundColor: bg,
+        surfaceTintColor: Colors.transparent,
+        title: const Text('OmniSave', style: TextStyle(fontWeight: FontWeight.w900)),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(color: panelHigh, borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: hairline)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('SAVE A LINK', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+                    const SizedBox(height: 6),
+                    const Text('Save a provider page or a link you want to keep. Provider recognition uses the site hostname.',
+                      style: TextStyle(color: muted, fontSize: 13, height: 1.4)),
+                    const SizedBox(height: 14),
+                    _field(_url, 'Paste URL', hint: 'https://...'),
+                    const SizedBox(height: 10),
+                    _field(_title, 'Title (optional)'),
+                    const SizedBox(height: 10),
+                    _field(_notes, 'Notes (optional)', maxLines: 3),
+                    if (_validation != null) Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(_validation!, style: const TextStyle(color: redSoft, fontSize: 12)),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _saving ? null : _saveLink,
+                        icon: _saving
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.bookmark_add_outlined),
+                        label: Text(_saving ? 'Saving…' : 'Save link'),
+                      ),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 22),
+                Row(children: [
+                  const Expanded(child: Text('SAVED LINKS',
+                    style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1.2))),
+                  Text(_links.length.toString(), style: const TextStyle(color: muted, fontSize: 12)),
+                ]),
+                const SizedBox(height: 12),
+                if (_links.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: hairline)),
+                    child: const Column(children: [
+                      Icon(Icons.link_rounded, color: muted, size: 34),
+                      SizedBox(height: 8),
+                      Text('No saved links yet', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                      SizedBox(height: 4),
+                      Text('Links you save will appear here and remain available after restarting NightFlix.',
+                        textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12, height: 1.4)),
+                    ]),
+                  )
+                else
+                  for (final link in _links) _linkCard(link),
+              ],
+            ),
+    );
+  }
+}
