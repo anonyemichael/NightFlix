@@ -33,7 +33,7 @@
 - FastAPI owns catalogue, metadata, torrent discovery, download queue, local stream, cloud-seedbox and OmniSave endpoints.
 - React `App.jsx` requests `/omnisave/options` as part of the title/source flow.
 - React `api.js` discovers the active local backend port or uses the configured hosted URL.
-- The provider registry is now mounted into FastAPI at `GET /api/providers`.
+- The provider registry is now mounted into FastAPI at `GET /api/providers`. The metadata-only provider scraper and `/api/providers/metadata` endpoint have been removed.
 
 ## 3. Feature matrix at audit time
 
@@ -48,7 +48,7 @@
 | HiAnime / NetNaija direct provider playback | Not implemented | No verified documented/authorized provider API has been established; no stream extraction is implemented |
 | Android player | Implemented with a repaired fallback | media_kit player lifecycle exists; fallback now uses supported VideoControllerConfiguration rather than Player.setProperty |
 | Android download queue | Implemented | Local transfer/torrent queue and controls exist; interruption/resume behavior still needs dedicated tests |
-| Cloud Seedbox on Android | Incomplete | Android endpoint still reports a hard-coded offline state |
+| Cloud Seedbox on Android | Partially implemented | HTTPS URL can be configured in Settings and health is probed with a bounded response/timeout; queue/job operations are not connected |
 | Cloud Seedbox on desktop | Partially implemented | Python backend has configured URL, status probe, queue handoff and circuit breaker; auth/ownership and job lifecycle need audit |
 | Android folder selection | Incomplete | choose-folder route returns an unsupported response; downloads use app-managed Download/NightFlix location |
 | Library / My List | Implemented locally | SharedPreferences-based My List exists; OmniSave links are stored separately |
@@ -61,11 +61,14 @@
 2. Restored the trailer preview as a separate widget, then reconnected it to title details.
 3. Replaced the invalid `Player.setProperty` software-decoder fallback with the documented media_kit `VideoControllerConfiguration` API.
 4. Added an Android OmniSave screen with persistent local saved links, source recognition, duplicate detection, edit/delete and external opening.
-5. Added provider-recognition tests for canonical HiAnime and NetNaija homepages.
-6. Added canonical homepage URLs and active `save_link` / `open_external` capabilities to the provider registry.
-7. Mounted the provider registry router in the desktop FastAPI application.
-8. Fixed Python test discovery/import configuration and added a registry test suite.
-9. Added CI checks for Python backend tests, Android analysis/tests and download-engine tests. Removed the duplicate quality workflow.
+5. Added matching desktop saved-link CRUD endpoints backed by an atomic local JSON store and a desktop OmniSave page.
+6. Removed the metadata-only provider scraper, its API endpoint and its scraper-only tests.
+7. Added provider-recognition and saved-link persistence tests for canonical HiAnime and NetNaija homepages.
+8. Added canonical homepage URLs and active `save_link` / `open_external` capabilities to the provider registry.
+9. Mounted the provider registry router in the desktop FastAPI application.
+10. Fixed Python test discovery/import configuration and added registry/store test suites.
+11. Added a configurable Android Cloud Seedbox HTTPS health check; the endpoint no longer reports a hard-coded offline state.
+12. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
 
 ## 5. Provider boundary
 
@@ -88,7 +91,7 @@ No APK was built. No merge or GitHub release was performed.
 
 ## 7. Remaining phase gates
 
-1. Finish Phase 1: verify Android/desktop saved-link parity, then add cross-client sync only where authenticated ownership is available.
+1. Finish Phase 1: verify Android/desktop saved-link parity; add cross-client sync only after an authenticated account/ownership path is available.
 2. Finish Phase 2: add only documented and authorized provider adapters; keep unverified capabilities disabled.
 3. Repair Cloud Seedbox status/job APIs and Android integration.
 4. Implement Android Storage Access Framework folder selection with persisted URI grants and actual download-engine URI support.
