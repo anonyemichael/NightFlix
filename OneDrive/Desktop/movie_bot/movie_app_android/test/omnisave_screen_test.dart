@@ -20,6 +20,7 @@ void main() {
     await tester.tap(find.text('Save link'));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('HIANIME'), 240);
     expect(find.text('HIANIME'), findsOneWidget);
     expect(find.text('Saved homepage'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
