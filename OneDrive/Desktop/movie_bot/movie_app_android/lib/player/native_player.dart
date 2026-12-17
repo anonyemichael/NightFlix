@@ -38,6 +38,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   double _speed = 1.0;
   BoxFit _videoFit = BoxFit.contain;
   int _openAttempt = 0;
+  bool _softwareFallbackAttempted = false;
   Timer? _startupTimer;
   Timer? _sleepTimer;
   int? _sleepMinutes;
@@ -67,6 +68,10 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       if (mounted) setState(() => _buffering = b);
     }));
     _subs.add(_player.stream.error.listen((e) {
+      if (_isCodecFailure(e) && !_softwareFallbackAttempted) {
+        _retryWithSoftwareDecoder(e);
+        return;
+      }
       _startupTimer?.cancel();
       if (mounted) setState(() { _buffering = false; _error = _formatPlayerError(e); });
     }));
@@ -88,7 +93,49 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     _open();
   }
 
+  bool _isCodecFailure(String raw) {
+    final value = raw.toLowerCase();
+    return value.contains('codec') || value.contains('decoder');
+  }
+
+  Future<void> _retryWithSoftwareDecoder(String originalError) async {
+    if (!mounted || _softwareFallbackAttempted) return;
+    _softwareFallbackAttempted = true;
+    final attempt = ++_openAttempt;
+    _startupTimer?.cancel();
+    setState(() {
+      _error = null;
+      _buffering = true;
+    });
+    _startupTimer = Timer(const Duration(seconds: 35), () {
+      if (!mounted || attempt != _openAttempt || !_buffering) return;
+      setState(() {
+        _buffering = false;
+        _error = 'This source could not be decoded, even after switching to software decoding. Try another quality or source.';
+      });
+    });
+    try {
+      // Retry with FFmpeg software decoding only when Android's hardware
+      // decoder cannot initialise this stream. Hardware decoding stays default.
+      await _player.setProperty('hwdec', 'no');
+      await _player.stop();
+      await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
+      if (!mounted || attempt != _openAttempt) return;
+      _startupTimer?.cancel();
+      await _offerResume();
+    } catch (e) {
+      _startupTimer?.cancel();
+      if (!mounted || attempt != _openAttempt) return;
+      final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
+      setState(() {
+        _buffering = false;
+        _error = 'Automatic decoding failed. Software decoding was also attempted. ${detail.isEmpty ? originalError : detail}';
+      });
+    }
+  }
+
   Future<void> _open() async {
+    _softwareFallbackAttempted = false;
     final attempt = ++_openAttempt;
     if (!mounted) return;
     _startupTimer?.cancel();
@@ -117,6 +164,10 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       _startupTimer?.cancel();
       if (!mounted || attempt != _openAttempt) return;
       final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
+      if (_isCodecFailure(detail) && !_softwareFallbackAttempted) {
+        await _retryWithSoftwareDecoder(detail);
+        return;
+      }
       setState(() {
         _buffering = false;
         _error = _formatPlayerError(detail);
@@ -501,8 +552,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
           ),
           PopupMenuButton<String>(
             tooltip: 'Player settings',
-            color: const Color(0xFF202532),
-            icon: const Icon(Icons.tune_rounded, color: Colors.white, size: 25),
+            color: const Color(0xFF191C28),
+            elevation: 18,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(color: Color(0x2A9B7BFF)),
+            ),
+            icon: const Icon(Icons.tune_rounded, color: Color(0xFFB9A5FF), size: 25),
             onSelected: (value) {
               switch (value) {
                 case 'video':
@@ -568,7 +624,21 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
           ),
           const Spacer(flex: 2),
         ],
-        bottomButtonBar: [MaterialPositionIndicator(), const Spacer()],
+        bottomButtonBar: [
+          MaterialPositionIndicator(),
+          const Spacer(),
+          IconButton(
+            tooltip: 'Audio tracks',
+            onPressed: _chooseAudio,
+            icon: const Icon(Icons.audio_file_rounded, color: Colors.white),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Subtitles',
+            onPressed: _chooseSubtitles,
+            icon: const Icon(Icons.subtitles_rounded, color: Colors.white),
+          ),
+        ],
       );
 
   @override
@@ -587,10 +657,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                   iconButtonTheme: IconButtonThemeData(
                     style: IconButton.styleFrom(
                       foregroundColor: Colors.white,
-                      backgroundColor: const Color(0x55202735),
-                      shape: const CircleBorder(),
+                      backgroundColor: const Color(0xDD171A23),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                        side: const BorderSide(color: Color(0x24FFFFFF)),
+                      ),
                       padding: const EdgeInsets.all(10),
-                      minimumSize: const Size(44, 44),
+                      minimumSize: const Size(46, 46),
                     ),
                   ),
                 ),
@@ -638,18 +711,22 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
                             textAlign: TextAlign.center,
                             style: const TextStyle(color: Colors.white70, height: 1.4)),
                         const SizedBox(height: 20),
-                        Row(mainAxisSize: MainAxisSize.min, children: [
-                          OutlinedButton(
-                            onPressed: () => Navigator.of(context).maybePop(),
-                            child: const Text('Choose another source'),
-                          ),
-                          const SizedBox(width: 12),
-                          FilledButton.icon(
-                            onPressed: _open,
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Retry same source'),
-                          ),
-                        ]),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 12,
+                          runSpacing: 10,
+                          children: [
+                            OutlinedButton(
+                              onPressed: () => Navigator.of(context).maybePop(),
+                              child: const Text('Choose another source'),
+                            ),
+                            FilledButton.icon(
+                              onPressed: _open,
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text('Retry same source'),
+                            ),
+                          ],
+                        ),
                       ]),
                     ),
                   ),
