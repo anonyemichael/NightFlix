@@ -102,10 +102,49 @@ class Sources {
   // ── Native Android catalogue ──
   Future<List<Map<String, dynamic>>> catalog(String kind, {String? query, int skip = 0, String? genre}) async {
     final safeKind = kind == 'series' ? 'series' : 'movie';
-    final search = query == null || query.trim().isEmpty
-        ? ''
-        : '/search=${Uri.encodeComponent(query.trim())}';
-    // Cinemeta accepts one extra in the path; a text search wins over a genre.
+    final cleanQuery = (query ?? '').trim();
+
+    // Use TMDB for title search when configured. Search results use the same
+    // tmdb:<kind>:<id> format as trending, so the existing detail screen can
+    // load full metadata without a second lookup provider.
+    if (cleanQuery.isNotEmpty && tmdbConfigured) {
+      try {
+        final endpoint = safeKind == 'series' ? 'tv' : 'movie';
+        final page = (skip ~/ 20) + 1;
+        final data = await _tmdbJson('search/$endpoint', {
+          'query': cleanQuery,
+          'include_adult': 'false',
+          'language': 'en-US',
+          'page': '$page',
+        });
+        final results = (data['results'] as List? ?? []).whereType<Map>();
+        final metas = results.map((raw) {
+          final item = Map<String, dynamic>.from(raw);
+          final id = item['id'];
+          final date = item['release_date'] ?? item['first_air_date'] ?? '';
+          final score = item['vote_average'];
+          return <String, dynamic>{
+            'id': 'tmdb:$safeKind:$id',
+            'tmdbId': id,
+            'type': safeKind,
+            'name': item['title'] ?? item['name'] ?? 'Untitled',
+            'poster': _tmdbImage(item['poster_path']),
+            'background': _tmdbImage(item['backdrop_path'], 'w1280'),
+            'description': item['overview'] ?? '',
+            'year': date.toString().length >= 4 ? date.toString().substring(0, 4) : '',
+            'releaseInfo': date,
+            'imdbRating': score is num ? score.toStringAsFixed(1) : null,
+            'source': 'TMDB',
+          }..removeWhere((key, value) => value == null || value == '');
+        }).toList();
+        if (metas.isNotEmpty) return metas;
+      } catch (_) {
+        // Keep the existing catalogue available if TMDB is temporarily down.
+      }
+    }
+
+    final search = cleanQuery.isEmpty ? '' : '/search=${Uri.encodeComponent(cleanQuery)}';
+    // Cinemeta remains the fallback and supplies genre browsing when no search is active.
     final genreExtra = search.isEmpty && genre != null && genre.trim().isNotEmpty
         ? '/genre=${Uri.encodeComponent(genre.trim())}'
         : '';
