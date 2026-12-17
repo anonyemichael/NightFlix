@@ -238,6 +238,12 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
         const SizedBox(height: 10),
         Row(children: [
           Expanded(child: Text(created, style: const TextStyle(color: muted, fontSize: 11))),
+          if ((link['providerHomepage']?.toString() ?? '').isNotEmpty)
+            IconButton(
+              tooltip: 'Open provider homepage',
+              onPressed: () => _open({...link, 'url': link['providerHomepage']}),
+              icon: const Icon(Icons.home_outlined, color: Colors.white70),
+            ),
           OutlinedButton.icon(
             onPressed: () => _open(link),
             icon: const Icon(Icons.open_in_new_rounded, size: 16),
