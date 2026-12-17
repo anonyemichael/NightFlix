@@ -44,7 +44,7 @@
 | Torrentio source discovery | Implemented | Android and desktop Torrentio call paths exist |
 | Existing OmniSave options | Partially implemented | Android and desktop query the existing OmniSave API; this is not the same as a saved-link library |
 | Provider registry | Partially implemented, now connected | Registry endpoint mounted; canonical homepages and save/open capabilities are recorded |
-| HiAnime / NetNaija saved-link handling | Implemented on Android | Provider recognition, persistent save, edit, delete, duplicate prevention and external open |
+| HiAnime / NetNaija saved-link handling | Implemented on Android and desktop | Provider recognition, persistent save, edit, delete, duplicate prevention and external open; Android uses SharedPreferences and desktop uses a local JSON store |
 | HiAnime / NetNaija direct provider playback | Not implemented | No verified documented/authorized provider API has been established; no stream extraction is implemented |
 | Android player | Implemented with a repaired fallback | media_kit player lifecycle exists; fallback now uses supported VideoControllerConfiguration rather than Player.setProperty |
 | Android download queue | Implemented | Local transfer/torrent queue and controls exist; interruption/resume behavior still needs dedicated tests |
@@ -52,7 +52,7 @@
 | Cloud Seedbox on desktop | Partially implemented | Python backend has configured URL, status probe, queue handoff and circuit breaker; auth/ownership and job lifecycle need audit |
 | Android folder selection | Incomplete | choose-folder route returns an unsupported response; downloads use app-managed Download/NightFlix location |
 | Library / My List | Implemented locally | SharedPreferences-based My List exists; OmniSave links are stored separately |
-| Cross-client saved-link sync | Not implemented | Android local store is not yet backed by a shared authenticated API |
+| Cross-client saved-link sync | Not implemented | Android and desktop currently keep separate local stores; no authenticated shared account service is configured |
 | Security / privacy review | Incomplete | Local-only desktop origin protection exists; user-scoped cloud and shared records need deeper verification |
 
 ## 4. Corrections made during the audit
@@ -82,13 +82,13 @@ A GitHub Actions run on the working branch completed successfully for:
 - Android static analysis and Flutter tests.
 - Download-engine tests.
 
-A newer run is being triggered for the latest OmniSave screen/provider-registry changes; its result must be checked before treating this audit as final.
+A newer CI run now includes the desktop frontend build as well as backend, Android and download-engine checks. The desktop build and Python tests have passed; Android and download-engine checks are still running.
 
 No APK was built. No merge or GitHub release was performed.
 
 ## 7. Remaining phase gates
 
-1. Finish Phase 1: implement the same saved-link record contract for desktop and add cross-client sync only where authenticated ownership is available.
+1. Finish Phase 1: verify Android/desktop saved-link parity, then add cross-client sync only where authenticated ownership is available.
 2. Finish Phase 2: add only documented and authorized provider adapters; keep unverified capabilities disabled.
 3. Repair Cloud Seedbox status/job APIs and Android integration.
 4. Implement Android Storage Access Framework folder selection with persisted URI grants and actual download-engine URI support.
