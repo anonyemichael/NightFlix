@@ -24,6 +24,7 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
   bool _loading = true;
   bool _saving = false;
   String? _validation;
+  String _providerFilter = 'all';
 
   @override
   void initState() {
@@ -195,10 +196,14 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
   List<Map<String, dynamic>> get _visibleLinks {
     final query = _filter.text.trim().toLowerCase();
     if (query.isEmpty) return _links;
-    return _links.where((link) => [
-      link['providerName'], link['providerId'], link['title'],
-      link['notes'], link['url'], link['host'], link['status'],
-    ].any((value) => value?.toString().toLowerCase().contains(query) == true)).toList();
+    return _links.where((link) {
+      final matchesQuery = query.isEmpty || [
+        link['providerName'], link['providerId'], link['title'],
+        link['notes'], link['url'], link['host'], link['status'],
+      ].any((value) => value?.toString().toLowerCase().contains(query) == true);
+      final matchesProvider = _providerFilter == 'all' || link['providerId'] == _providerFilter;
+      return matchesQuery && matchesProvider;
+    }).toList();
   }
 
   Widget _linkCard(Map<String, dynamic> link) {
@@ -301,6 +306,24 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
                     fillColor: panel,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: _providerFilter,
+                  dropdownColor: panelHigh,
+                  decoration: InputDecoration(
+                    labelText: 'Provider',
+                    filled: true,
+                    fillColor: panel,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'all', child: Text('All providers')),
+                    DropdownMenuItem(value: 'hianime', child: Text('HiAnime')),
+                    DropdownMenuItem(value: 'netnaija', child: Text('NetNaija')),
+                    DropdownMenuItem(value: 'external', child: Text('External links')),
+                  ],
+                  onChanged: (value) => setState(() => _providerFilter = value ?? 'all'),
                 ),
                 const SizedBox(height: 14),
                 Row(children: [
