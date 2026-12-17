@@ -1,8 +1,7 @@
-"""Explicit provider registry for documented and external-link-only sources.
+"""Provider registry for NightFlix unified source integrations.
 
-No provider in the current registry has an extraction, playback, or download
-adapter. Those capabilities remain disabled until a documented and authorized
-integration is implemented and tested.
+HiAnime and NetNaija are planned first-class providers. Their capabilities are
+not advertised as active until their adapters are implemented and verified.
 """
 from copy import deepcopy
 
@@ -36,8 +35,8 @@ _REGISTRY = (
         "displayName": "External link",
         "hosts": (),
         "documentationUrl": None,
-        "capabilities": ("catalog_search", "source_selection", "playback_handoff", "authorized_download"),
-        "integrationStatus": "planned",
+        "capabilities": ("save_link", "open_external"),
+        "integrationStatus": "external_only",
         "requiresAuthorization": False,
         "healthCheckEnabled": False,
     },
