@@ -77,8 +77,8 @@ class OmniSaveStore {
       'id': DateTime.now().microsecondsSinceEpoch.toString(),
       ...parsed,
       ...provider,
-      'title': rawTitle.substring(0, rawTitle.length.clamp(0, _maxTitle)),
-      'notes': rawNotes.substring(0, rawNotes.length.clamp(0, _maxNotes)),
+      'title': rawTitle.length > _maxTitle ? rawTitle.substring(0, _maxTitle) : rawTitle,
+      'notes': rawNotes.length > _maxNotes ? rawNotes.substring(0, _maxNotes) : rawNotes,
       'status': 'external_only',
       'createdAt': now,
       'updatedAt': now,
@@ -95,11 +95,11 @@ class OmniSaveStore {
     final item = links[index];
     if (payload.containsKey('title')) {
       final value = '${payload['title'] ?? ''}'.trim();
-      item['title'] = value.substring(0, value.length.clamp(0, _maxTitle));
+      item['title'] = value.length > _maxTitle ? value.substring(0, _maxTitle) : value;
     }
     if (payload.containsKey('notes')) {
       final value = '${payload['notes'] ?? ''}'.trim();
-      item['notes'] = value.substring(0, value.length.clamp(0, _maxNotes));
+      item['notes'] = value.length > _maxNotes ? value.substring(0, _maxNotes) : value;
     }
     item['updatedAt'] = DateTime.now().toUtc().toIso8601String();
     await _write(links);
