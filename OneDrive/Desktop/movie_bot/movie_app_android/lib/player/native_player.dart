@@ -293,6 +293,12 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 14, 18, 24), children: [
           const Text('VIDEO TRACK', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
           const SizedBox(height: 10),
+          if (tracks.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Text('No selectable video tracks were reported by this source.',
+                style: TextStyle(color: Colors.white70)),
+            ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.auto_awesome, color: Colors.white70),
@@ -378,6 +384,12 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
           child: ListView(shrinkWrap: true, children: [
             const Text('SUBTITLES', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
             const SizedBox(height: 12),
+            if (tracks.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text('No embedded subtitles found. You can still load an authorized subtitle file by URL.',
+                  style: TextStyle(color: Colors.white70, height: 1.4)),
+              ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.closed_caption_disabled, color: Colors.white70),
