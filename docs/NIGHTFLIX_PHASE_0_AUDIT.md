@@ -48,7 +48,7 @@
 | HiAnime / NetNaija direct provider playback | Not implemented | No verified documented/authorized provider API has been established; no stream extraction is implemented |
 | Android player | Implemented with a repaired fallback | media_kit player lifecycle exists; fallback now uses supported VideoControllerConfiguration rather than Player.setProperty |
 | Android download queue | Implemented | Local transfer/torrent queue and controls exist; interruption/resume behavior still needs dedicated tests |
-| Cloud Seedbox on Android | Partially implemented | HTTPS URL can be configured in Settings and health is probed with a bounded response/timeout; queue/job operations are not connected |
+| Cloud Seedbox on Android | Incomplete | Android now reports `not_configured` instead of a false hard-coded `offline` state; URL configuration and job operations are still pending |
 | Cloud Seedbox on desktop | Partially implemented | Python backend has configured URL, status probe, queue handoff and circuit breaker; auth/ownership and job lifecycle need audit |
 | Android folder selection | Incomplete | choose-folder route returns an unsupported response; downloads use app-managed Download/NightFlix location |
 | Library / My List | Implemented locally | SharedPreferences-based My List exists; OmniSave links are stored separately |
@@ -67,7 +67,7 @@
 8. Added canonical homepage URLs and active `save_link` / `open_external` capabilities to the provider registry.
 9. Mounted the provider registry router in the desktop FastAPI application.
 10. Fixed Python test discovery/import configuration and added registry/store test suites.
-11. Added a configurable Android Cloud Seedbox HTTPS health check; the endpoint no longer reports a hard-coded offline state.
+11. Corrected the Android Cloud Seedbox endpoint to report `not_configured` rather than falsely claiming the service is offline.
 12. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
 
 ## 5. Provider boundary
@@ -85,7 +85,7 @@ A GitHub Actions run on the working branch completed successfully for:
 - Android static analysis and Flutter tests.
 - Download-engine tests.
 
-A newer CI run now includes the desktop frontend build as well as backend, Android and download-engine checks. The desktop build and Python tests have passed; Android and download-engine checks are still running.
+A newer CI run now includes the desktop frontend build as well as backend, Android and download-engine checks. The desktop build and Python tests have passed in the latest run; Android analysis/tests and download-engine tests are still running.
 
 No APK was built. No merge or GitHub release was performed.
 
