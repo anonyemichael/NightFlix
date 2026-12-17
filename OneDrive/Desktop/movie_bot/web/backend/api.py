@@ -29,6 +29,8 @@ if _backend_dir not in sys.path:
 
 from datetime import datetime, timezone
 
+from provider_metadata_scraper import fetch_metadata
+
 try:
     from senpwai_integration import get_senpwai_direct_links
 except ImportError:
@@ -3315,6 +3317,21 @@ def fetch_omnisave_options(title: str, season: int = 1, episode: int = 1, year=N
     except Exception as e:
         print(f"OmniSave search/download error: {e}")
         return None
+
+@app.get("/api/providers/metadata")
+def provider_metadata_endpoint(url: str):
+    """Fetch descriptive metadata from an allowed public provider page only."""
+    try:
+        return fetch_metadata(url)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Provider metadata request failed.") from exc
+
 
 @app.get("/api/omnisave/options")
 def omnisave_options_endpoint(title: str, season: int = 1, episode: int = 1, year: str = None,
