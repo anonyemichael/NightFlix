@@ -38,11 +38,18 @@ class SavedLinksStore:
         raw = value.strip() if isinstance(value, str) else ""
         if not raw or len(raw) > 4096:
             raise ValueError("A valid HTTP or HTTPS URL is required.")
-        parsed = urlsplit(raw)
-        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        try:
+            parsed = urlsplit(raw)
+            host = parsed.hostname
+            _ = parsed.port  # Validate malformed and out-of-range ports.
+        except ValueError as exc:
+            raise ValueError("The URL is malformed.") from exc
+        if parsed.scheme.lower() not in ("http", "https") or not host:
             raise ValueError("Only HTTP and HTTPS links are supported.")
         if parsed.username is not None or parsed.password is not None:
             raise ValueError("URLs containing embedded credentials are not supported.")
+        if any(ord(ch) < 33 for ch in raw):
+            raise ValueError("The URL contains whitespace or control characters.")
         normalized = urlunsplit((
             parsed.scheme.lower(),
             parsed.netloc.lower(),
@@ -82,6 +89,7 @@ class SavedLinksStore:
             "providerId": provider_id,
             "providerName": provider_name,
             "providerHomepage": provider.get("homepageUrl", ""),
+            "host": host.lower().rstrip("."),
             "title": title,
             "notes": notes,
             "createdAt": datetime.now(timezone.utc).isoformat(),
