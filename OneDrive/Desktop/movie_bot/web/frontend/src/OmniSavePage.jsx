@@ -7,6 +7,8 @@ export default function OmniSavePage({ apiUrl, showToast }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [draft, setDraft] = useState({ url: '', title: '', notes: '' });
 
   const load = async () => {
     setLoading(true);
@@ -35,20 +37,20 @@ export default function OmniSavePage({ apiUrl, showToast }) {
     });
   }, [links, query, providerFilter]);
 
-  const addLink = async () => {
-    const url = window.prompt('Paste a website URL to save:');
-    if (url === null) return;
-    const title = window.prompt('Optional title or show name:') || '';
-    const notes = window.prompt('Optional season / episode notes:') || '';
+  const addLink = async (event) => {
+    event?.preventDefault();
+    if (!draft.url.trim()) return;
     setSaving(true);
     try {
       const response = await fetch(`${apiUrl}/omnisave/links`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: url.trim(), title: title.trim(), notes: notes.trim() })
+        body: JSON.stringify({ url: draft.url.trim(), title: draft.title.trim(), notes: draft.notes.trim() })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || data.message || `HTTP ${response.status}`);
       showToast?.('Link saved');
+      setDraft({ url: '', title: '', notes: '' });
+      setShowAddForm(false);
       await load();
     } catch (err) {
       showToast?.(err.message || 'Could not save link');
@@ -56,6 +58,15 @@ export default function OmniSavePage({ apiUrl, showToast }) {
       setSaving(false);
     }
   };
+
+  const detectedSource = (() => {
+    try {
+      const host = new URL(draft.url).hostname.toLowerCase();
+      if (host === 'hianime123.me' || host.endsWith('.hianime123.me')) return 'HiAnime';
+      if (host === 'netnaijafilm.run' || host.endsWith('.netnaijafilm.run')) return 'NetNaija';
+      return 'External link';
+    } catch { return 'Paste a valid URL to detect its source'; }
+  })();
 
   const editLink = async (item) => {
     const title = window.prompt('Edit title:', item.title || '');
@@ -101,8 +112,8 @@ export default function OmniSavePage({ apiUrl, showToast }) {
           <h1 style={{ fontSize: 'clamp(28px,4vw,42px)', margin: '8px 0 6px', fontWeight: 900 }}>OmniSave</h1>
           <p style={{ color: '#9ca3af', margin: 0, maxWidth: 620 }}>Save provider pages, keep episode notes, and open your links whenever you need them.</p>
         </div>
-        <button onClick={addLink} disabled={saving} className="btn-main-download-opt" style={{ minHeight: 44 }}>
-          {saving ? 'Saving…' : '＋ Save a link'}
+        <button onClick={() => setShowAddForm(value => !value)} disabled={saving} className="btn-main-download-opt" style={{ minHeight: 44 }}>
+          {showAddForm ? 'Close form' : '＋ Save a link'}
         </button>
       </header>
 
@@ -110,6 +121,23 @@ export default function OmniSavePage({ apiUrl, showToast }) {
         <strong style={{ display: 'block', marginBottom: 5 }}>External links only</strong>
         <span style={{ color: '#b5b5c4', fontSize: 13 }}>NightFlix stores the URL and your notes. It does not extract streams or download options from these sites.</span>
       </div>
+
+      {showAddForm && (
+        <form onSubmit={addLink} style={{ background: '#15151f', border: '1px solid #ffffff20', borderRadius: 18, padding: 18, marginBottom: 20 }}>
+          <div style={{ fontWeight: 850, marginBottom: 12 }}>Add an external link</div>
+          <input required type="url" value={draft.url} onChange={e => setDraft(value => ({ ...value, url: e.target.value }))}
+            placeholder="https://…" style={{ width: '100%', boxSizing: 'border-box', borderRadius: 11, border: '1px solid #ffffff20', background: '#0d0e15', color: 'white', padding: '12px 14px', marginBottom: 8 }} />
+          <div style={{ color: '#c4b5fd', fontSize: 12, fontWeight: 750, marginBottom: 10 }}>Detected source: {detectedSource}</div>
+          <input value={draft.title} onChange={e => setDraft(value => ({ ...value, title: e.target.value }))} maxLength={200}
+            placeholder="Title or show name (optional)" style={{ width: '100%', boxSizing: 'border-box', borderRadius: 11, border: '1px solid #ffffff20', background: '#0d0e15', color: 'white', padding: '12px 14px', marginBottom: 8 }} />
+          <textarea value={draft.notes} onChange={e => setDraft(value => ({ ...value, notes: e.target.value }))} maxLength={2000} rows={2}
+            placeholder="Season / episode notes (optional)" style={{ width: '100%', boxSizing: 'border-box', borderRadius: 11, border: '1px solid #ffffff20', background: '#0d0e15', color: 'white', padding: '12px 14px', resize: 'vertical' }} />
+          <div style={{ display: 'flex', gap: 9, justifyContent: 'flex-end', marginTop: 12 }}>
+            <button type="button" onClick={() => setShowAddForm(false)} className="btn-main-download-opt">Cancel</button>
+            <button type="submit" disabled={saving} className="btn-main-download-opt">{saving ? 'Saving…' : 'Save link'}</button>
+          </div>
+        </form>
+      )}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
         {[
