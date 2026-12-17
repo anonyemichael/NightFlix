@@ -1621,15 +1621,7 @@ def _add_http_download(url: str, name: str = None):
     """Direct (non-torrent) file: queue it in aria2 like a torrent, so it lands in
     the download folder, shows on the Downloads page and uses 16 connections,
     instead of going through the browser's downloader."""
-    headers = []
     parsed = urllib.parse.urlparse(url)
-    # Our own CDN proxy link: download the real CDN URL directly with its headers
-    if parsed.path == "/api/omnisave/download":
-        q = urllib.parse.parse_qs(parsed.query)
-        url = (q.get("url") or [""])[0]
-        name = name or (q.get("filename") or [None])[0]
-        headers = CDN_HEADERS
-        parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         return {"status": "error", "message": "Unsupported download link"}
     if parsed.hostname in ("localhost", "127.0.0.1", "::1") or parsed.hostname.startswith("192.168."):
@@ -1645,8 +1637,6 @@ def _add_http_download(url: str, name: str = None):
     if (DOWNLOADS_DIR / out).exists() and not Path(str(DOWNLOADS_DIR / out) + ".aria2").exists():
         return {"status": "success", "existing": True, "message": "Already downloaded"}
     opts = {"out": out, "max-connection-per-server": "16", "split": "16", "min-split-size": "4M"}
-    if headers:
-        opts["header"] = headers
     return {"status": "success", "gid": aria2.add_uri(url, str(DOWNLOADS_DIR), opts)}
 
 
