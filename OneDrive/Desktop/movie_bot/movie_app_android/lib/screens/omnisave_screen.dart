@@ -130,9 +130,9 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
         backgroundColor: panelHigh,
         title: const Text('Edit saved link'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: title, decoration: const InputDecoration(labelText: 'Title')),
+          TextField(controller: title, maxLength: 180, decoration: const InputDecoration(labelText: 'Title')),
           const SizedBox(height: 10),
-          TextField(controller: notes, minLines: 2, maxLines: 4,
+          TextField(controller: notes, maxLength: 2000, minLines: 2, maxLines: 4,
             decoration: const InputDecoration(labelText: 'Notes')),
         ]),
         actions: [
