@@ -46,10 +46,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _error = null;
     });
     try {
-      final values = await Future.wait([widget.request('/settings'), widget.request('/health'), widget.request('/cloud_seedbox/status')]);
-      final s = values[0];
-      final health = values[1];
-      final seedbox = values[2];
+      final s = await widget.request('/settings');
+      final health = await widget.request('/health');
+      Map<String, dynamic> seedbox = const {'status': 'not_configured'};
+      try {
+        seedbox = await widget.request('/cloud_seedbox/status');
+      } catch (_) {
+        // A Seedbox outage must not make local download settings unavailable.
+      }
       if (!mounted) return;
       setState(() {
         _maxConcurrent = ((s['maxConcurrent'] as num?)?.toInt() ?? 3).clamp(1, 10);
