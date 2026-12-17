@@ -31,11 +31,28 @@ class ProviderMetadataScraperTests(unittest.TestCase):
         self.assertEqual(result["description"], "Episode synopsis")
         self.assertEqual(result["poster"], "https://cdn.example.test/poster.jpg")
 
-    def test_rejects_unknown_host_and_http(self):
-        with self.assertRaises(ValueError):
-            _provider_for("https://example.com/movie")
-        with self.assertRaises(ValueError):
-            _provider_for("http://netnaijafilm.run/movie")
+    def test_rejects_unknown_host_http_credentials_and_nonstandard_port(self):
+        for url in (
+            "https://example.com/movie",
+            "http://netnaijafilm.run/movie",
+            "https://user:pass@netnaijafilm.run/movie",
+            "https://netnaijafilm.run:8443/movie",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    _provider_for(url)
+
+    def test_rejects_unsafe_metadata_urls(self):
+        html = """
+        <html><head>
+          <meta property="og:title" content="Sample">
+          <meta property="og:url" content="https://attacker.example/redirect">
+          <meta property="og:image" content="javascript:alert(1)">
+        </head></html>
+        """
+        result = parse_metadata(html, "https://netnaijafilm.run/play/sample", "netnaija")
+        self.assertEqual(result["pageUrl"], "https://netnaijafilm.run/play/sample")
+        self.assertIsNone(result["poster"])
 
 
 if __name__ == "__main__":
