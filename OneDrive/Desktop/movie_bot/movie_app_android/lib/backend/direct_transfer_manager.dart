@@ -39,12 +39,22 @@ class DirectTransferManager {
           (b[0] == 192 && b[1] == 168) ||
           (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
     }
+    final mappedV4 = b.take(10).every((value) => value == 0) && b[10] == 0xff && b[11] == 0xff;
+    if (mappedV4) {
+      final v = b.sublist(12);
+      return v[0] == 0 || v[0] == 10 || v[0] == 127 || v[0] >= 224 ||
+          (v[0] == 169 && v[1] == 254) ||
+          (v[0] == 172 && v[1] >= 16 && v[1] <= 31) ||
+          (v[0] == 192 && v[1] == 168) ||
+          (v[0] == 100 && v[1] >= 64 && v[1] <= 127);
+    }
     final allZero = b.every((value) => value == 0);
     final loopback = allZero && b.last == 1;
     final uniqueLocal = b[0] == 0xfc || b[0] == 0xfd;
     final linkLocal = b[0] == 0xfe && (b[1] & 0xc0) == 0x80;
     final multicast = b[0] == 0xff;
-    return loopback || uniqueLocal || linkLocal || multicast || allZero;
+    final nonGlobal = (b[0] & 0xe0) != 0x20;
+    return loopback || uniqueLocal || linkLocal || multicast || allZero || nonGlobal;
   }
 
   bool _isLocalHost(String host) {
