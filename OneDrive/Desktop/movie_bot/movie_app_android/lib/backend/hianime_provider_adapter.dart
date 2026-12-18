@@ -39,7 +39,7 @@ class HttpHiAnimeApi implements HiAnimeApi {
   HttpHiAnimeApi({
     required this.searchEndpoint,
     required this.resolveEndpoint,
-    required this.allowedMediaHosts,
+    required Set<String> allowedMediaHosts,
     this.client,
     this.timeout = const Duration(seconds: 15),
     this.searchQueryParameter = 'query',
