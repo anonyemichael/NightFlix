@@ -6,8 +6,12 @@ void main() {
     test('recognizes canonical and subdomain hosts only', () {
       expect(ProviderRegistry.identifyHost('hianime123.me')['providerId'], 'hianime');
       expect(ProviderRegistry.identifyHost('www.hianime123.me')['providerId'], 'hianime');
+      expect(ProviderRegistry.identifyHost('HiaNime123.Me.')['providerId'], 'hianime');
       expect(ProviderRegistry.identifyHost('netnaijafilm.run')['providerId'], 'netnaija');
+      expect(ProviderRegistry.identifyHost('www.netnaijafilm.run.')['providerId'], 'netnaija');
       expect(ProviderRegistry.identifyHost('notnetnaijafilm.run')['providerId'], 'external');
+      expect(ProviderRegistry.identifyHost('hianime123.me.attacker.example')['providerId'], 'external');
+      expect(ProviderRegistry.identifyHost(null)['providerId'], 'external');
     });
 
     test('keeps unverified provider playback and downloads disabled', () {
@@ -22,7 +26,9 @@ void main() {
     test('returns isolated registry values and stable API response', () {
       final first = ProviderRegistry.list();
       first.first['homepageUrl'] = 'https://changed.example/';
+      (first.first['hosts'] as List).add('changed.example');
       expect(ProviderRegistry.get('hianime')!['homepageUrl'], 'https://hianime123.me/');
+      expect(ProviderRegistry.get('hianime')!['hosts'], ['hianime123.me']);
       expect(ProviderRegistry.response()['status'], 'success');
       expect(ProviderRegistry.response()['providers'], hasLength(3));
     });
