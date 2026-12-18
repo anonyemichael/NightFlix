@@ -30,6 +30,7 @@ if _backend_dir not in sys.path:
 from datetime import datetime, timezone
 
 from provider_registry import router as provider_registry_router
+from provider_metadata import fetch_provider_metadata, ProviderMetadataError
 from saved_links_store import SavedLinksStore, is_local_client_host
 from security_utils import sslctx
 
@@ -41,6 +42,14 @@ except ImportError:
 
 app = FastAPI()
 app.include_router(provider_registry_router)
+
+
+@app.get("/api/providers/metadata")
+async def provider_metadata_endpoint(url: str):
+    try:
+        return await run_in_threadpool(fetch_provider_metadata, url)
+    except ProviderMetadataError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
 
 # Only NightFlix itself may drive the API: the Vite/web UI on a local port, and
 # the packaged Electron app (file:// pages send Origin "null"). With "*", any web
