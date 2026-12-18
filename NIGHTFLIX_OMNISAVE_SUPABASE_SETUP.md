@@ -24,18 +24,9 @@
 
 ## Client configuration
 
-The Android Flutter app declares `supabase_flutter: ^2.18.5` and contains `OmniSaveCloudSync`. Supply these compile-time values:
+The Android Flutter app declares `supabase_flutter: ^2.18.5` and contains `OmniSaveCloudSync`. The dedicated project URL and publishable key are configured as safe client defaults in `lib/backend/omnisave_cloud_config.dart`. They can be overridden with `NIGHTFLIX_SUPABASE_URL` and `NIGHTFLIX_SUPABASE_PUBLISHABLE_KEY` dart-defines when needed.
 
-- `NIGHTFLIX_SUPABASE_URL=https://omohksrscdnxhdloalbg.supabase.co`
-- `NIGHTFLIX_SUPABASE_PUBLISHABLE_KEY`: use the project's publishable key from Supabase API Keys.
-
-Example local build flags:
-
-```bash
-flutter run --dart-define=NIGHTFLIX_SUPABASE_URL=https://omohksrscdnxhdloalbg.supabase.co --dart-define=NIGHTFLIX_SUPABASE_PUBLISHABLE_KEY=<publishable-key>
-```
-
-Never use a service-role/secret key in Android, desktop frontend code, Git, or chat. The publishable key is intended for clients, but must always be paired with RLS.
+The publishable key is designed for client applications. Never use a service-role/secret key in Android, desktop frontend code, Git, or chat. RLS must remain enabled.
 
 ## Authentication and sync contract
 
@@ -48,12 +39,11 @@ Never use a service-role/secret key in Android, desktop frontend code, Git, or c
 
 ## Remaining Phase 1 verification
 
-1. Add the project URL and publishable key to the Android build/runtime configuration.
-2. Verify email/password sign-up and sign-in with a test account.
-3. Verify save/edit/delete sync and RLS isolation using two separate test accounts.
-4. Run Flutter analysis and tests after dependency resolution.
-5. Verify offline/retry and cross-device conflict behavior.
-6. No APK/release is part of this phase.
+1. Verify email/password sign-up and sign-in with a test account.
+2. Verify save/edit/delete sync and RLS isolation using two separate test accounts.
+3. Run Flutter analysis and tests after dependency resolution.
+4. Verify offline/retry and cross-device conflict behavior.
+5. No APK/release is part of this phase.
 
 ## Security
 
