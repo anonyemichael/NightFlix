@@ -12,15 +12,24 @@
 
 ## Database deployment
 
-- Applied migration: `create_omnisave_links`
+- Applied migrations: `create_omnisave_links`, `tighten_omnisave_table_privileges`.
 - Table: `public.omnisave_links`
 - Primary key: `(user_id, id)`
 - Foreign key: `user_id -> auth.users(id)`
 - RLS is enabled.
 - Four policies restrict SELECT, INSERT, UPDATE, and DELETE to the authenticated owner (`auth.uid() = user_id`).
 - `anon` has no table privileges; authenticated users have only the required CRUD privileges.
-- Verified after deployment: table exists, RLS enabled, all four policies present, migration recorded.
-- No user data was inserted.
+- Security advisor scan returned no findings at the time of the check.
+
+## Test accounts and database-level RLS verification
+
+- Two Supabase Auth test users were created in the NightFlix project and both were confirmed.
+- Verified the owner can insert and read their own row.
+- Verified a second authenticated user cannot read, update, or delete the first user's row.
+- Verified a user cannot forge another user's `user_id` during INSERT; Postgres rejected the insert with an RLS policy violation.
+- Verified the owner can update and delete their own row.
+- All probe rows were run inside rolled-back transactions; a follow-up query confirmed no temporary RLS test rows remain.
+- These are database-level policy tests using authenticated role/JWT claim simulation. They do not prove email/password login or the Flutter app's live HTTP sync flow.
 
 ## Client configuration
 
@@ -39,11 +48,18 @@ The publishable key is designed for client applications. Never use a service-rol
 
 ## Remaining Phase 1 verification
 
-1. Verify email/password sign-up and sign-in with a test account.
-2. Verify save/edit/delete sync and RLS isolation using two separate test accounts.
-3. Run Flutter analysis and tests after dependency resolution.
-4. Verify offline/retry and cross-device conflict behavior.
-5. No APK/release is part of this phase.
+1. Exercise email/password sign-in from the Flutter app with one of the confirmed test accounts.
+2. Verify actual app save/edit/delete sync and two-account isolation over the Supabase HTTP API.
+3. Verify offline/retry and cross-device conflict behavior.
+4. No APK/release is part of this phase.
+
+## CI verification
+
+GitHub Actions run `50287092411` passed all four jobs:
+- Android static analysis, Flutter unit tests, and native Kotlin compilation (no APK).
+- Desktop frontend build.
+- Python backend tests.
+- Download-engine tests.
 
 ## Security
 
