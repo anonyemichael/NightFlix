@@ -6,6 +6,9 @@ class _FakeAdapter implements ProviderMediaAdapter {
   String get providerId => 'test_catalog';
 
   @override
+  Set<String> get allowedMediaHosts => {'cdn.example'};
+
+  @override
   Future<List<Map<String, dynamic>>> search(String query) async =>
       [{'id': 'sample', 'title': query}];
 
@@ -15,6 +18,25 @@ class _FakeAdapter implements ProviderMediaAdapter {
         providerId: providerId,
         title: 'Sample',
         uri: Uri.parse('https://cdn.example/sample.mp4'),
+      );
+}
+
+class _WrongHostAdapter implements ProviderMediaAdapter {
+  @override
+  String get providerId => 'test_catalog';
+
+  @override
+  Set<String> get allowedMediaHosts => {'official.example'};
+
+  @override
+  Future<List<Map<String, dynamic>>> search(String query) async => [];
+
+  @override
+  Future<ProviderMediaSource> resolve(Map<String, dynamic> item) async =>
+      ProviderMediaSource(
+        providerId: providerId,
+        title: 'Sample',
+        uri: Uri.parse('https://attacker.example/sample.mp4'),
       );
 }
 
@@ -33,6 +55,21 @@ void main() {
         rightsConfirmed: true,
       );
       expect(source.uri.toString(), 'https://cdn.example/sample.mp4');
+    });
+
+    test('rejects a resolved source outside the documented media-host allowlist', () async {
+      ProviderMediaIntegration.registerAdapter(_FakeAdapter());
+      addTearDown(() => ProviderMediaIntegration.unregisterAdapter('test_catalog'));
+      final adapter = _WrongHostAdapter();
+      ProviderMediaIntegration.registerAdapter(adapter);
+      await expectLater(
+        ProviderMediaIntegration.resolve(
+          providerId: 'test_catalog',
+          item: const {'id': 'sample'},
+          rightsConfirmed: true,
+        ),
+        throwsA(isA<ProviderMediaIntegrationException>()),
+      );
     });
 
     test('does not resolve an unregistered provider', () async {
