@@ -290,6 +290,7 @@ class DirectTransferManager {
     final task = _tasks[id];
     if (task?.httpEngine == null) return;
     task!.httpEngine!.pause();
+    task.status = DownloadStatus.paused;
     await _persist();
   }
 
@@ -327,7 +328,10 @@ class DirectTransferManager {
 
   Future<void> pauseAll() async {
     for (final task in _tasks.values) {
-      if (task.httpEngine != null) task.httpEngine!.pause();
+      if (task.httpEngine != null) {
+        task.httpEngine!.pause();
+        task.status = DownloadStatus.paused;
+      }
     }
     await _persist();
   }
