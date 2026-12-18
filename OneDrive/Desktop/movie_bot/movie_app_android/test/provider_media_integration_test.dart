@@ -21,6 +21,11 @@ class _FakeAdapter implements ProviderMediaAdapter {
       );
 }
 
+class _MalformedHostAdapter extends _FakeAdapter {
+  @override
+  Set<String> get allowedMediaHosts => {'*.example.com'};
+}
+
 class _WrongHostAdapter implements ProviderMediaAdapter {
   @override
   String get providerId => 'test_catalog';
@@ -97,6 +102,13 @@ void main() {
       expect(
         () => ProviderMediaIntegration.validateHandoff(validatedSource),
         returnsNormally,
+      );
+    });
+
+    test('rejects wildcard and malformed media host allowlists', () {
+      expect(
+        () => ProviderMediaIntegration.registerAdapter(_MalformedHostAdapter()),
+        throwsA(isA<ProviderMediaIntegrationException>()),
       );
     });
 
