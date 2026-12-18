@@ -67,9 +67,11 @@ class ProviderRegistryTests(unittest.TestCase):
             end = android_registry.find("\n    },", start)
             self.assertGreater(end, start, f"Android provider block incomplete: {provider_id}")
             block = android_registry[start:end]
-            homepage = provider.get("homepageUrl")
-            expected_homepage = "'homepageUrl': " + ("null" if homepage is None else "'" + homepage + "'")
-            self.assertIn(expected_homepage, block)
+            if "homepageUrl" in provider:
+                expected_homepage = "'homepageUrl': '" + provider["homepageUrl"] + "'"
+                self.assertIn(expected_homepage, block)
+            else:
+                self.assertNotIn("'homepageUrl':", block)
             expected_capabilities = set(provider["capabilities"])
             capability_section = block.split("'capabilities': [", 1)[1].split("]", 1)[0]
             actual_capabilities = {value.strip().strip("'") for value in capability_section.split(",") if value.strip()}
