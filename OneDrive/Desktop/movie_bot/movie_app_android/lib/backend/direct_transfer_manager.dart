@@ -26,11 +26,52 @@ class _DirectTask {
 /// user/provider-supplied URLs. It deliberately does not discover media sources.
 class DirectTransferManager {
   final Map<String, _DirectTask> _tasks = {};
+  final bool allowLocalHostsForTests;
+
+  DirectTransferManager({this.allowLocalHostsForTests = false});
+
+  bool _isPrivateAddress(InternetAddress address) {
+    final b = address.rawAddress;
+    if (address.type == InternetAddressType.IPv4) {
+      return b[0] == 0 || b[0] == 10 || b[0] == 127 || b[0] >= 224 ||
+          (b[0] == 169 && b[1] == 254) ||
+          (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+          (b[0] == 192 && b[1] == 168) ||
+          (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
+    }
+    final mappedV4 = b.take(10).every((value) => value == 0) && b[10] == 0xff && b[11] == 0xff;
+    if (mappedV4) {
+      final v = b.sublist(12);
+      return v[0] == 0 || v[0] == 10 || v[0] == 127 || v[0] >= 224 ||
+          (v[0] == 169 && v[1] == 254) ||
+          (v[0] == 172 && v[1] >= 16 && v[1] <= 31) ||
+          (v[0] == 192 && v[1] == 168) ||
+          (v[0] == 100 && v[1] >= 64 && v[1] <= 127);
+    }
+    final allZero = b.every((value) => value == 0);
+    final loopback = allZero && b.last == 1;
+    final uniqueLocal = b[0] == 0xfc || b[0] == 0xfd;
+    final linkLocal = b[0] == 0xfe && (b[1] & 0xc0) == 0x80;
+    final multicast = b[0] == 0xff;
+    final nonGlobal = (b[0] & 0xe0) != 0x20;
+    return loopback || uniqueLocal || linkLocal || multicast || allZero || nonGlobal;
+  }
+
+  bool _isLocalHost(String host) {
+    final value = host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+    if (value == 'localhost' || value.endsWith('.localhost') ||
+        value.endsWith('.local') || value.endsWith('.internal')) return true;
+    final address = InternetAddress.tryParse(value);
+    return address != null && _isPrivateAddress(address);
+  }
 
   String _safeName(String input) {
-    var name = input.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]+'), ' ').trim();
+    var name = input.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .replaceAll(RegExp(r'\.+$'), '');
     if (name.isEmpty) name = 'NightFlix download';
-    return name;
+    return name.length > 180 ? name.substring(0, 180) : name;
   }
 
   Future<Map<String, dynamic>> start({
@@ -40,8 +81,8 @@ class DirectTransferManager {
     Map<String, dynamic> headers = const {},
   }) async {
     final uri = Uri.tryParse(url);
-    if (uri == null || !{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty) {
-      return {'status': 'error', 'message': 'A direct HTTP or HTTPS media URL is required.'};
+    if (uri == null || !{'http', 'https'}.contains(uri.scheme.toLowerCase()) || uri.host.isEmpty || uri.userInfo.isNotEmpty || (!allowLocalHostsForTests && _isLocalHost(uri.host))) {
+      return {'status': 'error', 'message': 'A public HTTP or HTTPS media URL is required.'};
     }
     final directory = Directory(downloadDirectory);
     await directory.create(recursive: true);
