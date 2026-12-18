@@ -25,41 +25,44 @@ void main() {
         'https://user:pass@hianime123.me/item',
         'https://hianime123.me:8443/item',
       ]) {
-        expect(() => ProviderMetadataService.validateTarget(value), throwsA(isA<ProviderMetadataException>()));
+        expect(
+          () => ProviderMetadataService.validateTarget(value),
+          throwsA(isA<ProviderMetadataException>()),
+        );
       }
     });
 
     test('honors wildcard and exact-end robots rules', () {
-      const robots = 'User-agent: *\nDisallow: /*.json\
+      final robots = 'User-agent: *\nDisallow: /*.json' + String.fromCharCode(36);
       expect(
-        ProviderMetadataService.robotsAllowsForTest('User-agent: *\nDisallow: /private', Uri.parse('https://hianime123.me/private/item')),
+        ProviderMetadataService.robotsAllowsForTest(
+          robots,
+          Uri.parse('https://hianime123.me/data.json'),
+        ),
         isFalse,
       );
       expect(
-        ProviderMetadataService.robotsAllowsForTest('User-agent: *\nDisallow: /private', Uri.parse('https://hianime123.me/public')),
-        isTrue,
-      );
-    });
-  });
-}
-;
-      expect(
-        ProviderMetadataService.robotsAllowsForTest(robots, Uri.parse('https://hianime123.me/data.json')),
-        isFalse,
-      );
-      expect(
-        ProviderMetadataService.robotsAllowsForTest(robots, Uri.parse('https://hianime123.me/data.json/extra')),
+        ProviderMetadataService.robotsAllowsForTest(
+          robots,
+          Uri.parse('https://hianime123.me/data.json/extra'),
+        ),
         isTrue,
       );
     });
 
     test('honors robots disallow rules', () {
       expect(
-        ProviderMetadataService.robotsAllowsForTest('User-agent: *\nDisallow: /private', Uri.parse('https://hianime123.me/private/item')),
+        ProviderMetadataService.robotsAllowsForTest(
+          'User-agent: *\nDisallow: /private',
+          Uri.parse('https://hianime123.me/private/item'),
+        ),
         isFalse,
       );
       expect(
-        ProviderMetadataService.robotsAllowsForTest('User-agent: *\nDisallow: /private', Uri.parse('https://hianime123.me/public')),
+        ProviderMetadataService.robotsAllowsForTest(
+          'User-agent: *\nDisallow: /private',
+          Uri.parse('https://hianime123.me/public'),
+        ),
         isTrue,
       );
     });
