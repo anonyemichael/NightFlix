@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 
-import 'cloud_seedbox_client.dart';
 import 'direct_transfer_manager.dart';
 import 'sandbox.dart';
 import 'sources.dart';
@@ -21,16 +20,12 @@ class LocalBackend {
   static const origin = 'http://127.0.0.1:$port';
 
   final Sources sources = Sources();
-  final CloudSeedboxClient cloudSeedbox = CloudSeedboxClient();
   final DirectTransferManager directTransfers = DirectTransferManager();
   final PlayCallback onPlayNative;
   HttpServer? _server;
   Timer? _janitor;
   final Map<String, DateTime> _streamLastUsed = {}; // torrent streams being watched
   final Map<String, DateTime> _streamStartedAt = {}; // first request for startup timeout
-  final Map<String, double> _cloudProgress = {};
-  final Map<String, DateTime> _cloudProgressAt = {};
-  final Map<String, DateTime> _cloudFallbackUntil = {};
   List<File>? _libraryCache;
   DateTime? _libraryCacheAt;
   Future<List<File>>? _libraryScan;
@@ -60,7 +55,6 @@ class LocalBackend {
   Future<void> stop() async {
     _janitor?.cancel();
     await directTransfers.persist();
-    cloudSeedbox.dispose();
     await _server?.close(force: true);
   }
 
@@ -287,7 +281,7 @@ class LocalBackend {
         }
         return _json(req, {'torrents': await sources.episodeTorrents(id, s, e), 'season': s, 'episode': e});
       case 'GET /api/cloud_seedbox/status':
-        return _json(req, await cloudSeedbox.health());
+        return _json(req, {'status': 'not_configured', 'configured': false, 'reason': 'authenticated_backend_required'});
     }
     return _json(req, {'detail': 'Not Found'}, status: 404);
   }
@@ -558,42 +552,6 @@ class LocalBackend {
     }
     final magnet = p['magnet'] as String?;
     if (magnet == null || !magnet.startsWith('magnet:')) return {'status': 'error', 'message': 'Missing magnet or stream URL'};
-    final now = DateTime.now();
-    final fallbackUntil = _cloudFallbackUntil[magnet];
-    if (fallbackUntil != null && now.isAfter(fallbackUntil)) {
-      _cloudFallbackUntil.remove(magnet);
-      _cloudProgress.remove(magnet);
-      _cloudProgressAt.remove(magnet);
-    }
-    if (!_cloudFallbackUntil.containsKey(magnet)) {
-      final cloudResult = await cloudSeedbox.prepare(
-        magnet: magnet,
-        title: name?.isNotEmpty == true ? name! : 'NightFlix media',
-        action: p['action']?.toString() ?? 'watch',
-      );
-      if (cloudResult?['status'] == 'ready' && cloudResult?['streamUrl'] != null) {
-        _cloudProgress.remove(magnet);
-        _cloudProgressAt.remove(magnet);
-        return cloudResult!;
-      }
-      if (cloudResult?['status'] == 'buffering') {
-        final progress = (cloudResult?['progress'] as num?)?.toDouble() ?? 0;
-        final previous = _cloudProgress[magnet];
-        if (previous == null || progress > previous) {
-          _cloudProgress[magnet] = progress;
-          _cloudProgressAt[magnet] = now;
-        }
-        final lastProgressAt = _cloudProgressAt[magnet] ?? now;
-        if (now.difference(lastProgressAt) < const Duration(seconds: 20)) {
-          return cloudResult!;
-        }
-        // The cloud job stopped advancing. Fall back to local torrent
-        // streaming for five minutes before trying this cloud job again.
-        _cloudFallbackUntil[magnet] = now.add(const Duration(minutes: 5));
-        _cloudProgress.remove(magnet);
-        _cloudProgressAt.remove(magnet);
-      }
-    }
     Map<String, dynamic> add;
     try {
       add = await Sandbox.add(magnet, mode: 'stream', fileIdx: int.tryParse((p['fileIdx'] ?? '').toString()), name: name)
