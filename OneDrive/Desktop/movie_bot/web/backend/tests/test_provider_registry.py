@@ -1,4 +1,6 @@
 import unittest
+from pathlib import Path
+import re
 from types import SimpleNamespace
 
 from provider_registry import (
@@ -48,6 +50,39 @@ class ProviderRegistryTests(unittest.TestCase):
         providers[0]["hosts"] = ("changed.example",)
         self.assertEqual(get_provider("hianime")["homepageUrl"], "https://hianime123.me/")
         self.assertEqual(get_provider("hianime")["hosts"], ("hianime123.me",))
+
+    def test_android_registry_matches_desktop_provider_contract(self):
+        android_registry = (
+            Path(__file__).resolve().parents[3]
+            / "movie_app_android"
+            / "lib"
+            / "backend"
+            / "provider_registry.dart"
+        ).read_text(encoding="utf-8")
+
+        for provider in list_providers():
+            provider_id = provider["providerId"]
+            match = re.search(
+                r"\\{\\s*'providerId': '" + re.escape(provider_id) + r"',(.*?)\\n    \\},",
+                android_registry,
+                re.DOTALL,
+            )
+            self.assertIsNotNone(match, f"Android registry missing {provider_id}")
+            block = match.group(1)
+            homepage = re.search(r"'homepageUrl': (null|'[^']*')", block)
+            android_homepage = None if homepage.group(1) == "null" else homepage.group(1).strip("'")
+            self.assertEqual(android_homepage, provider.get("homepageUrl"))
+
+            capabilities = re.search(r"'capabilities': \\[(.*?)\\]", block, re.DOTALL)
+            self.assertIsNotNone(capabilities, f"Android capabilities missing {provider_id}")
+            android_capabilities = set(re.findall(r"'([^']+)'", capabilities.group(1)))
+            self.assertEqual(android_capabilities, set(provider["capabilities"]))
+
+            planned = re.search(r"'plannedCapabilities': \\[(.*?)\\]", block, re.DOTALL)
+            if provider.get("plannedCapabilities"):
+                self.assertIsNotNone(planned, f"Android planned capabilities missing {provider_id}")
+                android_planned = set(re.findall(r"'([^']+)'", planned.group(1)))
+                self.assertEqual(android_planned, set(provider["plannedCapabilities"]))
 
     def test_provider_errors_map_to_stable_codes(self):
         self.assertEqual(normalize_provider_error(TimeoutError()), "timeout")
