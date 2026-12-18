@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/services.dart';
 
 import 'direct_transfer_manager.dart';
 import 'sandbox.dart';
@@ -208,7 +209,25 @@ class LocalBackend {
         );
         return _json(req, {'status': 'success', ...s});
       case 'POST /api/settings/choose_folder':
-        return _json(req, {'status': 'error', 'message': 'On Android, downloads are saved to Download/NightFlix.'});
+        return _json(req, await Sandbox.chooseExportFolder());
+      case 'POST /api/downloads/export':
+        final gid = '\${p['gid'] ?? ''}';
+        if (!gid.startsWith('file_')) {
+          return _json(req, {'status': 'error', 'message': 'Only completed library files can be exported'}, status: 400);
+        }
+        final files = await _library();
+        File? selected;
+        for (final file in files) {
+          if (_fileId(file.path) == gid) { selected = file; break; }
+        }
+        if (selected == null) return _json(req, {'status': 'error', 'message': 'Completed video not found'}, status: 404);
+        try {
+          return _json(req, await Sandbox.exportFile(selected.path, str(p['name']).isEmpty ? selected.uri.pathSegments.last : str(p['name'])));
+        } on PlatformException catch (e) {
+          return _json(req, {'status': 'error', 'message': e.message ?? 'Export failed'}, status: 400);
+        } on Exception catch (e) {
+          return _json(req, {'status': 'error', 'message': e.toString()}, status: 400);
+        }
       case 'POST /api/cancel_stream':
         return _json(req, await _cancelStream('${p['streamId'] ?? ''}'));
       case 'POST /api/prepare_stream':
