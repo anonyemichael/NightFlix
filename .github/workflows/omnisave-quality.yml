@@ -40,9 +40,29 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Set up Java for native Android compilation
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Install Flutter dependencies
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter pub get
+      - name: Restore Gradle wrapper and Android local properties
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        shell: bash
+        run: |
+          temp_dir="$(mktemp -d)"
+          flutter create --platforms=android --project-name wrapper_seed "$temp_dir/wrapper_seed"
+          cp "$temp_dir/wrapper_seed/android/gradlew" android/gradlew
+          cp "$temp_dir/wrapper_seed/android/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/gradle-wrapper.jar
+          chmod +x android/gradlew
+          printf 'flutter.sdk=%s\\n' "$FLUTTER_ROOT" > android/local.properties
+          printf 'sdk.dir=%s\\n' "$ANDROID_SDK_ROOT" >> android/local.properties
+          rm -rf "$temp_dir"
+      - name: Compile native Android Kotlin sources (no APK)
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android/android
+        run: ./gradlew :app:compileDebugKotlin
       - name: Analyze Android code
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter analyze --no-fatal-infos
