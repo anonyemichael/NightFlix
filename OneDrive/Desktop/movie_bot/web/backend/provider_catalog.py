@@ -15,6 +15,20 @@ USER_AGENT = "NightFlixCatalogueBot/1.0"
 MAX_ITEMS = 100
 
 
+def _is_safe_provider_url(value, host):
+    try:
+        parsed = urlsplit(value)
+        return (
+            parsed.scheme == "https"
+            and (parsed.hostname or "").lower().rstrip(".") == host
+            and not parsed.username
+            and not parsed.password
+            and parsed.port in (None, 443)
+        )
+    except ValueError:
+        return False
+
+
 class _CatalogueParser(HTMLParser):
     def __init__(self, page_url, host):
         super().__init__(convert_charrefs=True)
@@ -34,9 +48,7 @@ class _CatalogueParser(HTMLParser):
             href = attrs.get("href")
             if href:
                 target = urljoin(self.page_url, href.strip())
-                parsed = urlsplit(target)
-                if (parsed.scheme == "https" and (parsed.hostname or "").lower().rstrip(".") == self.host
-                        and not parsed.username and not parsed.password and parsed.port in (None, 443)
+                if (_is_safe_provider_url(target, self.host)
                         and target not in self._seen and target != self.page_url):
                     self._anchor = {
                         "pageUrl": target,
@@ -48,9 +60,7 @@ class _CatalogueParser(HTMLParser):
             raw = attrs.get("data-src") or attrs.get("src")
             if raw:
                 candidate = urljoin(self.page_url, raw.strip())
-                parsed = urlsplit(candidate)
-                if (parsed.scheme == "https" and (parsed.hostname or "").lower().rstrip(".") == self.host
-                        and not parsed.username and not parsed.password and parsed.port in (None, 443)):
+                if _is_safe_provider_url(candidate, self.host):
                     self._anchor["image"] = candidate[:2048]
 
     def handle_data(self, data):
