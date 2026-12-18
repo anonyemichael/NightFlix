@@ -14,7 +14,11 @@ class OmniSaveProvider {
     final normalized = Uri(
       scheme: scheme,
       host: host,
-      port: uri.hasPort ? uri.port : null,
+      port: uri.hasPort &&
+              !((scheme == 'http' && uri.port == 80) ||
+                (scheme == 'https' && uri.port == 443))
+          ? uri.port
+          : null,
       path: uri.path.isEmpty ? '/' : uri.path,
       query: uri.hasQuery ? uri.query : null,
     ).toString();
