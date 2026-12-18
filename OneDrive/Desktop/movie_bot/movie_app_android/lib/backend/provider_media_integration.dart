@@ -19,7 +19,17 @@ class ProviderMediaSource {
     required this.uri,
     this.mimeType,
     this.headers = const {},
-  });
+  }) : _validatedForHandoff = false;
+
+  const ProviderMediaSource._validated({
+    required this.providerId,
+    required this.title,
+    required this.uri,
+    this.mimeType,
+    this.headers = const {},
+  }) : _validatedForHandoff = true;
+
+  final bool _validatedForHandoff;
 }
 
 /// Contract for a provider with a documented, authorised media API.
@@ -61,7 +71,15 @@ class ProviderMediaIntegration {
       );
     }
     final hosts = adapter.allowedMediaHosts.map(_normalizeHost).toSet();
-    if (hosts.any((host) => host.isEmpty || host.contains('*'))) {
+    if (hosts.any((host) =>
+        host.isEmpty ||
+        host.contains('*') ||
+        host.contains('/') ||
+        host.contains(':') ||
+        host.contains('@') ||
+        host.contains(' ') ||
+        host.startsWith('.') ||
+        host.endsWith('.'))) {
       throw const ProviderMediaIntegrationException(
         'malformed_response',
         'Media host allowlists must contain exact hostnames.',
@@ -167,7 +185,7 @@ class ProviderMediaIntegration {
       );
     }
 
-    return ProviderMediaSource(
+    return ProviderMediaSource._validated(
       providerId: providerId.trim(),
       title: title.trim(),
       uri: uri,
@@ -207,10 +225,22 @@ class ProviderMediaIntegration {
         (bytes[0] & 0xe0) != 0x20;
   }
 
+  /// Ensures only a source that passed the integration checks can reach
+  /// playback or download handoff. Raw adapter responses are never playable.
+  static void validateHandoff(ProviderMediaSource source) {
+    if (!source._validatedForHandoff) {
+      throw const ProviderMediaIntegrationException(
+        'unauthorized',
+        'This media source has not passed provider and rights validation.',
+      );
+    }
+  }
+
   static Future<void> play(
     BuildContext context,
     ProviderMediaSource source,
   ) {
+    validateHandoff(source);
     return NativePlayerPage.open(
       context,
       url: source.uri.toString(),
@@ -223,6 +253,7 @@ class ProviderMediaIntegration {
     required ProviderMediaSource source,
     required String downloadDirectory,
   }) {
+    validateHandoff(source);
     return transfers.start(
       url: source.uri.toString(),
       name: source.title,
