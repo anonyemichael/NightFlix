@@ -20,6 +20,7 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertTrue(capability_enabled("hianime", "save_link"))
         self.assertTrue(capability_enabled("hianime", "open_external"))
         self.assertTrue(capability_enabled("hianime", "page_metadata"))
+        self.assertTrue(capability_enabled("hianime", "catalogue_browse"))
         self.assertFalse(capability_enabled("hianime", "catalog_search"))
 
     def test_netnaija_uses_canonical_homepage_and_saved_link_capabilities(self):
@@ -30,6 +31,7 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertTrue(capability_enabled("netnaija", "save_link"))
         self.assertTrue(capability_enabled("netnaija", "open_external"))
         self.assertTrue(capability_enabled("netnaija", "page_metadata"))
+        self.assertTrue(capability_enabled("netnaija", "catalogue_browse"))
         self.assertFalse(capability_enabled("netnaija", "playback_handoff"))
         self.assertFalse(capability_enabled("external", "page_metadata"))
 
