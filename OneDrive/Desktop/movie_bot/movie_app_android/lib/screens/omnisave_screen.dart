@@ -195,7 +195,6 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
 
   List<Map<String, dynamic>> get _visibleLinks {
     final query = _filter.text.trim().toLowerCase();
-    if (query.isEmpty) return _links;
     return _links.where((link) {
       final matchesQuery = query.isEmpty || [
         link['providerName'], link['providerId'], link['title'],
