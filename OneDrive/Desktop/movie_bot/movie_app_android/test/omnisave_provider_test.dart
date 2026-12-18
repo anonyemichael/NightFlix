@@ -41,6 +41,12 @@ void main() {
     expect(result?['providerId'], 'external');
   });
 
+  test('does not misclassify a lookalike provider suffix as a trusted provider', () {
+    final result = OmniSaveProvider.recognize('https://hianime123.me.attacker.example/item');
+    expect(result?['providerId'], 'external');
+    expect(result?['providerHomepage'], '');
+  });
+
   test('rejects unsafe or malformed URL schemes and credentialed URLs', () {
     expect(OmniSaveProvider.recognize('javascript:alert(1)'), isNull);
     expect(OmniSaveProvider.recognize('file:///etc/passwd'), isNull);
