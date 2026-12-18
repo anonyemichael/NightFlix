@@ -49,7 +49,8 @@ class _CatalogueParser(HTMLParser):
             if raw:
                 candidate = urljoin(self.page_url, raw.strip())
                 parsed = urlsplit(candidate)
-                if parsed.scheme == "https" and (parsed.hostname or "").lower().rstrip(".") == self.host:
+                if (parsed.scheme == "https" and (parsed.hostname or "").lower().rstrip(".") == self.host
+                        and not parsed.username and not parsed.password and parsed.port in (None, 443)):
                     self._anchor["image"] = candidate[:2048]
 
     def handle_data(self, data):
