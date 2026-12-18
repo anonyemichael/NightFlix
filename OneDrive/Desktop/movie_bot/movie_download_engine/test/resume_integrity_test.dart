@@ -8,6 +8,7 @@ void main() {
   group('Engine Crash-Recovery & Resume Cryptographic Integrity Tests', () {
     late HttpServer server;
     late int serverPort;
+    var unstableRangeRequests = 0;
     // 4 MB deterministic binary test payload
     final testPayload = Uint8List.fromList(List.generate(4 * 1024 * 1024, (i) => (i * 31 + 17) % 256));
     late String expectedSha256;
@@ -23,7 +24,20 @@ void main() {
 
       server.listen((HttpRequest req) async {
         final rangeHeader = req.headers.value('range');
-        if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
+        if (req.uri.path == '/unstable-range.bin') {
+          unstableRangeRequests++;
+          if (unstableRangeRequests == 1 && rangeHeader != null) {
+            req.response.statusCode = HttpStatus.partialContent;
+            req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes 0-1/${testPayload.length}');
+            req.response.headers.set(HttpHeaders.contentLengthHeader, '2');
+            req.response.add(testPayload.sublist(0, 2));
+          } else {
+            // Probe succeeds, but the CDN edge ignores the worker's Range header.
+            req.response.statusCode = HttpStatus.ok;
+            req.response.headers.set(HttpHeaders.contentLengthHeader, '${testPayload.length}');
+            req.response.add(testPayload);
+          }
+        } else if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
           final spec = rangeHeader.substring(6);
           final splits = spec.split('-');
           final start = int.parse(splits[0]);
@@ -83,6 +97,27 @@ void main() {
 
       expect(downloadedBytes.length, equals(testPayload.length));
       expect(actualHash, equals(expectedSha256));
+    });
+
+    
+    test('rejects a server that stops honoring byte ranges after probing', () async {
+      unstableRangeRequests = 0;
+      final targetFile = File('${tempDir.path}/unstable_range.bin');
+      final engine = HttpRangeDownloadEngine();
+      final job = DownloadJob(
+        id: 'unstable_range_job',
+        title: 'Unstable Range Test',
+        url: 'http://127.0.0.1:$serverPort/unstable-range.bin',
+        targetFile: targetFile,
+        numberOfConnections: 4,
+      );
+
+      await expectLater(engine.start(job), throwsA(isA<StateError>()));
+      engine.dispose();
+
+      expect(job.status, DownloadStatus.failed);
+      expect(await targetFile.exists(), isFalse,
+          reason: 'A response without a valid partial range must never be published as complete');
     });
 
     test('2. Mid-stream interruption, checkpoint verification, and seamless resume', () async {
