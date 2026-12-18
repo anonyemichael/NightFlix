@@ -127,7 +127,7 @@ class CloudSeedboxClient {
       });
       if (statusUri == null) return null;
       final current = await _get(statusUri);
-      if (current == null) {
+      if (current == null || ((current['_httpStatus'] as int? ?? 0) >= 500)) {
         _downUntil = DateTime.now().add(const Duration(minutes: 1));
         return null;
       }
