@@ -1,8 +1,47 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movie_app_android/backend/provider_media_integration.dart';
 
+class _FakeAdapter implements ProviderMediaAdapter {
+  @override
+  String get providerId => 'test_catalog';
+
+  @override
+  Future<List<Map<String, dynamic>>> search(String query) async =>
+      [{'id': 'sample', 'title': query}];
+
+  @override
+  Future<ProviderMediaSource> resolve(Map<String, dynamic> item) async =>
+      ProviderMediaSource(
+        providerId: providerId,
+        title: 'Sample',
+        uri: Uri.parse('https://cdn.example/sample.mp4'),
+      );
+}
+
 void main() {
   group('ProviderMediaIntegration', () {
+    test('registers, searches and resolves an explicit provider adapter', () async {
+      ProviderMediaIntegration.registerAdapter(_FakeAdapter());
+      addTearDown(() => ProviderMediaIntegration.unregisterAdapter('test_catalog'));
+
+      expect(ProviderMediaIntegration.registeredAdapterIds, contains('test_catalog'));
+      expect(await ProviderMediaIntegration.search('test_catalog', 'sample'),
+          [{'id': 'sample', 'title': 'sample'}]);
+      final source = await ProviderMediaIntegration.resolve(
+        providerId: 'test_catalog',
+        item: const {'id': 'sample'},
+        rightsConfirmed: true,
+      );
+      expect(source.uri.toString(), 'https://cdn.example/sample.mp4');
+    });
+
+    test('does not resolve an unregistered provider', () async {
+      await expectLater(
+        ProviderMediaIntegration.search('not_registered', 'sample'),
+        throwsA(isA<ProviderMediaIntegrationException>()),
+      );
+    });
+
     test('requires an explicit rights confirmation', () {
       expect(
         () => ProviderMediaIntegration.prepareDirectSource(
