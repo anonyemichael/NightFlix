@@ -32,8 +32,12 @@ void main() {
       final first = ProviderRegistry.list();
       first.first['homepageUrl'] = 'https://changed.example/';
       (first.first['hosts'] as List).add('changed.example');
+      (first.first['capabilities'] as List).clear();
+      (first.first['plannedCapabilities'] as List).clear();
       expect(ProviderRegistry.get('hianime')!['homepageUrl'], 'https://hianime123.me/');
       expect(ProviderRegistry.get('hianime')!['hosts'], ['hianime123.me']);
+      expect(ProviderRegistry.get('hianime')!['capabilities'], contains('page_metadata'));
+      expect(ProviderRegistry.get('hianime')!['plannedCapabilities'], isNotEmpty);
       expect(ProviderRegistry.response()['status'], 'success');
       expect(ProviderRegistry.response()['providers'], hasLength(3));
     });
