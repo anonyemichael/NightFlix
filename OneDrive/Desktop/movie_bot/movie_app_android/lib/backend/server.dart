@@ -211,7 +211,7 @@ class LocalBackend {
       case 'POST /api/settings/choose_folder':
         return _json(req, await Sandbox.chooseExportFolder());
       case 'POST /api/downloads/export':
-        final gid = '\${p['gid'] ?? ''}';
+        final gid = '${p['gid'] ?? ''}';
         if (!gid.startsWith('file_')) {
           return _json(req, {'status': 'error', 'message': 'Only completed library files can be exported'}, status: 400);
         }
