@@ -1,4 +1,4 @@
-# Phase 3 — Authorized media integration
+# Phase 2 — Provider registry and authorized integrations
 
 ## Scope
 
@@ -28,6 +28,8 @@ Verbal permission is not enough to safely implement a technical adapter. The int
 
 ## Adapter implementation checklist
 
+Every adapter registration now requires an HTTPS official documentation URL, a confirmed-authorization flag, and an exact media-host allowlist. Registration fails closed when any of these are absent or malformed.
+
 1. Obtain the provider's official API documentation and written technical authorization.
 2. Record exact approved API and media hostnames.
 3. Implement `ProviderMediaAdapter` using the documented search and resolve operations only.
@@ -43,6 +45,15 @@ Verbal permission is not enough to safely implement a technical adapter. The int
 - Reusing browser cookies, session tokens, or private endpoints.
 - Circumventing DRM, paywalls, authentication, or access controls.
 - Adding adult-content sources.
+
+## Phase 2 acceptance status
+
+- Provider registry exposes stable IDs, display names, homepage/documentation references, capabilities and integration status.
+- Provider adapters are isolated behind a documented interface; player internals are not provider-specific.
+- Adapter registration requires verified authorization and HTTPS API documentation.
+- Exact host allowlists are enforced; wildcard and local/private host entries are rejected.
+- Provider-specific capabilities remain disabled until the provider contract is documented and feature-enabled.
+- Provider-specific error codes are normalized by the integration layer.
 
 ## Current blocker
 
