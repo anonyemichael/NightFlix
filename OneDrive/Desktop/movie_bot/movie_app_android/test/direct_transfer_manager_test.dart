@@ -110,7 +110,8 @@ void main() {
     expect(manager.list(), isEmpty);
   });
 
-  test('failed HLS transfer retries by restarting and completes the output', () async {
+  test('failed HLS transfer restores after restart and retries cleanly', () async {
+    SharedPreferences.setMockInitialValues({});
     final manager = DirectTransferManager(allowLocalHostsForTests: true);
     final existing = File('${tempDir.path}/Example.ts');
     await existing.writeAsString('keep existing file');
@@ -126,13 +127,19 @@ void main() {
     expect(failed['error'], isNotEmpty);
     expect(segmentRequests, 3);
 
-    await manager.resume(gid);
-    final complete = await waitForStatus(manager, gid, {'complete'});
+    await manager.persist();
+    final recovered = DirectTransferManager(allowLocalHostsForTests: true);
+    await recovered.restore(downloadDirectory: tempDir.path);
+    expect(recovered.item(gid)?['status'], 'error');
+    await manager.cancel(gid, deleteFile: false);
+
+    await recovered.resume(gid);
+    final complete = await waitForStatus(recovered, gid, {'complete'});
     final output = File(complete['file_path'] as String);
     expect(output.path, endsWith('Example (2).ts'));
     expect(await output.readAsBytes(), segment);
     expect(await existing.readAsString(), 'keep existing file');
 
-    await manager.cancel(gid, deleteFile: true);
+    await recovered.cancel(gid, deleteFile: true);
   });
 }
