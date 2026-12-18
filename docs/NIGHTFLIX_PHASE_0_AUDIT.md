@@ -79,6 +79,7 @@
 20. Added native Kotlin compilation to quality CI without building an APK.
 21. Added an Android Cloud Seedbox client using the existing `/api/cloud/status` and `/api/cloud/enqueue` contract, with HTTPS-only endpoint configuration, health reporting, same-origin stream URL checks, circuit-breaker fallback and stalled-job fallback to local torrent streaming. The build workflow now accepts the optional `CLOUD_SEEDBOX_URL` secret.
 22. Hardened player progress persistence so a newer position arriving during an active preference write is queued and flushed; completed playback clears progress without later writes recreating it.
+23. Added a ten-second Android library scan cache with in-flight scan coalescing to avoid recursively walking the download folder on every three-second downloads poll.
 
 ## 5. Provider boundary
 
