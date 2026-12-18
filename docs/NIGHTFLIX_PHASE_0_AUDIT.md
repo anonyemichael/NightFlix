@@ -48,7 +48,7 @@
 | HiAnime / NetNaija direct provider playback | Not implemented | No verified documented/authorized provider API has been established; no stream extraction is implemented |
 | Android player | Implemented with a repaired fallback | media_kit player lifecycle exists; fallback now uses supported VideoControllerConfiguration rather than Player.setProperty |
 | Android download queue | Implemented | Local transfer/torrent queue and controls exist; interruption/resume behavior still needs dedicated tests |
-| Cloud Seedbox on Android | Client implemented; live verification/configuration pending | Build-time `CLOUD_SEEDBOX_URL`, HTTPS endpoint validation, health probe, status/enqueue handoff, same-origin stream URL validation, 20-second stalled-progress fallback to local torrent, and explicit Settings status. The GitHub Actions secret and a live endpoint are required to activate it. |
+| Cloud Seedbox on Android | Blocked by missing authenticated cloud-job backend | Android reports `not_configured` honestly. The current desktop code calls the VPS directly and has no user auth/ownership contract; an unauthenticated Android-to-VPS client was removed rather than shipped. |
 | Cloud Seedbox on desktop | Partially implemented | Python backend has configured URL, status probe, queue handoff and circuit breaker; auth/ownership and job lifecycle need audit |
 | Android storage export | Implemented in code; CI/device verification pending | SAF folder picker stores a persisted tree permission; completed local video files can be copied to the chosen export folder. Active torrent/HTTP download location remains app-managed Download/NightFlix. |
 | Library / My List | Implemented locally | SharedPreferences-based My List exists; OmniSave links are stored separately |
@@ -77,7 +77,7 @@
 18. Replaced a timing-sensitive throughput ordering assertion with payload-integrity checks; shared CI runner speed is reported rather than treated as a deterministic guarantee.
 19. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
 20. Added native Kotlin compilation to quality CI without building an APK.
-21. Added an Android Cloud Seedbox client using the existing `/api/cloud/status` and `/api/cloud/enqueue` contract, with HTTPS-only endpoint configuration, health reporting, same-origin stream URL checks, circuit-breaker fallback and stalled-job fallback to local torrent streaming. The build workflow now accepts the optional `CLOUD_SEEDBOX_URL` secret.
+21. Re-audited Cloud Seedbox against the approved Phase 5 security requirements. The existing desktop implementation calls the VPS directly without user authentication, per-user ownership, idempotent job submission or create/get/list/cancel contracts. An initial direct Android client was removed; Android now reports `not_configured` with an authenticated-backend-required reason instead of exposing a VPS endpoint to the mobile client.
 22. Hardened player progress persistence so a newer position arriving during an active preference write is queued and flushed; completed playback clears progress without later writes recreating it.
 23. Added a ten-second Android library scan cache with in-flight scan coalescing to avoid recursively walking the download folder on every three-second downloads poll.
 24. Added app-private persistence for direct-download task descriptors, restoration of completed tasks, automatic HTTP range checkpoint recovery after restart, and clean HLS restart where segment checkpoints do not exist. The backend restores these tasks asynchronously after binding its local API.
@@ -101,7 +101,7 @@ No APK was built. No merge or GitHub release was performed.
 
 1. Phase 1 local saved-link flows and schema parity are implemented; verify on physical Android/desktop. Cross-client sync remains separate work requiring an authenticated account/ownership path.
 2. Finish Phase 2: add only documented and authorized provider adapters; keep unverified capabilities disabled.
-3. Add the live `CLOUD_SEEDBOX_URL` GitHub Actions secret and verify the Android cloud queue/stream lifecycle against the current VPS; audit the desktop seedbox's auth/ownership and job lifecycle.
+3. Implement an authenticated server-side Cloud Job Service with per-user ownership, create/get/list/cancel, idempotency, redacted errors and server-side `CLOUD_SEEDBOX_URL`; then connect Android through that authenticated API and verify live jobs.
 4. Verify the new Android SAF export workflow on physical Android; changing the active download directory through SAF remains separate because libtorrent requires a filesystem path.
 5. Finish player lifecycle and episode-progress regression tests; validate active HTTP checkpoint recovery and torrent recovery across physical app-process restarts. Completed direct-task restoration and HLS restart semantics now have automated coverage.
 6. Verify TMDB secret injection without printing or exposing the secret.
