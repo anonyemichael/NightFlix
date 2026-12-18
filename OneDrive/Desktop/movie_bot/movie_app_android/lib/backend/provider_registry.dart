@@ -39,28 +39,38 @@ class ProviderRegistry {
   ];
 
   static const List<String> errorCodes = [
-    'malformed_response', 'rate_limited', 'timeout', 'unauthorized', 'unavailable', 'unsupported',
+    'malformed_response',
+    'rate_limited',
+    'timeout',
+    'unauthorized',
+    'unavailable',
+    'unsupported',
   ];
 
   static List<Map<String, dynamic>> list() => _items
-      .map((item) => Map<String, dynamic>.from(item)..['hosts'] = List<String>.from(item['hosts'] as List))
+      .map((item) => Map<String, dynamic>.from(item)
+        ..['hosts'] = List<String>.from(item['hosts'] as List))
       .toList(growable: false);
 
   static Map<String, dynamic>? get(String providerId) {
     for (final item in _items) {
       if (item['providerId'] == providerId) {
-        return Map<String, dynamic>.from(item)..['hosts'] = List<String>.from(item['hosts'] as List);
+        return Map<String, dynamic>.from(item)
+          ..['hosts'] = List<String>.from(item['hosts'] as List);
       }
     }
     return null;
   }
 
   static Map<String, dynamic> identifyHost(String? host) {
-    final normalized = (host ?? '').toLowerCase().replaceFirst(RegExp(r'\.+$'), '');
+    final normalized =
+        (host ?? '').toLowerCase().replaceFirst(RegExp(r'\.+$'), '');
     for (final item in _items) {
       if (item['providerId'] == 'external') continue;
       final hosts = item['hosts'] as List;
-      if (hosts.any((domain) => normalized == domain || normalized.endsWith('.$domain'))) {
+      if (hosts.any(
+        (domain) => normalized == domain || normalized.endsWith('.$domain'),
+      )) {
         return get(item['providerId'] as String)!;
       }
     }
@@ -73,31 +83,8 @@ class ProviderRegistry {
   }
 
   static Map<String, dynamic> response() => {
-    'status': 'success',
-    'providers': list(),
-    'errorCodes': errorCodes,
-  };
-}
-), '');
-    for (final item in _items) {
-      if (item['providerId'] == 'external') continue;
-      final hosts = item['hosts'] as List;
-      if (hosts.any((domain) => normalized == domain || normalized.endsWith('.$domain'))) {
-        return get(item['providerId'] as String)!;
-      }
-    }
-    return get('external')!;
-  }
-
-  static bool capabilityEnabled(String providerId, String capability) {
-    final item = get(providerId);
-    return item != null && item['integrationStatus'] == 'integrated' &&
-        (item['capabilities'] as List).contains(capability);
-  }
-
-  static Map<String, dynamic> response() => {
-    'status': 'success',
-    'providers': list(),
-    'errorCodes': errorCodes,
-  };
+        'status': 'success',
+        'providers': list(),
+        'errorCodes': errorCodes,
+      };
 }
