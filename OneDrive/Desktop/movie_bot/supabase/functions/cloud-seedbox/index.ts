@@ -130,18 +130,32 @@ Deno.serve(async (req: Request) => {
 
   const url = new URL(req.url);
   const segments = url.pathname.split("/").filter(Boolean);
-  const action = segments.at(-1) ?? "health";
-  const jobId = segments.length >= 3 && segments.at(-2) === "jobs"
+  let payload: Record<string, unknown> = {};
+  if (req.method === "POST") {
+    try {
+      const parsed = await req.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        payload = parsed as Record<string, unknown>;
+      }
+    } catch {
+      return json({ error: "invalid_json" }, 400);
+    }
+  }
+  const action = typeof payload.action === "string"
+    ? payload.action
+    : segments.at(-1) ?? "health";
+  const pathJobId = segments.length >= 3 && segments.at(-2) === "jobs"
     ? segments.at(-1)!
     : segments.length >= 4 && segments.at(-3) === "jobs"
       ? segments.at(-2)!
       : null;
+  const jobId = typeof payload.job_id === "string" ? payload.job_id : pathJobId;
 
   if (req.method === "GET" && action === "health") {
     return json({ status: "ok", seedboxConfigured: seedboxConfig() !== null });
   }
 
-  if (req.method === "GET" && action === "jobs") {
+  if ((req.method === "GET" && action === "jobs") || (req.method === "POST" && action === "list")) {
     const { data, error } = await admin.from("cloud_seedbox_jobs")
       .select("id,client_request_id,display_title,provider,status,progress,completed_bytes,total_bytes,remote_job_id,error_code,error_message,created_at,updated_at,last_polled_at")
       .eq("user_id", userId).order("created_at", { ascending: false }).limit(100);
@@ -149,7 +163,7 @@ Deno.serve(async (req: Request) => {
     return json({ jobs: (data ?? []).map((row) => safeJob(row as Record<string, unknown>)) });
   }
 
-  if (req.method === "GET" && jobId) {
+  if ((req.method === "GET" && jobId) || (req.method === "POST" && action === "get" && jobId)) {
     const { data, error } = await admin.from("cloud_seedbox_jobs")
       .select("*").eq("user_id", userId).eq("id", jobId).maybeSingle();
     if (error) return json({ error: "job_lookup_failed" }, 500);
@@ -157,14 +171,12 @@ Deno.serve(async (req: Request) => {
     return json({ job: safeJob(data as Record<string, unknown>) });
   }
 
-  if (req.method === "POST" && action === "jobs") {
+  if (req.method === "POST" && (action === "jobs" || action === "create")) {
     const config = seedboxConfig();
     if (!config) return json({ error: "seedbox_not_configured" }, 503);
-    let body: Record<string, unknown>;
-    try { body = await req.json(); } catch { return json({ error: "invalid_json" }, 400); }
-    const sourceRef = typeof body.source_ref === "string" ? body.source_ref.trim() : "";
-    const title = typeof body.title === "string" ? body.title.trim().slice(0, 180) : "";
-    const requestId = typeof body.client_request_id === "string" ? body.client_request_id : crypto.randomUUID();
+    const sourceRef = typeof payload.source_ref === "string" ? payload.source_ref.trim() : "";
+    const title = typeof payload.title === "string" ? payload.title.trim().slice(0, 180) : "";
+    const requestId = typeof payload.client_request_id === "string" ? payload.client_request_id : crypto.randomUUID();
     if (!sourceRef.startsWith("magnet:?") || sourceRef.length > 4096 || !infoHash(sourceRef)) {
       return json({ error: "invalid_source_ref" }, 400);
     }
