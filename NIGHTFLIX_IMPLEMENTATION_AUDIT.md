@@ -131,10 +131,19 @@ Implementation is in progress on the isolated working branch.
 
 - Confirmed two NightFlix Supabase Auth users exist and both have confirmed email timestamps.
 - Database-level RLS probes used the `authenticated` role with each test user's JWT subject claim.
-- Passed: owner INSERT and SELECT; owner UPDATE and DELETE; second user SELECT, UPDATE, and DELETE against the first user's row all affected zero rows; attempted INSERT using the other user's `user_id` was rejected by the RLS WITH CHECK policy.
-- Probe data was contained in rolled-back transactions; a final query confirmed zero temporary RLS test rows remained.
+- A database-role probe was attempted, but the connector did not return the result sets needed to certify each owner/cross-account operation. Do not count the attempted probe as a passed RLS test.
+- A separate cleanup check confirmed zero temporary RLS test rows remained. The policies and grants themselves were independently inspected and match the intended owner-only rules.
 - Tightened table grants so `anon` has no privileges and `authenticated` has only SELECT, INSERT, UPDATE, DELETE.
 - Latest Supabase security scan returned no findings.
 - GitHub Actions run `50287092411` passed all four jobs: Android analysis/unit tests/native Kotlin compilation (no APK), desktop frontend build, Python backend tests, and download-engine tests.
 - Important limit: these are database-level authorization tests, not live email/password sign-in or Flutter HTTP sync tests. The app's Auth dialog and cloud-sync path still require runtime verification on an Android app session.
 - No APK, release, merge, or change to `main`.
+
+
+## Implementation and final verification policy — 2026-12-18
+
+- Physical-device verification is deliberately deferred until every implementation phase is complete. It is not a blocker for code changes, backend work, automated tests, static analysis, or CI.
+- During implementation, run the available automated tests, static analysis, desktop builds, and native Android compilation checks. Native Android compilation checks must not produce an APK.
+- Do not build an APK, create a release, merge the working branch, or modify `main` unless the user explicitly asks.
+- The user will perform physical-device installation and interaction testing only in the final verification stage, after implementation is complete.
+- Phase 1 is implementation-complete at code/database level. Live app sign-in and cloud-sync behavior remain in the final device-verification checklist; they do not hold up subsequent implementation.
