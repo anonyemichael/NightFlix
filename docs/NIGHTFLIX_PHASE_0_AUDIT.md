@@ -50,7 +50,7 @@
 | Android download queue | Implemented | Local transfer/torrent queue and controls exist; interruption/resume behavior still needs dedicated tests |
 | Cloud Seedbox on Android | Incomplete | Android now reports `not_configured` instead of a false hard-coded `offline` state; URL configuration and job operations are still pending |
 | Cloud Seedbox on desktop | Partially implemented | Python backend has configured URL, status probe, queue handoff and circuit breaker; auth/ownership and job lifecycle need audit |
-| Android folder selection | Incomplete | choose-folder route returns an unsupported response; downloads use app-managed Download/NightFlix location |
+| Android storage export | Implemented in code; CI/device verification pending | SAF folder picker stores a persisted tree permission; completed local video files can be copied to the chosen export folder. Active torrent/HTTP download location remains app-managed Download/NightFlix. |
 | Library / My List | Implemented locally | SharedPreferences-based My List exists; OmniSave links are stored separately |
 | Cross-client saved-link sync | Not implemented | Android SharedPreferences and desktop backend JSON store are separate local stores; no authenticated shared account service is configured |
 | Security / privacy review | In progress | Saved-link desktop API now rejects non-loopback callers because its JSON store is device-local; authenticated cloud ownership and broader endpoint review remain |
@@ -67,8 +67,8 @@
 8. Added canonical homepage URLs and active `save_link` / `open_external` capabilities to the provider registry.
 9. Mounted the provider registry router in the desktop FastAPI application.
 10. Fixed Python test discovery/import configuration and added registry/store test suites.
-11. Corrected the Android Cloud Seedbox endpoint to report `not_configured` rather than falsely claiming the service is offline.\n12. Restricted the desktop device-local saved-links API to loopback clients so a hosted backend cannot expose one shared JSON file to remote users.\n13. Added Android player lifecycle handling to save progress on background transitions and pause playback when the app is paused.
-16. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
+11. Corrected the Android Cloud Seedbox endpoint to report `not_configured` rather than falsely claiming the service is offline.\n12. Restricted the desktop device-local saved-links API to loopback clients so a hosted backend cannot expose one shared JSON file to remote users.\n13. Added Android player lifecycle handling to save progress on background transitions and pause playback when the app is paused.\n14. Added Android SAF export-folder selection, persisted URI permission, completed-video export guarded to the NightFlix download directory, and Flutter method-channel contract tests.\n15. Hardened Android direct-download URL, filename and request-header validation.\n16. Replaced a timing-sensitive throughput ordering assertion with payload-integrity checks; shared CI runner speed is reported rather than treated as a deterministic guarantee.
+17. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
 
 ## 5. Provider boundary
 
@@ -89,7 +89,7 @@ No APK was built. No merge or GitHub release was performed.
 1. Phase 1 local saved-link flows and schema parity are implemented; verify on physical Android/desktop. Cross-client sync remains separate work requiring an authenticated account/ownership path.
 2. Finish Phase 2: add only documented and authorized provider adapters; keep unverified capabilities disabled.
 3. Repair Cloud Seedbox status/job APIs and Android integration.
-4. Implement Android Storage Access Framework folder selection with persisted URI grants and actual download-engine URI support.
+4. Verify the new Android SAF export workflow on physical Android; changing the active download directory through SAF remains separate because libtorrent requires a filesystem path.
 5. Finish player lifecycle, download interruption/resume and episode-progress regression tests.
 6. Verify TMDB secret injection without printing or exposing the secret.
 7. Complete discovery/library parity, performance, security and manual device tests.
