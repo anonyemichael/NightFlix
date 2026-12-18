@@ -38,9 +38,9 @@ class CloudSeedboxClient {
             (address.type == InternetAddressType.IPv4 &&
                 (address.rawAddress[0] == 10 ||
                  (address.rawAddress[0] == 172 && address.rawAddress[1] >= 16 && address.rawAddress[1] <= 31) ||
-                 (address.rawAddress[0] == 192 && address.rawAddress[1] == 168))) ||
+                 (address.rawAddress[0] == 192 && address.rawAddress[1] == 168)) ||
             (address.type == InternetAddressType.IPv6 &&
-                (address.rawAddress[0] == 0xfc || address.rawAddress[0] == 0xfd));
+                (address.rawAddress[0] == 0xfc || address.rawAddress[0] == 0xfd)));
     if (!allowLocalForTests && (localName || localAddress)) return null;
     return uri.replace(path: uri.path.replaceFirst(RegExp(r'/+$'), ''));
   }
