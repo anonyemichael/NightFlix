@@ -145,7 +145,7 @@ class ProviderCatalogScraper {
       final html = await _getText(client, page, accept: 'text/html,application/xhtml+xml');
       final cards = <Map<String, dynamic>>[];
       final seen = <String>{};
-      final anchors = RegExp(r'<a\b[^>]*>[\\s\\S]*?</a\\s*>', caseSensitive: false);
+      final anchors = RegExp(r'<a\b[^>]*>[\s\S]*?</a\s*>', caseSensitive: false);
       for (final match in anchors.allMatches(html)) {
         if (cards.length >= limit.clamp(1, 100)) break;
         final tag = match.group(0)!;
@@ -177,7 +177,7 @@ class ProviderCatalogScraper {
           if (imageUrl != null) 'image': imageUrl,
         });
       }
-      final titleMatch = RegExp(r'<title\b[^>]*>(.*?)</title\\s*>', caseSensitive: false, dotAll: true).firstMatch(html);
+      final titleMatch = RegExp(r'<title\b[^>]*>(.*?)</title\s*>', caseSensitive: false, dotAll: true).firstMatch(html);
       return {
         'status': 'success',
         'providerId': providerForHost(page.host),
