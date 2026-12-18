@@ -13,13 +13,16 @@ Phase 3 establishes the adapter contract for media providers that supply a docum
 - A provider adapter must be explicitly registered before search or resolution can run.
 - Rights confirmation remains required before a source can be handed to the player.
 - The existing player handoff remains separate from catalogue parsing.
+- Playback and download handoff now reject raw, unvalidated source objects; only sources returned through the validation path can be handed to the player or transfer manager.
 
 ## Provider status
 
 | Provider | Catalogue | Playback adapter | Reason |
 | --- | --- | --- | --- |
-| HiAnime | Enabled | Disabled | No documented media API/endpoint contract is present in the repository. |
-| NetNaija | Enabled | Disabled | No documented media API/endpoint contract is present in the repository. |
+| HiAnime | Enabled | Disabled | No documented media API/endpoint contract or approved media-host list is present in the repository. |
+| NetNaija | Enabled | Disabled | No documented media API/endpoint contract or approved media-host list is present in the repository. |
+
+The NightFlix native player itself is available for validated, authorized sources. This does not activate either catalogue provider's playback integration.
 
 Verbal permission is not enough to safely implement a technical adapter. The integration needs the provider's documented API specification, approved media hostnames, authentication method (if any), and playback usage terms. Do not infer stream URLs from page markup or player internals.
 
