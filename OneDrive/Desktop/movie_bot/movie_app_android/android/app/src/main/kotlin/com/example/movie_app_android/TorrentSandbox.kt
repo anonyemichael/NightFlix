@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.os.Environment
 import android.util.Log
 import org.json.JSONArray
@@ -329,10 +330,56 @@ object TorrentSandbox {
         applyNetworkGuard()
     }
 
+    fun setExportTreeUri(uri: String) {
+        val parsed = Uri.parse(uri)
+        require(parsed.scheme == "content") { "A valid Android folder must be selected" }
+        prefs.edit().putString("exportTreeUri", uri).apply()
+    }
+
+    fun exportFile(sourcePath: String, displayName: String): Map<String, Any?> {
+        val root = downloadDir.canonicalFile
+        val source = File(sourcePath).canonicalFile
+        require(source.isFile && source.path.startsWith(root.path + File.separator)) {
+            "Only completed files inside the NightFlix download folder can be exported"
+        }
+        require(source.length() > 0 && VIDEO.containsMatchIn(source.name)) {
+            "The selected item is not a completed video file"
+        }
+        val tree = prefs.getString("exportTreeUri", null)?.let(Uri::parse)
+            ?: throw IllegalStateException("Choose an export folder in Settings first")
+        val safeName = safeDownloadFileName(displayName.ifBlank { source.name })
+        val ext = safeName.substringAfterLast('.', "").lowercase()
+        val mime = when (ext) {
+            "mkv" -> "video/x-matroska"
+            "mp4", "m4v" -> "video/mp4"
+            "webm" -> "video/webm"
+            "avi" -> "video/x-msvideo"
+            "mov" -> "video/quicktime"
+            "ts" -> "video/mp2t"
+            else -> "application/octet-stream"
+        }
+        val resolver = appContext.contentResolver
+        val rootDocument = DocumentsContract.buildDocumentUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree)
+        )
+        val destination = DocumentsContract.createDocument(resolver, rootDocument, mime, safeName)
+            ?: throw IllegalStateException("Android could not create the exported file")
+        try {
+            resolver.openOutputStream(destination, "w")?.use { output ->
+                source.inputStream().buffered().use { input -> output.buffered().use { input.copyTo(it) } }
+            } ?: throw IllegalStateException("Android could not open the destination file")
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, destination) }
+            throw e
+        }
+        return mapOf("status" to "success", "name" to safeName, "bytes" to source.length())
+    }
+
     fun settings(): Map<String, Any?> = mapOf(
         "downloadDir" to downloadDir.absolutePath, "defaultDir" to downloadDir.absolutePath,
         "maxConcurrent" to maxConcurrent, "speedLimitKBps" to speedLimitKBps,
         "wifiOnly" to wifiOnly, "onMetered" to onMetered, "canChooseFolder" to false,
+        "exportFolderConfigured" to !prefs.getString("exportTreeUri", null).isNullOrBlank(),
         "streamCacheDir" to streamDir.absolutePath,
     )
 
