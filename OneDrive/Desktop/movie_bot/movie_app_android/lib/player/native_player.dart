@@ -52,15 +52,17 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   bool get _canSeek => _player.state.duration > Duration.zero;
 
   String _formatPlayerError(String raw) {
-    final message = raw.trim();
-    final lower = message.toLowerCase();
+    // Native player errors can contain signed URLs, query tokens, or request
+    // headers. Never surface raw transport errors in the UI.
+    final lower = raw.toLowerCase();
     if (lower.contains('codec') || lower.contains('decoder')) {
-      return 'This source uses an audio or video format the player could not decode. Try another source or quality. Details: ' + message;
+      return 'This source uses a format the player could not decode. Try another quality or source.';
     }
-    if (lower.contains('http') || lower.contains('network') || lower.contains('connection')) {
-      return 'The stream connection failed. Check the network or try another source. Details: ' + message;
+    if (lower.contains('http') || lower.contains('network') || lower.contains('connection') ||
+        lower.contains('timeout') || lower.contains('socket')) {
+      return 'The stream connection failed. Check the network or try another source.';
     }
-    return message.isEmpty ? 'The player could not open this media. Try another source.' : message;
+    return 'The player could not open this media. Try another source.';
   }
   @override
   void initState() {
@@ -147,10 +149,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     } catch (e) {
       _startupTimer?.cancel();
       if (!mounted || attempt != _openAttempt) return;
-      final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
       setState(() {
         _buffering = false;
-        _error = 'Automatic decoding failed. Software decoding was also attempted. ${detail.isEmpty ? originalError : detail}';
+        _error = 'Automatic decoding failed. Software decoding was also attempted. Try another quality or source.';
       });
     }
   }
