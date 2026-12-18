@@ -47,13 +47,15 @@ export default function OmniSavePage() {
     setPreviewing(true);
     setError('');
     setMetadata(null);
+    const requestedUrl = url.trim();
     try {
-      const response = await fetch(API_URL + '/providers/metadata?url=' + encodeURIComponent(url.trim()));
+      const response = await fetch(API_URL + '/providers/metadata?url=' + encodeURIComponent(requestedUrl));
       const data = await response.json();
       if (!response.ok || data.status !== 'success') {
         const detail = typeof data.detail === 'string' ? data.detail : data.detail?.message;
         throw new Error(detail || 'Could not preview provider metadata.');
       }
+      if (url.trim() !== requestedUrl) return;
       setMetadata(data);
       if (!title.trim() && data.title) setTitle(data.title);
     } catch (err) {
@@ -80,6 +82,7 @@ export default function OmniSavePage() {
       setUrl('');
       setTitle('');
       setNotes('');
+      setMetadata(null);
     } catch (err) {
       setError(err.message || 'Could not save this link.');
     } finally {
