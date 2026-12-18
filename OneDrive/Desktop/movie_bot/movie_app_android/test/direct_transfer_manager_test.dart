@@ -31,7 +31,25 @@ void main() {
           request.response.statusCode = HttpStatus.serviceUnavailable;
         } else {
           final range = request.headers.value(HttpHeaders.rangeHeader);
-          final match = range == null ? null : RegExp(r'^bytes=(\d+)-(\d+)
+          final match = range == null
+              ? null
+              : RegExp(r'^bytes=(\d+)-(\d+)$').firstMatch(range);
+          if (match == null) {
+            request.response.statusCode = HttpStatus.badRequest;
+          } else {
+            final start = int.parse(match.group(1)!);
+            final end = int.parse(match.group(2)!);
+            request.response.statusCode = HttpStatus.partialContent;
+            request.response.headers.set(
+              HttpHeaders.contentRangeHeader,
+              'bytes $start-$end/1024',
+            );
+            request.response.add(
+              List<int>.generate(end - start + 1, (i) => (start + i) % 251),
+            );
+          }
+        }
+      } else if (request.uri.path.endsWith('.m3u8')) {
         request.response.headers.contentType = ContentType.text;
         request.response.write('#EXTM3U\n#EXTINF:4.0,\nsegment.ts\n#EXT-X-ENDLIST\n');
       } else if (request.uri.path.endsWith('/segment.ts') || request.uri.path == '/segment.ts') {
@@ -51,7 +69,7 @@ void main() {
         request.response.statusCode = HttpStatus.notFound;
       }
       await request.response.close();
-    });
+    });;
   });
 
   tearDown(() async {
