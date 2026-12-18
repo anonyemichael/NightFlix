@@ -83,7 +83,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       if (mounted) setState(() { _buffering = false; _error = _formatPlayerError(e); });
     }));
     _subs.add(_player.stream.position.listen((position) {
-      if (position.inSeconds - _lastSavedPosition.inSeconds >= 10) {
+      final delta = position.inSeconds - _lastSavedPosition.inSeconds;
+      if (delta >= 10 || delta <= -10) {
         _lastSavedPosition = position;
         _saveProgress(position);
       }
@@ -242,7 +243,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
         await prefs.setInt(_progressKey, nextPosition.inSeconds);
         final pending = _pendingSavePosition;
         _pendingSavePosition = null;
-        if (pending == null || pending <= nextPosition) break;
+        if (pending == null || pending == nextPosition) break;
+        // The newest playback position wins, including backward seeks.
         nextPosition = pending;
       }
     } catch (_) {
