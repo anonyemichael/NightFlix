@@ -72,6 +72,8 @@ void main() {
 
   test('failed HLS transfer retries by restarting and completes the output', () async {
     final manager = DirectTransferManager(allowLocalHostsForTests: true);
+    final existing = File('${tempDir.path}/Example.ts');
+    await existing.writeAsString('keep existing file');
     final started = await manager.start(
       url: 'http://127.0.0.1:${server.port}/movie.m3u8',
       name: 'Example',
@@ -87,7 +89,9 @@ void main() {
     await manager.resume(gid);
     final complete = await waitForStatus(manager, gid, {'complete'});
     final output = File(complete['file_path'] as String);
+    expect(output.path, endsWith('Example (2).ts'));
     expect(await output.readAsBytes(), segment);
+    expect(await existing.readAsString(), 'keep existing file');
 
     await manager.cancel(gid, deleteFile: true);
   });
