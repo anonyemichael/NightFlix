@@ -78,6 +78,7 @@
 19. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
 20. Added native Kotlin compilation to quality CI without building an APK.
 21. Added an Android Cloud Seedbox client using the existing `/api/cloud/status` and `/api/cloud/enqueue` contract, with HTTPS-only endpoint configuration, health reporting, same-origin stream URL checks, circuit-breaker fallback and stalled-job fallback to local torrent streaming. The build workflow now accepts the optional `CLOUD_SEEDBOX_URL` secret.
+22. Hardened player progress persistence so a newer position arriving during an active preference write is queued and flushed; completed playback clears progress without later writes recreating it.
 
 ## 5. Provider boundary
 
