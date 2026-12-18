@@ -206,7 +206,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         Text(
                           _tmdb
                               ? 'Weekly trends and richer metadata are enabled.'
-                              : 'Using the Cinemeta catalogue. Add a TMDB_API_KEY build secret to enable live weekly charts.',
+                              : 'Using the Cinemeta catalogue. TMDB needs a server-side metadata proxy; no API key is embedded in the Android app.',
                           style: const TextStyle(color: muted, fontSize: 13, height: 1.4),
                         ),
                         const SizedBox(height: 10),
