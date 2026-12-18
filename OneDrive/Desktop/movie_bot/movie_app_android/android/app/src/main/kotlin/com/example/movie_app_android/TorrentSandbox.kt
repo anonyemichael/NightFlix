@@ -421,7 +421,7 @@ object TorrentSandbox {
         val safeName = safeDownloadFileName(fileName)
         headers.forEach { (key, value) ->
             require(key.matches(Regex("[!#$%&'*+.^_\u0060|~0-9A-Za-z-]{1,80}"))) { "Invalid download header" }
-            require(value.length <= 4096 && !value.contains('\\r') && !value.contains('\\n')) {
+            require(value.length <= 4096 && !value.contains('\r') && !value.contains('\n')) {
                 "Invalid download header value"
             }
         }
