@@ -185,3 +185,15 @@ Implementation is in progress on the isolated working branch.
 - No live provider-page access or robots-policy result is claimed.
 - No APK build, release, merge, or change to `main`.
 
+
+
+## Authorised provider media framework — 2026-12-18
+
+- Added `movie_app_android/lib/backend/provider_media_integration.dart` as a provider-adapter contract for documented/official APIs. Adapters expose catalog search and resolve a selected item to a direct media endpoint; the framework does not scrape provider pages or discover hidden stream URLs.
+- Added explicit adapter registration, search, resolution, provider-ID consistency checks, and a rights-confirmation gate before a source can be prepared.
+- Added a playback handoff to the existing `NativePlayerPage` / media_kit player.
+- Added an authorised direct-download handoff to the existing `DirectTransferManager`, which retains its own public-host validation and download-directory handling.
+- Direct endpoints must use public HTTPS, have no embedded credentials, and avoid private/local hosts and non-standard ports.
+- Added unit tests for adapter registration/search/resolve, missing adapters, rights confirmation, endpoint validation, and rejection of private/local URLs.
+- HiAnime and NetNaija remain metadata/external-link only. No adapter is registered for either provider, and neither provider is marked playback- or download-enabled. Their connection requires a documented official API or other explicit provider-authorised integration contract.
+- This is the reusable integration framework, not a completed connection to either named provider. Automated CI and app-level playback/download verification remain pending. No APK, release, merge, or change to `main`.
