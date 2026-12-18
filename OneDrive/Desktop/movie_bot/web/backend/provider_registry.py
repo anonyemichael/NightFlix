@@ -1,7 +1,6 @@
 """Provider registry for NightFlix unified source integrations.
 
-HiAnime and NetNaija are planned first-class providers. Their capabilities are
-not advertised as active until their adapters are implemented and verified.
+HiAnime and NetNaija expose saved-link, external-open, and robots-aware page-metadata capabilities only. Playback and downloads remain disabled.
 """
 from copy import deepcopy
 
@@ -18,7 +17,7 @@ _REGISTRY = (
         "documentationUrl": None,
         "capabilities": ("save_link", "open_external", "page_metadata"),
         "plannedCapabilities": ("catalog_search", "source_selection", "playback_handoff", "authorized_download"),
-        "integrationStatus": "external_link",
+        "integrationStatus": "metadata_only",
         "extendedCapabilitiesRequireAuthorization": True,
         "healthCheckEnabled": False,
     },
@@ -39,7 +38,7 @@ _REGISTRY = (
         "displayName": "External link",
         "hosts": (),
         "documentationUrl": None,
-        "capabilities": ("save_link", "open_external", "page_metadata"),
+        "capabilities": ("save_link", "open_external"),
         "integrationStatus": "external_only",
         "requiresAuthorization": False,
         "healthCheckEnabled": False,
