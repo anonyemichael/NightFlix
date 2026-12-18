@@ -104,7 +104,7 @@ class ProviderMetadataService {
         if (value.isNotEmpty) rules.add((path: value, allow: key == 'allow'));
       }
     }
-    final path = page.path + (page.hasQuery ? '?\${page.query}' : '');
+    final path = page.path + (page.hasQuery ? '?${page.query}' : '');
     rules.sort((a, b) => b.path.length.compareTo(a.path.length));
     for (final rule in rules) {
       if (path.startsWith(rule.path)) return rule.allow;
@@ -147,7 +147,7 @@ class ProviderMetadataService {
       }
       if (response.statusCode != 200) {
         await response.drain<void>();
-        throw ProviderMetadataException('unavailable', 'Provider returned HTTP \${response.statusCode}.', 502);
+        throw ProviderMetadataException('unavailable', 'Provider returned HTTP ${response.statusCode}.', 502);
       }
       final contentType = response.headers.contentType?.mimeType.toLowerCase();
       if (contentType != 'text/html' && contentType != 'application/xhtml+xml') {
