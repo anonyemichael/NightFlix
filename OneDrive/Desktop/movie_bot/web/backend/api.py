@@ -31,6 +31,7 @@ from datetime import datetime, timezone
 
 from provider_registry import router as provider_registry_router
 from saved_links_store import SavedLinksStore, is_local_client_host
+from security_utils import sslctx
 
 try:
     from senpwai_integration import get_senpwai_direct_links
@@ -73,12 +74,6 @@ async def _block_foreign_writes(request: Request, call_next):
         API_ORIGIN = f"http://127.0.0.1:{port}"
     return await call_next(request)
 app.add_middleware(GZipMiddleware, minimum_size=2048)
-
-def sslctx():
-    c = ssl.create_default_context()
-    c.check_hostname = False
-    c.verify_mode = ssl.CERT_NONE
-    return c
 
 
 BASE_DIR = Path(os.path.dirname(os.path.abspath(__file__))).parent.parent
