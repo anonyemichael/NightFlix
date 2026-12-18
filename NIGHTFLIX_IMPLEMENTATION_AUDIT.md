@@ -173,8 +173,15 @@ Implementation is in progress on the isolated working branch.
 ### Audit correction
 - Earlier Phase 1 notes referred to a `provider_metadata_scraper.py` file and JSON-LD extraction. Those details do not describe the current branch. The current implementation is `web/backend/provider_metadata.py` plus Android `lib/backend/provider_metadata.dart`; it parses title and Open Graph/Twitter/description metadata only, and does not claim JSON-LD support.
 
-### Phase 2 status
-- Provider registry and metadata-preview foundation: implemented; automated CI result pending.
-- Full provider integrations: incomplete until documented, authorized source APIs/contracts are available and their playback/download behavior can be implemented and tested without bypassing access controls.
+### Phase 2 closeout — provider registry and metadata integrations
+
+- Phase 2 implementation is complete for the approved metadata-only provider scope.
+- Android and desktop expose matching provider registries and provider metadata endpoints.
+- OmniSave metadata preview is available on both platforms and can prefill an empty title.
+- Provider recognition, URL canonicalization, robots policy handling, bounded fetches, error responses, and metadata parsing have automated coverage.
+- Added a cross-platform registry contract test so provider IDs, homepages, active capabilities, and planned capabilities cannot silently drift between Android and desktop.
+- HiAnime and NetNaija remain metadata-only: catalog search, source selection, playback handoff, and provider-authorized downloads remain disabled. This is intentional; do not label these providers as active playback/download sources.
+- Full quality workflow run `50295411429` passed all four jobs, including Android analysis/unit tests/native Kotlin compilation (no APK), desktop build, Python backend tests, and download-engine tests. The additional registry-parity test was added afterward; its corrected workflow run is queued behind the previous runner job and must be checked before claiming that new test passed.
+- No live provider-page access or robots-policy result is claimed.
 - No APK build, release, merge, or change to `main`.
 
