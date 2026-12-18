@@ -105,9 +105,195 @@ class ProviderMetadataService {
       }
     }
     final path = page.path + (page.hasQuery ? '?${page.query}' : '');
-    rules.sort((a, b) => b.path.length.compareTo(a.path.length));
+    rules.sort((a, b) {
+      final lengthOrder = b.path.length.compareTo(a.path.length);
+      if (lengthOrder != 0) return lengthOrder;
+      return (b.allow ? 1 : 0).compareTo(a.allow ? 1 : 0);
+    });
     for (final rule in rules) {
-      if (path.startsWith(rule.path)) return rule.allow;
+      final anchored = rule.path.endsWith(r'
+    return true;
+  }
+
+  static bool robotsAllowsForTest(String robots, Uri page) => _robotsAllows(robots, page);
+
+  static Future<Map<String, dynamic>> fetch(String input) async {
+    final uri = validateTarget(input);
+    final provider = ProviderRegistry.identifyHost(uri.host);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final robotsUri = uri.replace(path: '/robots.txt', query: null, fragment: null);
+      final robotsRequest = await client.getUrl(robotsUri);
+      robotsRequest.followRedirects = false;
+      robotsRequest.headers.set(HttpHeaders.userAgentHeader, userAgent);
+      final robotsResponse = await robotsRequest.close().timeout(const Duration(seconds: 8));
+      if (robotsResponse.statusCode == 404) {
+        await robotsResponse.drain<void>();
+      } else if (robotsResponse.statusCode != 200) {
+        await robotsResponse.drain<void>();
+        throw const ProviderMetadataException('unauthorized', 'The provider robots policy could not be verified.', 403);
+      } else {
+        final robotsBytes = await _readBounded(robotsResponse, maxRobotsBytes);
+        if (!_robotsAllows(utf8.decode(robotsBytes, allowMalformed: true), uri)) {
+          throw const ProviderMetadataException('unauthorized', 'The provider robots policy does not permit this metadata request.', 403);
+        }
+      }
+
+      final request = await client.getUrl(uri);
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.userAgentHeader, userAgent);
+      request.headers.set(HttpHeaders.acceptHeader, 'text/html');
+      final response = await request.close().timeout(const Duration(seconds: 8));
+      if (response.isRedirect) {
+        await response.drain<void>();
+        throw const ProviderMetadataException('unsupported', 'Provider redirects are not followed by metadata lookup.', 400);
+      }
+      if (response.statusCode != 200) {
+        await response.drain<void>();
+        throw ProviderMetadataException('unavailable', 'Provider returned HTTP ${response.statusCode}.', 502);
+      }
+      final contentType = response.headers.contentType?.mimeType.toLowerCase();
+      if (contentType != 'text/html' && contentType != 'application/xhtml+xml') {
+        await response.drain<void>();
+        throw const ProviderMetadataException('unsupported', 'The provider response is not an HTML page.', 415);
+      }
+      final bytes = await _readBounded(response, maxPageBytes);
+      final charset = response.headers.contentType?.charset ?? 'utf-8';
+      final html = _decode(bytes, charset);
+      return {
+        'status': 'success',
+        'providerId': provider['providerId'],
+        'providerName': provider['displayName'],
+        'sourceUrl': uri.toString(),
+        ...parseMetadata(html, uri),
+        'metadataOnly': true,
+        'capabilities': ['page_metadata'],
+      };
+    } on ProviderMetadataException {
+      rethrow;
+    } on TimeoutException {
+      throw const ProviderMetadataException('timeout', 'The provider metadata request timed out.', 504);
+    } catch (_) {
+      throw const ProviderMetadataException('unavailable', 'The provider metadata request failed.', 502);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<List<int>> _readBounded(HttpClientResponse response, int limit) async {
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in response) {
+      if (builder.length + chunk.length > limit) {
+        throw const ProviderMetadataException('malformed_response', 'The provider page is too large to inspect.', 413);
+      }
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
+  }
+
+  static String _decode(List<int> bytes, String charset) {
+    try {
+      return Encoding.getByName(charset)?.decode(bytes, allowMalformed: true) ??
+          utf8.decode(bytes, allowMalformed: true);
+    } catch (_) {
+      return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+}
+);
+      final rawPattern = anchored ? rule.path.substring(0, rule.path.length - 1) : rule.path;
+      final pattern = RegExp.escape(rawPattern).replaceAll(r'\\*', '.*');
+      final expression = RegExp('^$pattern' + (anchored ? r'
+    return true;
+  }
+
+  static bool robotsAllowsForTest(String robots, Uri page) => _robotsAllows(robots, page);
+
+  static Future<Map<String, dynamic>> fetch(String input) async {
+    final uri = validateTarget(input);
+    final provider = ProviderRegistry.identifyHost(uri.host);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final robotsUri = uri.replace(path: '/robots.txt', query: null, fragment: null);
+      final robotsRequest = await client.getUrl(robotsUri);
+      robotsRequest.followRedirects = false;
+      robotsRequest.headers.set(HttpHeaders.userAgentHeader, userAgent);
+      final robotsResponse = await robotsRequest.close().timeout(const Duration(seconds: 8));
+      if (robotsResponse.statusCode == 404) {
+        await robotsResponse.drain<void>();
+      } else if (robotsResponse.statusCode != 200) {
+        await robotsResponse.drain<void>();
+        throw const ProviderMetadataException('unauthorized', 'The provider robots policy could not be verified.', 403);
+      } else {
+        final robotsBytes = await _readBounded(robotsResponse, maxRobotsBytes);
+        if (!_robotsAllows(utf8.decode(robotsBytes, allowMalformed: true), uri)) {
+          throw const ProviderMetadataException('unauthorized', 'The provider robots policy does not permit this metadata request.', 403);
+        }
+      }
+
+      final request = await client.getUrl(uri);
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.userAgentHeader, userAgent);
+      request.headers.set(HttpHeaders.acceptHeader, 'text/html');
+      final response = await request.close().timeout(const Duration(seconds: 8));
+      if (response.isRedirect) {
+        await response.drain<void>();
+        throw const ProviderMetadataException('unsupported', 'Provider redirects are not followed by metadata lookup.', 400);
+      }
+      if (response.statusCode != 200) {
+        await response.drain<void>();
+        throw ProviderMetadataException('unavailable', 'Provider returned HTTP ${response.statusCode}.', 502);
+      }
+      final contentType = response.headers.contentType?.mimeType.toLowerCase();
+      if (contentType != 'text/html' && contentType != 'application/xhtml+xml') {
+        await response.drain<void>();
+        throw const ProviderMetadataException('unsupported', 'The provider response is not an HTML page.', 415);
+      }
+      final bytes = await _readBounded(response, maxPageBytes);
+      final charset = response.headers.contentType?.charset ?? 'utf-8';
+      final html = _decode(bytes, charset);
+      return {
+        'status': 'success',
+        'providerId': provider['providerId'],
+        'providerName': provider['displayName'],
+        'sourceUrl': uri.toString(),
+        ...parseMetadata(html, uri),
+        'metadataOnly': true,
+        'capabilities': ['page_metadata'],
+      };
+    } on ProviderMetadataException {
+      rethrow;
+    } on TimeoutException {
+      throw const ProviderMetadataException('timeout', 'The provider metadata request timed out.', 504);
+    } catch (_) {
+      throw const ProviderMetadataException('unavailable', 'The provider metadata request failed.', 502);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<List<int>> _readBounded(HttpClientResponse response, int limit) async {
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in response) {
+      if (builder.length + chunk.length > limit) {
+        throw const ProviderMetadataException('malformed_response', 'The provider page is too large to inspect.', 413);
+      }
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
+  }
+
+  static String _decode(List<int> bytes, String charset) {
+    try {
+      return Encoding.getByName(charset)?.decode(bytes, allowMalformed: true) ??
+          utf8.decode(bytes, allowMalformed: true);
+    } catch (_) {
+      return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+}
+ : ''));
+      if (expression.hasMatch(path)) return rule.allow;
     }
     return true;
   }
