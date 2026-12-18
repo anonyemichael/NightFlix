@@ -90,7 +90,7 @@ No APK was built. No merge or GitHub release was performed.
 2. Finish Phase 2: add only documented and authorized provider adapters; keep unverified capabilities disabled.
 3. Repair Cloud Seedbox status/job APIs and Android integration.
 4. Verify the new Android SAF export workflow on physical Android; changing the active download directory through SAF remains separate because libtorrent requires a filesystem path.
-5. Finish player lifecycle, download interruption/resume and episode-progress regression tests.
+5. Finish player lifecycle and episode-progress regression tests; add process-restart tests for torrent and direct-download recovery, and validate HLS restart semantics.
 6. Verify TMDB secret injection without printing or exposing the secret.
 7. Complete discovery/library parity, performance, security and manual device tests.
 8. Build an APK only after explicit owner authorization.
