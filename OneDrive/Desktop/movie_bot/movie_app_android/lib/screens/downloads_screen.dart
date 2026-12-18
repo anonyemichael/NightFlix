@@ -380,7 +380,8 @@ class _DownloadCard extends StatelessWidget {
     final complete = status == 'complete';
     final failed = status == 'error';
     final paused = status == 'paused';
-    final running = status == 'downloading' || status == 'connecting' || status == 'queued';
+    final retrying = status == 'retrying';
+    final running = status == 'downloading' || status == 'connecting' || status == 'queued' || retrying;
     final canWatchNow = !complete && item['canPlayWhileDownloading'] == true;
 
     final Color tint = complete ? success : failed ? redSoft : paused ? gold : const Color(0xFFAA91FF);
@@ -390,9 +391,11 @@ class _DownloadCard extends StatelessWidget {
             ? 'Failed'
             : paused
                 ? 'Paused'
-                : status == 'queued'
-                    ? 'Queued'
-                    : status == 'connecting'
+                : retrying
+                    ? 'Retrying'
+                    : status == 'queued'
+                        ? 'Queued'
+                        : status == 'connecting'
                         ? 'Connecting'
                         : 'Downloading';
 
