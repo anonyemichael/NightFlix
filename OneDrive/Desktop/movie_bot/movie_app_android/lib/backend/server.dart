@@ -237,9 +237,11 @@ class LocalBackend {
           await _json(req, exported);
           return;
         } on PlatformException catch (e) {
-          return _json(req, {'status': 'error', 'message': e.message ?? 'Export failed'}, status: 400);
+          await _json(req, {'status': 'error', 'message': e.message ?? 'Export failed'}, status: 400);
+          return;
         } on Exception catch (e) {
-          return _json(req, {'status': 'error', 'message': e.toString()}, status: 400);
+          await _json(req, {'status': 'error', 'message': e.toString()}, status: 400);
+          return;
         }
       case 'POST /api/cancel_stream':
         return _json(req, await _cancelStream('${p['streamId'] ?? ''}'));
