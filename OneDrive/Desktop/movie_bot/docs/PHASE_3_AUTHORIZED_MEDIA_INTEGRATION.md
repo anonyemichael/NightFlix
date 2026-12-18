@@ -2,59 +2,50 @@
 
 ## Scope
 
-Phase 3 establishes the adapter contract for media providers that supply a documented API and explicitly authorize NightFlix playback. It does not turn catalogue-page scraping into a media resolver.
+Phase 2 provides a provider adapter contract for documented APIs and explicitly permitted media endpoints. Catalogue metadata retrieval remains separate from media resolution.
 
-## Implemented in this phase
+## Implemented
 
-- Provider adapters must declare exact HTTPS media hostnames from their provider documentation.
-- Wildcard host entries are rejected.
-- A resolved media URL must match the adapter's exact host allowlist.
-- Existing URL validation continues to reject insecure URLs, credentials, non-standard ports, and local/private destinations.
-- A provider adapter must be explicitly registered before search or resolution can run.
-- Rights confirmation remains required before a source can be handed to the player.
-- The existing player handoff remains separate from catalogue parsing.
-- Playback and download handoff now reject raw, unvalidated source objects; only sources returned through the validation path can be handed to the player or transfer manager.
+- Provider adapters declare an HTTPS API documentation URL and exact media hostnames.
+- Wildcard, malformed, and local/private host allowlist entries are rejected.
+- Resolved media URLs must match the registered provider's exact host allowlist.
+- Direct endpoints must use public HTTPS, without embedded credentials or non-standard ports.
+- Adapters must be explicitly registered before search or resolution.
+- Rights confirmation is required at the point a media source is prepared for player/download handoff.
+- Raw adapter responses cannot be handed directly to playback or download.
+- Search and resolution have bounded timeouts and normalized errors.
 
 ## Provider status
 
-| Provider | Catalogue | Playback adapter | Reason |
-| --- | --- | --- | --- |
-| HiAnime | Enabled | Disabled | No documented media API/endpoint contract or approved media-host list is present in the repository. |
-| NetNaija | Enabled | Disabled | No documented media API/endpoint contract or approved media-host list is present in the repository. |
+| Provider | Catalogue integration | Media adapter |
+| --- | --- | --- |
+| HiAnime | Existing catalogue metadata/browse support | Not connected: provider API contract and approved media hostnames are not available in the project configuration. |
+| NetNaija | Existing catalogue metadata/browse support | Not connected: provider API contract and approved media hostnames are not available in the project configuration. |
 
-The NightFlix native player itself is available for validated, authorized sources. This does not activate either catalogue provider's playback integration.
+The player accepts validated, permitted media sources. This does not mean either catalogue provider currently supplies one.
 
-Verbal permission is not enough to safely implement a technical adapter. The integration needs the provider's documented API specification, approved media hostnames, authentication method (if any), and playback usage terms. Do not infer stream URLs from page markup or player internals.
+## Remaining provider-specific integration input
 
-## Adapter implementation checklist
+The project needs the actual technical contract for each provider: official API base URL and documentation, search/resolve request and response formats, approved media hostnames, any required authentication method, and permitted playback usage. A verbal permission statement does not specify these technical details, so the app must not guess endpoints or manufacture source URLs.
 
-Every adapter registration now requires an HTTPS official documentation URL, a confirmed-authorization flag, and an exact media-host allowlist. Registration fails closed when any of these are absent or malformed.
+Once those provider details are available, an adapter can be implemented against this contract without changing the player. Catalogue-page parsing is not a substitute for an official media API.
 
-1. Obtain the provider's official API documentation and written technical authorization.
-2. Record exact approved API and media hostnames.
-3. Implement `ProviderMediaAdapter` using the documented search and resolve operations only.
-4. Return a `ProviderMediaSource` only when the provider explicitly supplies an authorized media endpoint.
-5. Add mocked tests for search, successful resolution, provider mismatch, unlisted media hosts, malformed responses, and authorization failures.
-6. Run the Flutter test suite and CI.
-7. Verify playback on a test device only after automated checks pass.
+## Explicitly excluded
 
-## Explicitly out of scope
-
-- Scraping video/player pages to discover hidden stream URLs.
-- Extracting manifests or download links from third-party player pages.
+- Extracting hidden media URLs from player pages or embeds.
+- Inspecting manifests or download controls on third-party pages.
 - Reusing browser cookies, session tokens, or private endpoints.
-- Circumventing DRM, paywalls, authentication, or access controls.
-- Adding adult-content sources.
+- Bypassing DRM, paywalls, authentication, or other access controls.
+- Adult-content sources.
 
-## Phase 2 acceptance status
+## Implementation checklist
 
-- Provider registry exposes stable IDs, display names, homepage/documentation references, capabilities and integration status.
-- Provider adapters are isolated behind a documented interface; player internals are not provider-specific.
-- Adapter registration requires verified authorization and HTTPS API documentation.
-- Exact host allowlists are enforced; wildcard and local/private host entries are rejected.
-- Provider-specific capabilities remain disabled until the provider contract is documented and feature-enabled.
-- Provider-specific error codes are normalized by the integration layer.
-
-## Current blocker
-
-The repository contains no official HiAnime or NetNaija media API documentation or approved media-host list. Therefore, their catalogue links remain browseable, but their playback adapters must stay disabled until those technical details are supplied and verified.
+- [x] Provider adapter interface and registration.
+- [x] Exact media-host validation.
+- [x] HTTPS endpoint validation and rights-confirmation handoff.
+- [x] Timeout and normalized error handling.
+- [x] Playback/download handoff validation.
+- [ ] HiAnime adapter — requires provider API contract and approved media hosts.
+- [ ] NetNaija adapter — requires provider API contract and approved media hosts.
+- [ ] Automated tests and CI — intentionally left for the project owner.
+- [ ] Device verification — intentionally left for the project owner.
