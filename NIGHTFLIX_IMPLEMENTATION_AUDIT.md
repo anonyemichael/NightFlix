@@ -97,3 +97,13 @@ Implementation is in progress on the isolated working branch.
 - No Supabase URL/key is configured for NightFlix; therefore Auth UI, app initialization, live sync, RLS verification, and cross-device tests are still pending. Do not point this app at the unrelated project.
 - GitHub Actions has not produced a run for the latest commits. No passing build/test result is claimed.
 - No APK, release, merge, or change to `main`.
+
+
+### Phase 1 integration update — 2026-12-18
+
+- Added NightFlix-specific runtime configuration via `NIGHTFLIX_SUPABASE_URL` and `NIGHTFLIX_SUPABASE_PUBLISHABLE_KEY`. Supabase initialization is skipped unless both are provided; initialization failure does not stop the app.
+- Added OmniSave account dialog with email/password sign-up and sign-in, plus a manual cloud-sync action in the OmniSave app bar.
+- Sync merges the local and account-owned cloud snapshots, deduplicates matching normalized URLs, uses the newest update timestamp, and sends the authenticated user's ID with each upsert.
+- Local deletion now persists a timestamped tombstone; the list hides tombstones, while a later save of the same URL is allowed.
+- Added a widget test for tombstone persistence. The quality workflow for commit `ae3cb4836f0f2b62e26fd19ed38e13bd4f65e2fd` was queued as run `50277025774`; its result must be checked before claiming the tests pass.
+- Phase 1 is not yet live/fully verified: no separate NightFlix Supabase project is available without touching the other project or incurring a cost. Auth and sync code cannot be exercised against a real backend until a dedicated project is provisioned. Local-only use continues to work.
