@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'backend/server.dart';
+import 'backend/omnisave_cloud_config.dart';
 import 'native_home.dart';
 import 'player/native_player.dart';
 import 'theme.dart' show buildNightFlixTheme;
@@ -22,6 +23,11 @@ Future<void> main() async {
     ..maximumSize = 160
     ..maximumSizeBytes = 64 * 1024 * 1024;
   MediaKit.ensureInitialized();
+  try {
+    await OmniSaveCloudConfig.initialize();
+  } catch (_) {
+    // Cloud sync is optional until NightFlix project credentials are configured.
+  }
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
