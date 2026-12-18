@@ -213,7 +213,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
 
   String get _progressKey {
     final explicit = widget.progressId?.trim();
-    final normalizedTitle = widget.title.trim().toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
+    final normalizedTitle = widget.title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
     final identity = explicit?.isNotEmpty == true
         ? explicit!
         : normalizedTitle.isNotEmpty
