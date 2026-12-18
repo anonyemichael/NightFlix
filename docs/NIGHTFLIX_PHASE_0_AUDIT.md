@@ -39,7 +39,7 @@
 
 | Workstream | State | Evidence / gap |
 |---|---|---|
-| Existing TMDB/Cinemeta discovery | Implemented | Android source client and desktop FastAPI catalogue/meta routes exist |
+| Existing TMDB/Cinemeta discovery | Partially implemented | Desktop Python backend retains server-side TMDB env-key support; Android no longer embeds the key and currently falls back to Cinemeta until a server-side metadata proxy is configured |
 | Anime discovery | Implemented | AniList catalogue/meta and Nyaa/Senpwai discovery paths exist |
 | Torrentio source discovery | Implemented | Android and desktop Torrentio call paths exist |
 | Existing OmniSave options | Partially implemented | Android and desktop query the existing OmniSave API; this is not the same as a saved-link library |
@@ -105,6 +105,6 @@ No APK was built. No merge or GitHub release was performed.
 3. Implement an authenticated server-side Cloud Job Service with per-user ownership, create/get/list/cancel, idempotency, redacted errors and server-side `CLOUD_SEEDBOX_URL`; then connect Android through that authenticated API and verify live jobs.
 4. Verify the new Android SAF export workflow on physical Android; changing the active download directory through SAF remains separate because libtorrent requires a filesystem path.
 5. Finish player lifecycle and episode-progress regression tests; validate active HTTP checkpoint recovery and torrent recovery across physical app-process restarts. Completed direct-task restoration and HLS restart semantics now have automated coverage.
-6. Verify TMDB secret injection without printing or exposing the secret.
+6. Add a server-side metadata proxy endpoint for Android and route TMDB search/details through it; keep `TMDB_API_KEY` only in server environment and verify it is absent from client bundles.
 7. Complete discovery/library parity, performance, security and manual device tests.
 8. Build an APK only after explicit owner authorization.
