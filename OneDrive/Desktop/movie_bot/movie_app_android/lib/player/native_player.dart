@@ -44,6 +44,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   int? _sleepMinutes;
   Duration _lastSavedPosition = Duration.zero;
   bool _savingProgress = false;
+  bool _playbackCompleted = false;
+  Duration? _pendingSavePosition;
 
   bool get _canSeek => _player.state.duration > Duration.zero;
 
@@ -83,7 +85,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       }
     }));
     _subs.add(_player.stream.completed.listen((completed) {
-      if (completed) _clearProgress();
+      if (completed) _clearProgress(completed: true);
     }));
     _subs.add(_player.stream.tracks.listen((_) {
       if (mounted) setState(() {});
@@ -153,6 +155,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
 
   Future<void> _open() async {
     _softwareFallbackAttempted = false;
+    _playbackCompleted = false;
+    _pendingSavePosition = null;
     final attempt = ++_openAttempt;
     if (!mounted) return;
     _startupTimer?.cancel();
@@ -207,11 +211,24 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   }
 
   Future<void> _saveProgress(Duration position) async {
-    if (_savingProgress || position < const Duration(seconds: 15)) return;
+    if (_playbackCompleted || position < const Duration(seconds: 15)) return;
+    if (_savingProgress) {
+      if (_pendingSavePosition == null || position > _pendingSavePosition!) {
+        _pendingSavePosition = position;
+      }
+      return;
+    }
     _savingProgress = true;
+    var nextPosition = position;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(_progressKey, position.inSeconds);
+      while (!_playbackCompleted) {
+        await prefs.setInt(_progressKey, nextPosition.inSeconds);
+        final pending = _pendingSavePosition;
+        _pendingSavePosition = null;
+        if (pending == null || pending <= nextPosition) break;
+        nextPosition = pending;
+      }
     } catch (_) {
       // Playback must continue even if progress storage is unavailable.
     } finally {
@@ -219,7 +236,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     }
   }
 
-  Future<void> _clearProgress() async {
+  Future<void> _clearProgress({bool completed = false}) async {
+    if (completed) _playbackCompleted = true;
+    _pendingSavePosition = null;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_progressKey);
@@ -235,7 +254,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       final saved = Duration(seconds: seconds);
       final duration = _player.state.duration;
       if (duration > Duration.zero && saved >= duration - const Duration(seconds: 30)) {
-        await _clearProgress();
+        await _clearProgress(completed: true);
         return;
       }
       final resume = await showDialog<bool>(
