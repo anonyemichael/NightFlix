@@ -2580,7 +2580,7 @@ async def direct_download(magnet: str = None, name: str = None, url: str = None,
 # ─────────────────────────────────────────────────────────────────────
 # New VPS 84.8.152.134 (nightflex). NOTE: this is a Cloudflare *quick* tunnel — the URL changes on every
 # restart of nightflix-tunnel, so set CLOUD_SEEDBOX_URL in the env to the live URL (a named tunnel would fix this).
-CLOUD_SEEDBOX_URL = os.environ.get("CLOUD_SEEDBOX_URL", "https://teachers-participants-disclaimer-incurred.trycloudflare.com")
+CLOUD_SEEDBOX_URL = os.environ.get("CLOUD_SEEDBOX_URL", "").strip().rstrip("/")
 
 CLOUD_TIMEOUT = 4.0       # hard wall-clock budget per call
 CLOUD_RETRY_AFTER = 300   # skip the seedbox this long after it fails
@@ -2675,16 +2675,19 @@ def _query_cloud_seedbox(magnet: str, title: str, action: str = "watch"):
 @app.get("/api/cloud_seedbox/status")
 def cloud_seedbox_status():
     global _cloud_down_until
+    # Quick-tunnel hostnames change after a tunnel restart. Require the current URL.
+    if not CLOUD_SEEDBOX_URL:
+        return {"status": "not_configured"}
     if time.time() < _cloud_down_until:
-        return {"status": "offline", "error": "recently unreachable", "url": CLOUD_SEEDBOX_URL}
+        return {"status": "offline", "error": "recently unreachable"}
     try:
         req = urllib.request.Request(f"{CLOUD_SEEDBOX_URL}/", headers={"User-Agent": "NightFlix/1.0"})
         with urllib.request.urlopen(req, timeout=3.0) as resp:
             data = json.loads(resp.read().decode())
-            return {"status": "connected", "url": CLOUD_SEEDBOX_URL, "vps_data": data}
+            return {"status": "connected", "vps_data": data}
     except Exception as e:
         _cloud_down_until = time.time() + CLOUD_RETRY_AFTER
-        return {"status": "offline", "error": str(e), "url": CLOUD_SEEDBOX_URL}
+        return {"status": "offline", "error": "Seedbox health check failed"}
 
 @app.get("/api/prepare_stream")
 def prepare_stream(magnet: str = None, name: str = None, url: str = None, action: str = "watch", fileIdx: int = None):
