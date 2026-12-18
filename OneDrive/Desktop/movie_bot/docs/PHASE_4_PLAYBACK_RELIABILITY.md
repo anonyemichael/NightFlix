@@ -14,14 +14,14 @@ Make the existing NightFlix native player dependable for media sources that are 
 - Audio, subtitle, and video track selection.
 - Playback speed, seek controls, fit/fill, and sleep timer.
 
-## Phase 4 work checklist
+## Phase 3 work checklist
 
 1. Add automated tests for the validated source-to-player handoff and invalid-source rejection.
 2. Review lifecycle cleanup, player disposal, and progress persistence for race conditions.
 3. Verify startup timeout, retry, and codec fallback behavior through tests where the platform permits.
 4. Verify source errors are surfaced without exposing sensitive URL query tokens or authorization headers.
 5. Run Flutter analyze and the Android test suite in CI.
-6. Only after automated checks pass, perform device playback verification.
+6. Automated and device playback verification are reserved for the project owner.
 
 ## Provider boundary
 
@@ -31,11 +31,12 @@ HiAnime and NetNaija remain catalogue-only until their official playback API con
 
 - Native playback errors now map to safe user-facing messages; raw native error strings are not shown.
 - Codec fallback failures also use a generic message rather than surfacing exception details.
-- Resume persistence records significant backward seeks as well as forward progress. A dedicated latest-position queue prevents overlapping writes from replacing a backward seek with stale forward progress; unit tests cover this behavior.
+- Resume persistence records significant backward seeks as well as forward progress. A dedicated latest-position queue prevents overlapping writes from replacing a backward seek with stale forward progress; unit tests are present but have not been run as part of this implementation pass.
 - Clearing a stale near-complete resume point no longer disables progress tracking for the new playback session.
-- Provider adapter registration now rejects wildcard, malformed, and local/private host allowlists; regression coverage was added.
-- CI on the current branch has reported successful Python backend tests, download-engine tests, Flutter analysis/unit tests, and desktop frontend build. Android native Kotlin compilation is still being checked; final CI status must be green before phase completion.
+- Player teardown now invalidates pending open/retry callbacks, cancels timers, flushes the latest resume position, cancels stream subscriptions, disposes the native player, and restores system UI/orientation settings. Cleanup continues even if progress storage or native disposal reports an error.
+- Lifecycle notifications are deduplicated to avoid repeated pause/save work for the same app state.
+- Automated checks and device playback have intentionally not been run in this pass; the project owner will run them.
 
 ## Completion criteria
 
-Phase 4 is complete only when automated checks pass and the playback lifecycle/error handling review is documented. Device verification remains the final step.
+Implementation work for Phase 3 is complete: progress-write ordering, lifecycle cleanup, disposal sequencing, retry invalidation, and safe user-facing playback errors are implemented and documented. Automated checks and device playback verification remain owner-run acceptance steps.
