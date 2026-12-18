@@ -31,6 +31,7 @@ from datetime import datetime, timezone
 
 from provider_registry import router as provider_registry_router
 from provider_metadata import fetch_provider_metadata, ProviderMetadataError
+from provider_catalog import fetch_provider_catalogue
 from saved_links_store import SavedLinksStore, is_local_client_host
 from security_utils import sslctx
 
@@ -43,6 +44,16 @@ except ImportError:
 app = FastAPI()
 app.include_router(provider_registry_router)
 
+
+
+
+@app.get("/api/providers/catalogue")
+async def provider_catalogue_endpoint(request: Request, url: str, limit: int = 40):
+    _require_local_saved_links_client(request)
+    try:
+        return await run_in_threadpool(fetch_provider_catalogue, url, limit)
+    except ProviderMetadataError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
 
 @app.get("/api/providers/metadata")
 async def provider_metadata_endpoint(request: Request, url: str):
