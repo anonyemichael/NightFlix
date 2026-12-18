@@ -125,3 +125,16 @@ Implementation is in progress on the isolated working branch.
 - Corrected a duplicated trailing Dart fragment in `provider_registry.dart` that caused the Android analyzer to fail. A new quality workflow was queued for commit `f7359061e8b51e086ba7350c69669d1e51dd7d15`; the result was still pending at the time of this audit update.
 - The earlier run `50277025774` failed in Android static analysis because of the malformed provider registry source; Python backend tests, download-engine tests, and desktop frontend build passed. Do not treat that earlier run as a passing result.
 - Auth sign-in/sign-up, actual cloud CRUD, multi-account RLS isolation, and offline synchronization still require runtime verification.
+
+
+## Phase 1 verification update — 2026-12-18
+
+- Confirmed two NightFlix Supabase Auth users exist and both have confirmed email timestamps.
+- Database-level RLS probes used the `authenticated` role with each test user's JWT subject claim.
+- Passed: owner INSERT and SELECT; owner UPDATE and DELETE; second user SELECT, UPDATE, and DELETE against the first user's row all affected zero rows; attempted INSERT using the other user's `user_id` was rejected by the RLS WITH CHECK policy.
+- Probe data was contained in rolled-back transactions; a final query confirmed zero temporary RLS test rows remained.
+- Tightened table grants so `anon` has no privileges and `authenticated` has only SELECT, INSERT, UPDATE, DELETE.
+- Latest Supabase security scan returned no findings.
+- GitHub Actions run `50287092411` passed all four jobs: Android analysis/unit tests/native Kotlin compilation (no APK), desktop frontend build, Python backend tests, and download-engine tests.
+- Important limit: these are database-level authorization tests, not live email/password sign-in or Flutter HTTP sync tests. The app's Auth dialog and cloud-sync path still require runtime verification on an Android app session.
+- No APK, release, merge, or change to `main`.
