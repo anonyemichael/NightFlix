@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -119,7 +120,21 @@ class ProviderMediaIntegration {
       );
     }
     if (query.trim().isEmpty) return const [];
-    return adapter.search(query.trim());
+    try {
+      return await adapter.search(query.trim()).timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      throw const ProviderMediaIntegrationException(
+        'timeout',
+        'The provider did not respond in time.',
+      );
+    } on ProviderMediaIntegrationException {
+      rethrow;
+    } catch (_) {
+      throw const ProviderMediaIntegrationException(
+        'unavailable',
+        'The provider search is temporarily unavailable.',
+      );
+    }
   }
 
   static Future<ProviderMediaSource> resolve({
@@ -134,7 +149,22 @@ class ProviderMediaIntegration {
         'No authorised adapter is registered for this provider.',
       );
     }
-    final resolved = await adapter.resolve(item);
+    late final ProviderMediaSource resolved;
+    try {
+      resolved = await adapter.resolve(item).timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      throw const ProviderMediaIntegrationException(
+        'timeout',
+        'The provider did not resolve the requested item in time.',
+      );
+    } on ProviderMediaIntegrationException {
+      rethrow;
+    } catch (_) {
+      throw const ProviderMediaIntegrationException(
+        'unavailable',
+        'The provider could not resolve this item.',
+      );
+    }
     if (resolved.providerId != providerId) {
       throw const ProviderMediaIntegrationException(
         'malformed_response',
