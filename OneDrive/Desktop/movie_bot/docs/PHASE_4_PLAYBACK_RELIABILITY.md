@@ -26,6 +26,13 @@ Make the existing NightFlix native player dependable for media sources that are 
 
 HiAnime and NetNaija remain catalogue-only until their official playback API contracts, approved media hostnames, and playback terms are supplied. No scraping of player internals, hidden manifests, private endpoints, DRM circumvention, or adult-content sources is part of this phase.
 
+## Implementation notes
+
+- Native playback errors now map to safe user-facing messages; raw native error strings are not shown.
+- Codec fallback failures also use a generic message rather than surfacing exception details.
+- Provider adapter registration now rejects wildcard, malformed, and local/private host allowlists; regression coverage was added.
+- CI on the current branch has reported successful Python backend tests, download-engine tests, Flutter analysis/unit tests, and desktop frontend build. Android native Kotlin compilation is still being checked; final CI status must be green before phase completion.
+
 ## Completion criteria
 
 Phase 4 is complete only when automated checks pass and the playback lifecycle/error handling review is documented. Device verification remains the final step.
