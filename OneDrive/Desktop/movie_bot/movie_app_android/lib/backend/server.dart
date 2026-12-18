@@ -118,7 +118,7 @@ class LocalBackend {
     if (path == '/api/providers' && req.method == 'GET') {
       return _json(req, ProviderRegistry.response());
     }
-    if (path == '/api/providers/scrape' && req.method == 'GET') {
+    if ((path == '/api/providers/scrape' || path == '/api/providers/catalogue') && req.method == 'GET') {
       try {
         final result = await ProviderCatalogScraper.scrape(
           p['url']?.toString() ?? '',
