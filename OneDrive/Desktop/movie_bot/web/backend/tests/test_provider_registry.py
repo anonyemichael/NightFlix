@@ -1,6 +1,5 @@
 import unittest
 from pathlib import Path
-import re
 from types import SimpleNamespace
 
 from provider_registry import (
@@ -62,28 +61,24 @@ class ProviderRegistryTests(unittest.TestCase):
 
         for provider in list_providers():
             provider_id = provider["providerId"]
-            match = re.search(
-                r"\\{\\s*'providerId': '" + re.escape(provider_id) + r"',(.*?)\\n    \\},",
-                android_registry,
-                re.DOTALL,
-            )
-            self.assertIsNotNone(match, f"Android registry missing {provider_id}")
-            block = match.group(1)
-            homepage = re.search(r"'homepageUrl': (null|'[^']*')", block)
-            android_homepage = None if homepage.group(1) == "null" else homepage.group(1).strip("'")
-            self.assertEqual(android_homepage, provider.get("homepageUrl"))
-
-            capabilities = re.search(r"'capabilities': \\[(.*?)\\]", block, re.DOTALL)
-            self.assertIsNotNone(capabilities, f"Android capabilities missing {provider_id}")
-            android_capabilities = set(re.findall(r"'([^']+)'", capabilities.group(1)))
-            self.assertEqual(android_capabilities, set(provider["capabilities"]))
-
-            planned = re.search(r"'plannedCapabilities': \\[(.*?)\\]", block, re.DOTALL)
-            if provider.get("plannedCapabilities"):
-                self.assertIsNotNone(planned, f"Android planned capabilities missing {provider_id}")
-                android_planned = set(re.findall(r"'([^']+)'", planned.group(1)))
-                self.assertEqual(android_planned, set(provider["plannedCapabilities"]))
-
+            marker = "'providerId': '" + provider_id + "'"
+            start = android_registry.find(marker)
+            self.assertGreaterEqual(start, 0, f"Android registry missing {provider_id}")
+            end = android_registry.find("\n    },", start)
+            self.assertGreater(end, start, f"Android provider block incomplete: {provider_id}")
+            block = android_registry[start:end]
+            homepage = provider.get("homepageUrl")
+            expected_homepage = "'homepageUrl': " + ("null" if homepage is None else "'" + homepage + "'")
+            self.assertIn(expected_homepage, block)
+            expected_capabilities = set(provider["capabilities"])
+            capability_section = block.split("'capabilities': [", 1)[1].split("]", 1)[0]
+            actual_capabilities = {value.strip().strip("'") for value in capability_section.split(",") if value.strip()}
+            self.assertEqual(actual_capabilities, expected_capabilities)
+            planned = provider.get("plannedCapabilities")
+            if planned:
+                planned_section = block.split("'plannedCapabilities': [", 1)[1].split("]", 1)[0]
+                actual_planned = {value.strip().strip("'") for value in planned_section.split(",") if value.strip()}
+                self.assertEqual(actual_planned, set(planned))
     def test_provider_errors_map_to_stable_codes(self):
         self.assertEqual(normalize_provider_error(TimeoutError()), "timeout")
         self.assertEqual(normalize_provider_error(SimpleNamespace(status_code=401)), "unauthorized")
