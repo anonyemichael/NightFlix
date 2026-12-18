@@ -326,6 +326,7 @@ class DirectTransferManager {
   Future<void> cancel(String id, {bool deleteFile = false}) async {
     final task = _tasks.remove(id);
     if (task == null) return;
+    await _persist();
     task.httpEngine?.cancel();
     task.hlsEngine?.cancel();
     try { await task.running; } catch (_) {}
@@ -342,7 +343,6 @@ class DirectTransferManager {
     }
     task.httpEngine?.dispose();
     task.hlsEngine?.dispose();
-    await _persist();
   }
 
   Future<void> pauseAll() async {
