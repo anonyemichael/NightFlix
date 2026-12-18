@@ -48,7 +48,21 @@ class DirectTransferManager {
   }
 
   bool _isLocalHost(String host) {
-    final value = host.toLowerCase().replaceFirst(RegExp(r'\\.
+    final value = host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+    if (value == 'localhost' || value.endsWith('.localhost') ||
+        value.endsWith('.local') || value.endsWith('.internal')) return true;
+    final address = InternetAddress.tryParse(value);
+    return address != null && _isPrivateAddress(address);
+  }
+
+  String _safeName(String input) {
+    var name = input.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .replaceAll(RegExp(r'\.+$'), '');
+    if (name.isEmpty) name = 'NightFlix download';
+    return name.length > 180 ? name.substring(0, 180) : name;
+  }
 
   Future<Map<String, dynamic>> start({
     required String url,
