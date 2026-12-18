@@ -68,7 +68,16 @@ void main() {
     await tester.tap(find.text('Save link'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Delete'));
+    final listScrollable = find.descendant(
+      of: find.byType(ListView).last,
+      matching: find.byType(Scrollable),
+    ).first;
+    await tester.scrollUntilVisible(
+      find.byTooltip('Delete'), 300,
+      scrollable: listScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete')); 
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete').last);
     await tester.pumpAndSettle();
