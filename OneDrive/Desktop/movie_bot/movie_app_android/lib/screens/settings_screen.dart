@@ -217,10 +217,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         Text(
                           !_seedboxConfigured
-                              ? 'Add the CLOUD_SEEDBOX_URL GitHub Actions secret to enable cloud routing. Local downloads remain available.'
+                              ? 'Cloud routing requires an authenticated backend with per-user job ownership. It is not connected on Android yet; local downloads remain available.'
                               : _seedboxConnected
                                   ? 'Cloud routing is available. NightFlix falls back to the local torrent engine if the seedbox cannot be reached.'
-                                  : 'The seedbox URL is configured but the health check failed. Local downloads remain available.',
+                                  : 'The authenticated cloud backend is unavailable. Local downloads remain available.',
                           style: const TextStyle(color: muted, fontSize: 12, height: 1.4),
                         ),
                       ]),
