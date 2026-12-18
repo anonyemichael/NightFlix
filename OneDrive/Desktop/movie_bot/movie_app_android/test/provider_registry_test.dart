@@ -12,7 +12,8 @@ void main() {
 
     test('keeps unverified provider playback and downloads disabled', () {
       for (final id in ['hianime', 'netnaija']) {
-        expect(ProviderRegistry.capabilityEnabled(id, 'save_link'), isFalse);
+        expect(ProviderRegistry.capabilityEnabled(id, 'save_link'), isTrue);
+        expect(ProviderRegistry.capabilityEnabled(id, 'open_external'), isTrue);
         expect(ProviderRegistry.capabilityEnabled(id, 'playback_handoff'), isFalse);
         expect(ProviderRegistry.capabilityEnabled(id, 'authorized_download'), isFalse);
       }
