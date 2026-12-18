@@ -9,6 +9,7 @@ void main() {
     late HttpServer server;
     late int serverPort;
     var unstableRangeRequests = 0;
+    var shortRangeRequests = 0;
     // 4 MB deterministic binary test payload
     final testPayload = Uint8List.fromList(List.generate(4 * 1024 * 1024, (i) => (i * 31 + 17) % 256));
     late String expectedSha256;
@@ -24,7 +25,30 @@ void main() {
 
       server.listen((HttpRequest req) async {
         final rangeHeader = req.headers.value('range');
-        if (req.uri.path == '/unstable-range.bin') {
+        if (req.uri.path == '/short-range.bin') {
+          shortRangeRequests++;
+          if (rangeHeader == 'bytes=0-1') {
+            req.response.statusCode = HttpStatus.partialContent;
+            req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes 0-1/${testPayload.length}');
+            req.response.headers.set(HttpHeaders.contentLengthHeader, '2');
+            req.response.add(testPayload.sublist(0, 2));
+          } else if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
+            final spec = rangeHeader.substring(6).split('-');
+            final start = int.parse(spec[0]);
+            final end = int.parse(spec[1]);
+            final shortLength = (end - start + 1).clamp(1, 64);
+            req.response.statusCode = HttpStatus.partialContent;
+            // Deliberately declare the full requested range but send only a short body.
+            req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/${testPayload.length}');
+            req.response.headers.set(HttpHeaders.contentLengthHeader, '$shortLength');
+            req.response.add(testPayload.sublist(start, start + shortLength));
+          } else {
+            req.response.statusCode = HttpStatus.ok;
+            req.response.headers.set(HttpHeaders.contentLengthHeader, '${testPayload.length}');
+            req.response.add(testPayload);
+          }
+          await req.response.close();
+        } else if (req.uri.path == '/unstable-range.bin') {
           unstableRangeRequests++;
           if (unstableRangeRequests == 1 && rangeHeader != null) {
             req.response.statusCode = HttpStatus.partialContent;
@@ -100,6 +124,27 @@ void main() {
     });
 
     
+    test('rejects a response body shorter than its declared Content-Range', () async {
+      shortRangeRequests = 0;
+      final targetFile = File('${tempDir.path}/short_range.bin');
+      final engine = HttpRangeDownloadEngine();
+      final job = DownloadJob(
+        id: 'short_range_job',
+        title: 'Short Range Test',
+        url: 'http://127.0.0.1:$serverPort/short-range.bin',
+        targetFile: targetFile,
+        numberOfConnections: 4,
+      );
+
+      await expectLater(engine.start(job), throwsA(isA<StateError>()));
+      engine.dispose();
+
+      expect(shortRangeRequests, greaterThan(1));
+      expect(job.status, DownloadStatus.failed);
+      expect(await targetFile.exists(), isFalse,
+          reason: 'A short body must not be accepted as a complete declared byte range');
+    });
+
     test('rejects a server that stops honoring byte ranges after probing', () async {
       unstableRangeRequests = 0;
       final targetFile = File('${tempDir.path}/unstable_range.bin');
