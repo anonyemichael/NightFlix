@@ -87,14 +87,14 @@ class DirectTransferManager {
     return name.length > 180 ? name.substring(0, 180) : name;
   }
 
-  Future<String> _uniqueName(Directory directory, String requested) async {
+  String _uniqueName(Directory directory, String requested) {
     final dot = requested.lastIndexOf('.');
     final hasExtension = dot > 0;
     final base = hasExtension ? requested.substring(0, dot) : requested;
     final extension = hasExtension ? requested.substring(dot) : '';
     var candidate = requested;
     var suffix = 2;
-    while (await File('${directory.path}/$candidate').exists() ||
+    while (File('${directory.path}/$candidate').existsSync() ||
         _tasks.values.any((task) => task.target.path == '${directory.path}/$candidate')) {
       candidate = '$base ($suffix)$extension';
       suffix++;
@@ -125,7 +125,7 @@ class DirectTransferManager {
     } else if (!safeName.contains('.')) {
       safeName = '$safeName.mp4';
     }
-    safeName = await _uniqueName(directory, safeName);
+    safeName = _uniqueName(directory, safeName);
     final target = File('${directory.path}/$safeName');
     final id = 'hx_${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
     final task = _DirectTask(
