@@ -11,7 +11,8 @@ The existing Supabase project named **NightFlix** is active and healthy in `eu-w
 - Enabled RLS. Authenticated users can only select rows where `user_id = auth.uid()`; direct client mutations are revoked.
 - Added authenticated Edge Function `cloud-seedbox`, deployed with JWT verification enabled (version 2).
 - Added authenticated operations for listing and retrieving a user's jobs.
-- Added create and refresh operations that call the known legacy Oracle endpoints from the server-side function, not from the APK.
+- Added a refresh operation that calls the known legacy Oracle status endpoint from the server-side function, not from the APK.
+- Job creation is deliberately disabled (HTTP 501) until the source can be verified as authorized and the Oracle VPS validates the shared-secret header.
 - Added explicit cancellation response: HTTP 501 until the Seedbox service implements a documented cancellation endpoint.
 - Added Flutter service wrapper `CloudSeedboxClient` using the existing `supabase_flutter` dependency. It requires an active Supabase Auth session and does not expose the source locator or server secrets.
 
@@ -30,8 +31,9 @@ No documented remote cancellation route is present. No remote job-list endpoint 
 
 ## Current limits
 
-- The Supabase schema and Edge Function are deployed; the Flutter service wrapper is committed.
-- Real Seedbox dispatch and refresh remain gated on the VPS accepting and validating the shared-secret header.
+- The Supabase schema and Edge Function are deployed; the Flutter read/status service wrapper is committed.
+- Real Seedbox dispatch is disabled until the source authorization and VPS shared-secret checks are implemented and verified.
+- Status refresh remains gated on the VPS accepting and validating the shared-secret header.
 - Remote cancellation remains unsupported until the VPS exposes a documented cancel endpoint.
 - The Android Downloads UI has not yet been wired to this service.
 - Automated CI and authenticated end-to-end tests are still required.
