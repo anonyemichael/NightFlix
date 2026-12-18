@@ -74,6 +74,21 @@ class DirectTransferManager {
     return name.length > 180 ? name.substring(0, 180) : name;
   }
 
+  Future<String> _uniqueName(Directory directory, String requested) async {
+    final dot = requested.lastIndexOf('.');
+    final hasExtension = dot > 0;
+    final base = hasExtension ? requested.substring(0, dot) : requested;
+    final extension = hasExtension ? requested.substring(dot) : '';
+    var candidate = requested;
+    var suffix = 2;
+    while (await File('${directory.path}/$candidate').exists() ||
+        _tasks.values.any((task) => task.target.path == '${directory.path}/$candidate')) {
+      candidate = '$base ($suffix)$extension';
+      suffix++;
+    }
+    return candidate;
+  }
+
   Future<Map<String, dynamic>> start({
     required String url,
     required String name,
@@ -86,7 +101,7 @@ class DirectTransferManager {
     }
     final directory = Directory(downloadDirectory);
     await directory.create(recursive: true);
-    var safeName = _safeName(name);
+    var safeName = await _uniqueName(directory, _safeName(name));
     final isHls = uri.path.toLowerCase().endsWith('.m3u8');
     if (isHls) {
       safeName = safeName.replaceFirst(RegExp(r'\.[^.]+$'), '');
