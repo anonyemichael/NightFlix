@@ -313,8 +313,9 @@ class DirectTransferManager {
       // HLS currently has no resumable segment checkpoint. A retry safely
       // restarts the playlist from the beginning rather than pretending to resume.
       task.hlsEngine?.cancel();
-      try { await task.running; } catch (_) {}
       task.hlsEngine?.dispose();
+      task.hlsEngine = null;
+      try { await task.running; } catch (_) {}
       if (await task.target.exists()) await task.target.delete();
       _startHls(task);
       return;
@@ -329,6 +330,8 @@ class DirectTransferManager {
     await _persist();
     task.httpEngine?.cancel();
     task.hlsEngine?.cancel();
+    task.hlsEngine?.dispose();
+    task.hlsEngine = null;
     try { await task.running; } catch (_) {}
     if (deleteFile) {
       for (final f in [task.target, File('${task.target.path}.partial'), File('${task.target.path}.download-part'), File('${task.target.path}.checkpoint.json')]) {
@@ -342,7 +345,6 @@ class DirectTransferManager {
       await task.target.rename(partial.path);
     }
     task.httpEngine?.dispose();
-    task.hlsEngine?.dispose();
   }
 
   Future<void> pauseAll() async {
