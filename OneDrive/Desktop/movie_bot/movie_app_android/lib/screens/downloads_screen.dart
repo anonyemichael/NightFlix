@@ -35,19 +35,23 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   String _filter = 'all';
   bool _loaded = false;
   bool _offline = false;
+  bool _refreshInFlight = false;
+
+  bool get _shouldPoll => widget.enabled && widget.active;
 
   @override
   void initState() {
     super.initState();
-    if (widget.enabled && widget.active) _startPolling();
+    if (_shouldPoll) _startPolling();
   }
 
   @override
   void didUpdateWidget(covariant DownloadsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.enabled && widget.active && !oldWidget.active) {
+    final wasPolling = oldWidget.enabled && oldWidget.active;
+    if (_shouldPoll && !wasPolling) {
       _startPolling();
-    } else if (!widget.active && oldWidget.active) {
+    } else if (!_shouldPoll && wasPolling) {
       _timer?.cancel();
       _timer = null;
     }
@@ -66,6 +70,10 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   }
 
   Future<void> _refresh() async {
+    // A slow request must not overlap the next polling tick and allow an older
+    // response to overwrite newer download state.
+    if (_refreshInFlight) return;
+    _refreshInFlight = true;
     try {
       final result = await widget.request('/downloads');
       if (!mounted) return;
@@ -82,6 +90,8 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           _offline = true;
         });
       }
+    } finally {
+      _refreshInFlight = false;
     }
   }
 
