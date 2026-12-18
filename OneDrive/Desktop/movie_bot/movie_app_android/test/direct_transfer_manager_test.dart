@@ -53,6 +53,23 @@ void main() {
     fail('Timed out waiting for ${expected.join(', ')}; last item: ${manager.item(gid)}');
   }
 
+  test('production direct transfers reject loopback and credentialed URLs', () async {
+    final manager = DirectTransferManager();
+    final loopback = await manager.start(
+      url: 'http://127.0.0.1:${server.port}/movie.m3u8',
+      name: 'Blocked',
+      downloadDirectory: tempDir.path,
+    );
+    final credentialed = await manager.start(
+      url: 'https://user:secret@example.com/video.mp4',
+      name: 'Blocked',
+      downloadDirectory: tempDir.path,
+    );
+    expect(loopback['status'], 'error');
+    expect(credentialed['status'], 'error');
+    expect(manager.list(), isEmpty);
+  });
+
   test('failed HLS transfer retries by restarting and completes the output', () async {
     final manager = DirectTransferManager(allowLocalHostsForTests: true);
     final started = await manager.start(
