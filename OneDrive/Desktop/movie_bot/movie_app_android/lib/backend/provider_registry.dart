@@ -69,8 +69,7 @@ class ProviderRegistry {
 
   static bool capabilityEnabled(String providerId, String capability) {
     final item = get(providerId);
-    return item != null && item['integrationStatus'] == 'integrated' &&
-        (item['capabilities'] as List).contains(capability);
+    return item != null && (item['capabilities'] as List).contains(capability);
   }
 
   static Map<String, dynamic> response() => {
