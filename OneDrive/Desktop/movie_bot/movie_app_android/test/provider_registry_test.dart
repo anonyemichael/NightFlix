@@ -1,0 +1,29 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:movie_app_android/backend/provider_registry.dart';
+
+void main() {
+  group('ProviderRegistry', () {
+    test('recognizes canonical and subdomain hosts only', () {
+      expect(ProviderRegistry.identifyHost('hianime123.me')['providerId'], 'hianime');
+      expect(ProviderRegistry.identifyHost('www.hianime123.me')['providerId'], 'hianime');
+      expect(ProviderRegistry.identifyHost('netnaijafilm.run')['providerId'], 'netnaija');
+      expect(ProviderRegistry.identifyHost('notnetnaijafilm.run')['providerId'], 'external');
+    });
+
+    test('keeps unverified provider playback and downloads disabled', () {
+      for (final id in ['hianime', 'netnaija']) {
+        expect(ProviderRegistry.capabilityEnabled(id, 'save_link'), isFalse);
+        expect(ProviderRegistry.capabilityEnabled(id, 'playback_handoff'), isFalse);
+        expect(ProviderRegistry.capabilityEnabled(id, 'authorized_download'), isFalse);
+      }
+    });
+
+    test('returns isolated registry values and stable API response', () {
+      final first = ProviderRegistry.list();
+      first.first['homepageUrl'] = 'https://changed.example/';
+      expect(ProviderRegistry.get('hianime')!['homepageUrl'], 'https://hianime123.me/');
+      expect(ProviderRegistry.response()['status'], 'success');
+      expect(ProviderRegistry.response()['providers'], hasLength(3));
+    });
+  });
+}
