@@ -23,7 +23,9 @@ export default function OmniSavePage() {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
   const [metadata, setMetadata] = useState(null);
-  const [previewing, setPreviewing] = useState(false);\n  const [catalogue, setCatalogue] = useState(null);\n  const [catalogueLoading, setCatalogueLoading] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [catalogue, setCatalogue] = useState(null);
+  const [catalogueLoading, setCatalogueLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
