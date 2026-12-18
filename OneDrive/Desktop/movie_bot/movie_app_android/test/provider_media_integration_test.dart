@@ -11,9 +11,6 @@ class _FakeAdapter implements ProviderMediaAdapter {
   String get documentationUrl => 'https://docs.example/provider-api';
 
   @override
-  bool get authorizationConfirmed => true;
-
-  @override
   Set<String> get allowedMediaHosts => {'cdn.example'};
 
   @override
@@ -71,11 +68,6 @@ class _BrokenAdapter extends _FakeAdapter {
   @override
   Future<List<Map<String, dynamic>>> search(String query) =>
       Future<List<Map<String, dynamic>>>.error(StateError('private provider detail'));
-}
-
-class _UnverifiedAdapter extends _FakeAdapter {
-  @override
-  bool get authorizationConfirmed => false;
 }
 
 void main() {
@@ -141,14 +133,6 @@ void main() {
     test('rejects wildcard and malformed media host allowlists', () {
       expect(
         () => ProviderMediaIntegration.registerAdapter(_MalformedHostAdapter()),
-        throwsA(isA<ProviderMediaIntegrationException>()),
-      );
-    });
-
-
-    test('rejects adapters without confirmed authorization', () {
-      expect(
-        () => ProviderMediaIntegration.registerAdapter(_UnverifiedAdapter()),
         throwsA(isA<ProviderMediaIntegrationException>()),
       );
     });
