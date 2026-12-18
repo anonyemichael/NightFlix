@@ -90,7 +90,14 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       await widget.request(path, body: body);
       await _refresh();
     } catch (_) {
-      if (mounted) showNfSnack(context, 'That action could not be completed. Please try again.');
+      if (mounted) {
+        showNfSnack(
+          context,
+          path == '/downloads/export'
+              ? 'Export failed. Choose an export folder in Settings and try again.'
+              : 'That action could not be completed. Please try again.',
+        );
+      }
     }
   }
 
