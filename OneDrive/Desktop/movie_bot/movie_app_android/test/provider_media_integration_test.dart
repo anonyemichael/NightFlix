@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movie_app_android/backend/provider_media_integration.dart';
 
@@ -57,6 +59,19 @@ class _WrongHostAdapter implements ProviderMediaAdapter {
       );
 }
 
+
+
+class _TimeoutAdapter extends _FakeAdapter {
+  @override
+  Future<List<Map<String, dynamic>>> search(String query) =>
+      Future<List<Map<String, dynamic>>>.error(TimeoutException('slow'));
+}
+
+class _BrokenAdapter extends _FakeAdapter {
+  @override
+  Future<List<Map<String, dynamic>>> search(String query) =>
+      Future<List<Map<String, dynamic>>>.error(StateError('private provider detail'));
+}
 
 class _UnverifiedAdapter extends _FakeAdapter {
   @override
@@ -135,6 +150,32 @@ void main() {
       expect(
         () => ProviderMediaIntegration.registerAdapter(_UnverifiedAdapter()),
         throwsA(isA<ProviderMediaIntegrationException>()),
+      );
+    });
+
+
+    test('normalizes provider timeouts to a stable timeout code', () async {
+      ProviderMediaIntegration.registerAdapter(_TimeoutAdapter());
+      addTearDown(() => ProviderMediaIntegration.unregisterAdapter('test_catalog'));
+      await expectLater(
+        ProviderMediaIntegration.search('test_catalog', 'sample'),
+        throwsA(
+          isA<ProviderMediaIntegrationException>()
+              .having((e) => e.code, 'code', 'timeout'),
+        ),
+      );
+    });
+
+    test('does not expose raw provider exception details', () async {
+      ProviderMediaIntegration.registerAdapter(_BrokenAdapter());
+      addTearDown(() => ProviderMediaIntegration.unregisterAdapter('test_catalog'));
+      await expectLater(
+        ProviderMediaIntegration.search('test_catalog', 'sample'),
+        throwsA(
+          isA<ProviderMediaIntegrationException>()
+              .having((e) => e.code, 'code', 'unavailable')
+              .having((e) => e.message, 'message', isNot(contains('private provider detail'))),
+        ),
       );
     });
 
