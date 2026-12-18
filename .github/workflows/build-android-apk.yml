@@ -61,7 +61,6 @@ jobs:
         if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         env:
-        env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: flutter build apk --debug --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
 
