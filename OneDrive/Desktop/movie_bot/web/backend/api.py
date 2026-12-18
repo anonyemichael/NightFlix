@@ -30,7 +30,7 @@ if _backend_dir not in sys.path:
 from datetime import datetime, timezone
 
 from provider_registry import router as provider_registry_router
-from saved_links_store import SavedLinksStore
+from saved_links_store import SavedLinksStore, is_local_client_host
 
 try:
     from senpwai_integration import get_senpwai_direct_links
@@ -3329,7 +3329,7 @@ def _require_local_saved_links_client(request: Request):
     # Refuse remote callers so a hosted backend cannot expose one shared JSON file
     # to every NightFlix user.
     client_host = request.client.host if request.client else ""
-    if client_host not in ("127.0.0.1", "::1", "localhost"):
+    if not is_local_client_host(client_host):
         raise HTTPException(status_code=403, detail="Saved links are available only on this device.")
 
 
