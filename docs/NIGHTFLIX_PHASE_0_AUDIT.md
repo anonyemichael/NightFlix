@@ -81,6 +81,7 @@
 22. Hardened player progress persistence so a newer position arriving during an active preference write is queued and flushed; completed playback clears progress without later writes recreating it.
 23. Added a ten-second Android library scan cache with in-flight scan coalescing to avoid recursively walking the download folder on every three-second downloads poll.
 24. Added app-private persistence for direct-download task descriptors, restoration of completed tasks, automatic HTTP range checkpoint recovery after restart, and clean HLS restart where segment checkpoints do not exist. The backend restores these tasks asynchronously after binding its local API.
+25. Added retry of failed HLS tasks after restoration, revalidation of the source host before retry, cancellation wait/cleanup, and `.partial` renaming so interrupted HLS output is not misclassified as a completed library video.
 
 ## 5. Provider boundary
 
