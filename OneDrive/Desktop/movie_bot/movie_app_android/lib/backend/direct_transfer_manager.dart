@@ -12,7 +12,7 @@ class _DirectTask {
   final String url;
   final File target;
   final String engineName;
-  final Map<String, dynamic> headers;
+  final Map<String, String> headers;
   final DateTime addedAt;
   HttpRangeDownloadEngine? httpEngine;
   HlsStreamDownloadEngine? hlsEngine;
