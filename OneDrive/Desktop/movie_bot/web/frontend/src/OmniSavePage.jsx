@@ -22,6 +22,8 @@ export default function OmniSavePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
+  const [metadata, setMetadata] = useState(null);
+  const [previewing, setPreviewing] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -39,6 +41,27 @@ export default function OmniSavePage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const previewMetadata = async () => {
+    if (previewing || !url.trim()) return;
+    setPreviewing(true);
+    setError('');
+    setMetadata(null);
+    try {
+      const response = await fetch(API_URL + '/providers/metadata?url=' + encodeURIComponent(url.trim()));
+      const data = await response.json();
+      if (!response.ok || data.status !== 'success') {
+        const detail = typeof data.detail === 'string' ? data.detail : data.detail?.message;
+        throw new Error(detail || 'Could not preview provider metadata.');
+      }
+      setMetadata(data);
+      if (!title.trim() && data.title) setTitle(data.title);
+    } catch (err) {
+      setError(err.message || 'Could not preview provider metadata.');
+    } finally {
+      setPreviewing(false);
+    }
+  };
 
   const save = async (event) => {
     event.preventDefault();
@@ -120,7 +143,22 @@ export default function OmniSavePage() {
         <h2 style={{ margin: '0 0 7px', fontSize: 16, letterSpacing: 1 }}>SAVE A LINK</h2>
         <p style={{ ...styles.muted, margin: '0 0 16px', fontSize: 13 }}>HiAnime and NetNaija are recognized by their canonical hostnames. Other HTTP/HTTPS links are saved as external links.</p>
         <div style={{ display: 'grid', gap: 11 }}>
-          <input required type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste an HTTP or HTTPS URL" style={styles.input} />
+          <input required type="url" value={url} onChange={(e) => { setUrl(e.target.value); setMetadata(null); }} placeholder="Paste an HTTP or HTTPS URL" style={styles.input} />
+          <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+            <button type="button" disabled={previewing || !url.trim()} onClick={previewMetadata} style={styles.secondary}>
+              {previewing ? 'Checking metadata…' : 'Preview provider metadata'}
+            </button>
+          </div>
+          {metadata && (
+            <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: 12, borderRadius: 12, background: '#0b0c14', border: '1px solid #39344a' }}>
+              {metadata.image && <img src={metadata.image} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ width: 84, height: 112, objectFit: 'cover', borderRadius: 8, flex: '0 0 auto' }} />}
+              <div style={{ minWidth: 0 }}>
+                <strong>{metadata.title || metadata.providerName}</strong>
+                {metadata.description && <p style={{ ...styles.muted, fontSize: 13, margin: '6px 0 0' }}>{metadata.description}</p>}
+                <div style={{ ...styles.muted, fontSize: 11, marginTop: 7 }}>Metadata only · no playback or download links are extracted.</div>
+              </div>
+            </div>
+          )}
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={180} placeholder="Title (optional)" style={styles.input} />
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} rows={3} placeholder="Notes (optional)" style={{ ...styles.input, resize: 'vertical' }} />
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
