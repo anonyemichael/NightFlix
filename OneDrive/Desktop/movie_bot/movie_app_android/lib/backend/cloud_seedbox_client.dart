@@ -131,7 +131,10 @@ class CloudSeedboxClient {
 
   Future<Map<String, dynamic>> health() async {
     if (!configured) return {'status': 'not_configured', 'configured': false};
-    if (!await _hostIsPublic()) return {'status': 'offline', 'configured': true};
+    if (!await _hostIsPublic()) {
+      _downUntil = DateTime.now().add(const Duration(minutes: 1));
+      return {'status': 'offline', 'configured': true};
+    }
     if (_downUntil != null && DateTime.now().isBefore(_downUntil!)) {
       return {'status': 'offline', 'configured': true};
     }
@@ -157,7 +160,10 @@ class CloudSeedboxClient {
     String action = 'watch',
   }) async {
     if (!configured || (_downUntil != null && DateTime.now().isBefore(_downUntil!))) return null;
-    if (!await _hostIsPublic()) return null;
+    if (!await _hostIsPublic()) {
+      _downUntil = DateTime.now().add(const Duration(minutes: 1));
+      return null;
+    }
     final hash = RegExp(r'btih:([a-fA-F0-9]{40}|[a-zA-Z2-7]{32})')
         .firstMatch(magnet)?.group(1)?.toLowerCase();
     try {
