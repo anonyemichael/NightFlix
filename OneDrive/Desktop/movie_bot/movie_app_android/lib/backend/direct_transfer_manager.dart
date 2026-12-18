@@ -105,7 +105,7 @@ class DirectTransferManager {
         task.error = record['error']?.toString() ?? 'Download failed before the app closed';
       } else if (savedStatus == DownloadStatus.paused.name) {
         task.status = DownloadStatus.paused;
-        if (!isHls && await _hostIsPublic(uri.host)) _startHttp(task);
+        if (!isHls && await _hostIsPublic(uri.host)) _prepareHttp(task);
       } else if (await _hostIsPublic(uri.host)) {
         if (isHls) {
           _startHls(task); // HLS has no segment checkpoint; restart cleanly.
@@ -290,6 +290,7 @@ class DirectTransferManager {
     final task = _tasks[id];
     if (task?.httpEngine == null) return;
     task!.httpEngine!.pause();
+    await _persist();
   }
 
   Future<void> resume(String id) async {
@@ -305,10 +306,8 @@ class DirectTransferManager {
       _startHls(task);
       return;
     }
-    if (task.httpEngine == null || task.job == null) return;
-    task.running = task.httpEngine!.start(task.job!)
-        .then((_) { task.status = task.job!.status; })
-        .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; });
+    if (task.httpEngine == null || task.job == null) _prepareHttp(task);
+    _startHttp(task);
   }
 
   Future<void> cancel(String id, {bool deleteFile = false}) async {
@@ -323,12 +322,14 @@ class DirectTransferManager {
     }
     task.httpEngine?.dispose();
     task.hlsEngine?.dispose();
+    await _persist();
   }
 
   Future<void> pauseAll() async {
     for (final task in _tasks.values) {
       if (task.httpEngine != null) task.httpEngine!.pause();
     }
+    await _persist();
   }
 
   Future<void> resumeAll() async {
@@ -337,6 +338,7 @@ class DirectTransferManager {
         await resume(task.id);
       }
     }
+    await _persist();
   }
 
   Future<void> clearFinished() async {
@@ -351,9 +353,12 @@ class DirectTransferManager {
   List<Map<String, dynamic>> list() => _tasks.values.map((task) {
     final http = task.httpProgress;
     final hls = task.hlsProgress;
-    final done = http?.downloadedBytes ?? hls?.downloadedBytes ?? 0;
-    final total = http?.totalBytes ?? 0;
-    final pct = http?.percentage ?? hls?.percentage ?? 0.0;
+    final completedSize = task.status == DownloadStatus.completed && task.target.existsSync()
+        ? task.target.lengthSync()
+        : 0;
+    final done = http?.downloadedBytes ?? hls?.downloadedBytes ?? completedSize;
+    final total = http?.totalBytes ?? completedSize;
+    final pct = http?.percentage ?? hls?.percentage ?? (completedSize > 0 ? 100.0 : 0.0);
     final speed = http?.speedBytesPerSec ?? hls?.speedBytesPerSec ?? 0.0;
     final eta = http?.eta?.inSeconds ?? -1;
     final status = switch (task.status) {
