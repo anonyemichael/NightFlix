@@ -288,7 +288,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       final saved = Duration(seconds: seconds);
       final duration = _player.state.duration;
       if (duration > Duration.zero && saved >= duration - const Duration(seconds: 30)) {
-        await _clearProgress(completed: true);
+        // Discard a stale near-complete resume point, but keep saving progress
+        // for the fresh playback session.
+        await _clearProgress();
         return;
       }
       final resume = await showDialog<bool>(
