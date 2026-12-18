@@ -77,7 +77,7 @@ def identify_provider(host):
 
 def capability_enabled(provider_id, capability):
     provider = get_provider(provider_id)
-    return bool(provider and provider["integrationStatus"] == "integrated" and capability in provider["capabilities"])
+    return bool(provider and capability in provider["capabilities"])
 
 
 def normalize_provider_error(error):
