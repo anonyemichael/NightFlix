@@ -32,6 +32,15 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: OmniSaveScreen()));
     await tester.pumpAndSettle();
     await tester.pumpAndSettle();
+    final listScrollable = find.descendant(
+      of: find.byType(ListView).last,
+      matching: find.byType(Scrollable),
+    ).first;
+    await tester.scrollUntilVisible(
+      find.text('Saved homepage'), 300,
+      scrollable: listScrollable,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Saved homepage'), findsWidgets);
   });
 
