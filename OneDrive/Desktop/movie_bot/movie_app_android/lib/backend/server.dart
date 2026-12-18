@@ -212,15 +212,25 @@ class LocalBackend {
         return _json(req, await Sandbox.chooseExportFolder());
       case 'POST /api/downloads/export':
         final gid = '${p['gid'] ?? ''}';
-        if (!gid.startsWith('file_')) {
-          return _json(req, {'status': 'error', 'message': 'Only completed library files can be exported'}, status: 400);
-        }
-        final files = await _library();
         File? selected;
-        for (final file in files) {
-          if (_fileId(file.path) == gid) { selected = file; break; }
+        if (gid.startsWith('file_')) {
+          for (final file in await _library()) {
+            if (_fileId(file.path) == gid) { selected = file; break; }
+          }
+        } else if (gid.startsWith('hx_')) {
+          final direct = directTransfers.item(gid);
+          if (direct?['status'] == 'complete' && direct?['file_path'] != null) {
+            selected = File('${direct!['file_path']}');
+          }
+        } else {
+          final torrent = await Sandbox.status(gid);
+          if (torrent['finished'] == true && torrent['path'] != null) {
+            selected = File('${torrent['path']}');
+          }
         }
-        if (selected == null) return _json(req, {'status': 'error', 'message': 'Completed video not found'}, status: 404);
+        if (selected == null || !await selected.exists()) {
+          return _json(req, {'status': 'error', 'message': 'A completed local video was not found'}, status: 404);
+        }
         try {
           final requestedName = p['name']?.toString() ?? '';
           return _json(req, await Sandbox.exportFile(selected.path, requestedName.isEmpty ? selected.uri.pathSegments.last : requestedName));
