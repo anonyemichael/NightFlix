@@ -165,7 +165,7 @@ Deno.serve(async (req: Request) => {
     const sourceRef = typeof body.source_ref === "string" ? body.source_ref.trim() : "";
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 180) : "";
     const requestId = typeof body.client_request_id === "string" ? body.client_request_id : crypto.randomUUID();
-    if (!/^magnet:\\?/.test(sourceRef) || sourceRef.length > 4096 || !infoHash(sourceRef)) {
+    if (!sourceRef.startsWith("magnet:?") || sourceRef.length > 4096 || !infoHash(sourceRef)) {
       return json({ error: "invalid_source_ref" }, 400);
     }
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
