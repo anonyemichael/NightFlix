@@ -25,7 +25,7 @@ void main() {
     server.listen((request) async {
       if (request.uri.path.endsWith('.m3u8')) {
         request.response.headers.contentType = ContentType.text;
-        request.response.write('#EXTM3U\\n#EXTINF:4.0,\\nsegment.ts\\n#EXT-X-ENDLIST\\n');
+        request.response.write('#EXTM3U\n#EXTINF:4.0,\nsegment.ts\n#EXT-X-ENDLIST\n');
       } else if (request.uri.path.endsWith('/segment.ts') || request.uri.path == '/segment.ts') {
         segmentRequests++;
         activeSegmentRequests++;
