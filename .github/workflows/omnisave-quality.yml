@@ -64,15 +64,17 @@ jobs:
           printf 'flutter.sdk=%s\n' "$FLUTTER_ROOT" > android/local.properties
           printf 'sdk.dir=%s\n' "$ANDROID_SDK_ROOT" >> android/local.properties
           rm -rf "$temp_dir"
-      - name: Compile native Android Kotlin sources (no APK)
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android/android
-        run: ./gradlew :app:compileDebugKotlin
       - name: Analyze Android code
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter analyze --no-fatal-infos
       - name: Run Flutter unit tests
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter test
+      - name: Set up Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
+      - name: Compile native Android Kotlin sources (no APK)
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android/android
+        run: ./gradlew :app:compileDebugKotlin
 
   download-engine-tests:
     name: Download engine tests
