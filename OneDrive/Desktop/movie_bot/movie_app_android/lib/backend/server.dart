@@ -120,9 +120,9 @@ class LocalBackend {
     if (path == '/api/providers/metadata' && req.method == 'GET') {
       try {
         final result = await ProviderMetadataService.fetch(p['url']?.toString() ?? '');
-        return _json(req, result);
+        return await _json(req, result);
       } on ProviderMetadataException catch (error) {
-        return _json(req, {
+        return await _json(req, {
           'status': 'error',
           'detail': {'code': error.code, 'message': error.message},
         }, status: error.statusCode);
