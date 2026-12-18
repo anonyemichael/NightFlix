@@ -1,0 +1,78 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:movie_app_android/backend/provider_media_integration.dart';
+
+void main() {
+  group('ProviderMediaIntegration', () {
+    test('requires an explicit rights confirmation', () {
+      expect(
+        () => ProviderMediaIntegration.prepareDirectSource(
+          providerId: 'licensed_catalog',
+          title: 'Sample',
+          mediaUrl: 'https://cdn.example/sample.mp4',
+          rightsConfirmed: false,
+        ),
+        throwsA(isA<ProviderMediaIntegrationException>()),
+      );
+    });
+
+    test('accepts a public direct HTTPS endpoint after confirmation', () {
+      final source = ProviderMediaIntegration.prepareDirectSource(
+        providerId: 'licensed_catalog',
+        title: 'Sample film',
+        mediaUrl: 'https://cdn.example/video/master.m3u8?token=abc',
+        rightsConfirmed: true,
+        mimeType: 'application/vnd.apple.mpegurl',
+        headers: const {'Authorization': 'Bearer example-token'},
+      );
+      expect(source.providerId, 'licensed_catalog');
+      expect(source.title, 'Sample film');
+      expect(source.uri.scheme, 'https');
+      expect(source.uri.path, '/video/master.m3u8');
+      expect(source.headers, contains('Authorization'));
+    });
+
+    test('rejects insecure, credentialed and non-public endpoints', () {
+      for (final url in [
+        'http://cdn.example/video.mp4',
+        'https://user:pass@cdn.example/video.mp4',
+        'https://cdn.example:8443/video.mp4',
+        'https://127.0.0.1/video.mp4',
+        'https://192.168.1.10/video.mp4',
+        'https://localhost/video.mp4',
+        'https://media.example.local/video.mp4',
+      ]) {
+        expect(
+          () => ProviderMediaIntegration.prepareDirectSource(
+            providerId: 'licensed_catalog',
+            title: 'Sample',
+            mediaUrl: url,
+            rightsConfirmed: true,
+          ),
+          throwsA(isA<ProviderMediaIntegrationException>()),
+          reason: url,
+        );
+      }
+    });
+
+    test('rejects missing provider identity and title', () {
+      expect(
+        () => ProviderMediaIntegration.prepareDirectSource(
+          providerId: '',
+          title: 'Sample',
+          mediaUrl: 'https://cdn.example/sample.mp4',
+          rightsConfirmed: true,
+        ),
+        throwsA(isA<ProviderMediaIntegrationException>()),
+      );
+      expect(
+        () => ProviderMediaIntegration.prepareDirectSource(
+          providerId: 'licensed_catalog',
+          title: ' ',
+          mediaUrl: 'https://cdn.example/sample.mp4',
+          rightsConfirmed: true,
+        ),
+        throwsA(isA<ProviderMediaIntegrationException>()),
+      );
+    });
+  });
+}
