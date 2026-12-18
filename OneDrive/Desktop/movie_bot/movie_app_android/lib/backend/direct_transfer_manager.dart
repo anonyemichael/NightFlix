@@ -297,12 +297,12 @@ class DirectTransferManager {
   Future<void> resume(String id) async {
     final task = _tasks[id];
     if (task == null) return;
-    if (task.hlsEngine != null) {
+    if (task.url.toLowerCase().split('?').first.endsWith('.m3u8')) {
       // HLS currently has no resumable segment checkpoint. A retry safely
       // restarts the playlist from the beginning rather than pretending to resume.
-      task.hlsEngine!.cancel();
+      task.hlsEngine?.cancel();
       try { await task.running; } catch (_) {}
-      task.hlsEngine!.dispose();
+      task.hlsEngine?.dispose();
       if (await task.target.exists()) await task.target.delete();
       _startHls(task);
       return;
