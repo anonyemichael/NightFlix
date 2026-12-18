@@ -20,6 +20,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _metered = false;
   bool _tmdb = false;
   bool _connected = false;
+  bool _seedboxConfigured = false;
+  bool _seedboxConnected = false;
   int _maxConcurrent = 3;
   int _speedLimit = 0;
   String _downloadDir = 'Download/NightFlix';
@@ -39,9 +41,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _error = null;
     });
     try {
-      final values = await Future.wait([widget.request('/settings'), widget.request('/health')]);
+      final values = await Future.wait([widget.request('/settings'), widget.request('/health'), widget.request('/cloud_seedbox/status')]);
       final s = values[0];
       final health = values[1];
+      final seedbox = values[2];
       if (!mounted) return;
       setState(() {
         _maxConcurrent = ((s['maxConcurrent'] as num?)?.toInt() ?? 3).clamp(1, 10);
@@ -53,6 +56,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _exportFolderConfigured = s['exportFolderConfigured'] == true;
         _tmdb = health['tmdbConfigured'] == true;
         _connected = health['status'] == 'ok';
+        _seedboxConfigured = seedbox['configured'] == true;
+        _seedboxConnected = seedbox['status'] == 'connected';
         _loading = false;
         _dirty = false;
       });
@@ -205,10 +210,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           style: const TextStyle(color: muted, fontSize: 13, height: 1.4),
                         ),
                         const SizedBox(height: 10),
-                        _statusRow('Cloud Seedbox', 'Not configured', false),
-                        const Text(
-                          'Cloud Seedbox is not connected in the Android backend yet. Local downloads remain available.',
-                          style: TextStyle(color: muted, fontSize: 12, height: 1.4),
+                        _statusRow(
+                          'Cloud Seedbox',
+                          !_seedboxConfigured ? 'Not configured' : _seedboxConnected ? 'Connected' : 'Offline',
+                          _seedboxConnected,
+                        ),
+                        Text(
+                          !_seedboxConfigured
+                              ? 'Add the CLOUD_SEEDBOX_URL GitHub Actions secret to enable cloud routing. Local downloads remain available.'
+                              : _seedboxConnected
+                                  ? 'Cloud routing is available. NightFlix falls back to the local torrent engine if the seedbox cannot be reached.'
+                                  : 'The seedbox URL is configured but the health check failed. Local downloads remain available.',
+                          style: const TextStyle(color: muted, fontSize: 12, height: 1.4),
                         ),
                       ]),
                       _card('Downloads', Icons.download_rounded, [
