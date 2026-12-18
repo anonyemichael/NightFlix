@@ -1,4 +1,4 @@
-# Phase 4 — Playback reliability and session experience
+# Phase 3 — Player reliability
 
 ## Objective
 
@@ -10,6 +10,7 @@ Make the existing NightFlix native player dependable for media sources that are 
 - Buffering and startup timeout feedback.
 - Codec-failure retry using software decoding.
 - Resume position persistence and continue-watching prompt.
+- Latest-position progress coalescing so backward seeks are not overwritten by stale forward positions.
 - Audio, subtitle, and video track selection.
 - Playback speed, seek controls, fit/fill, and sleep timer.
 
@@ -30,7 +31,7 @@ HiAnime and NetNaija remain catalogue-only until their official playback API con
 
 - Native playback errors now map to safe user-facing messages; raw native error strings are not shown.
 - Codec fallback failures also use a generic message rather than surfacing exception details.
-- Resume persistence now records significant backward seeks as well as forward progress, and the newest queued position wins when writes overlap.
+- Resume persistence records significant backward seeks as well as forward progress. A dedicated latest-position queue prevents overlapping writes from replacing a backward seek with stale forward progress; unit tests cover this behavior.
 - Clearing a stale near-complete resume point no longer disables progress tracking for the new playback session.
 - Provider adapter registration now rejects wildcard, malformed, and local/private host allowlists; regression coverage was added.
 - CI on the current branch has reported successful Python backend tests, download-engine tests, Flutter analysis/unit tests, and desktop frontend build. Android native Kotlin compilation is still being checked; final CI status must be green before phase completion.
