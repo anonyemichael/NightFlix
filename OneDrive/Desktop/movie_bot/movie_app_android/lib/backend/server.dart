@@ -10,6 +10,7 @@ import 'sandbox.dart';
 import 'sources.dart';
 import 'provider_registry.dart';
 import 'provider_metadata.dart';
+import 'provider_catalog_scraper.dart';
 
 typedef PlayCallback = void Function(String url, String title);
 
@@ -116,6 +117,20 @@ class LocalBackend {
     if (path.startsWith('/api/stream_file/')) return _streamFile(req, Uri.decodeComponent(path.substring('/api/stream_file/'.length)));
     if (path == '/api/providers' && req.method == 'GET') {
       return _json(req, ProviderRegistry.response());
+    }
+    if (path == '/api/providers/scrape' && req.method == 'GET') {
+      try {
+        final result = await ProviderCatalogScraper.scrape(
+          p['url']?.toString() ?? '',
+          limit: int.tryParse('${p['limit']}') ?? 40,
+        );
+        return await _json(req, result);
+      } on HttpException catch (error) {
+        return await _json(req, {
+          'status': 'error',
+          'detail': {'code': 'catalogue_unavailable', 'message': error.message},
+        }, status: 502);
+      }
     }
     if (path == '/api/providers/metadata' && req.method == 'GET') {
       try {
