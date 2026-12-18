@@ -147,3 +147,34 @@ Implementation is in progress on the isolated working branch.
 - Do not build an APK, create a release, merge the working branch, or modify `main` unless the user explicitly asks.
 - The user will perform physical-device installation and interaction testing only in the final verification stage, after implementation is complete.
 - Phase 1 is implementation-complete at code/database level. Live app sign-in and cloud-sync behavior remain in the final device-verification checklist; they do not hold up subsequent implementation.
+
+## Phase 2 progress — provider integration foundation (2026-12-18)
+
+### Implemented on the working branch
+- Mirrored the provider metadata capability in the Python desktop and Dart Android registries. HiAnime and NetNaija now advertise only `save_link`, `open_external`, and `page_metadata`; generic external links do not receive the metadata capability.
+- Added a metadata-only fetcher to both clients:
+  - HTTPS-only allowlisting for configured provider hosts and their subdomains.
+  - Provider `robots.txt` checks; requests fail closed if the policy cannot be verified or disallows the page.
+  - Bounded response sizes and request timeouts.
+  - HTML content-type validation.
+  - Redirects are not followed.
+  - Returns only title, description, and a safe HTTPS poster URL.
+- Added matching `GET /api/providers/metadata?url=...` routes to the desktop FastAPI backend and Android loopback backend.
+- Added a desktop OmniSave metadata-preview action. It can prefill an empty title; the user-submitted URL remains unchanged.
+- Aligned desktop and Android OmniSave URL canonicalization for default HTTP/HTTPS ports and URL fragments.
+- Desktop saved-link edits now refresh `updatedAt`, matching the Android record contract.
+- Added Python and Dart unit tests for metadata parsing, host allowlisting, robots rules, unsafe URL rejection, external-provider capability boundaries, URL canonicalization, and edit timestamps.
+
+### Explicitly not implemented
+- Provider catalog search, source selection, provider playback handoff, and provider-authorized downloads remain disabled. No media manifests, player iframes, stream URLs, or download URLs are inspected or extracted.
+- The legacy generic OmniSave resolver and download proxy remain separate existing code paths and were not expanded.
+- Live provider-page access and provider robots policies have not been verified; metadata fetch behavior is not yet certified against the live sites.
+
+### Audit correction
+- Earlier Phase 1 notes referred to a `provider_metadata_scraper.py` file and JSON-LD extraction. Those details do not describe the current branch. The current implementation is `web/backend/provider_metadata.py` plus Android `lib/backend/provider_metadata.dart`; it parses title and Open Graph/Twitter/description metadata only, and does not claim JSON-LD support.
+
+### Phase 2 status
+- Provider registry and metadata-preview foundation: implemented; automated CI result pending.
+- Full provider integrations: incomplete until documented, authorized source APIs/contracts are available and their playback/download behavior can be implemented and tested without bypassing access controls.
+- No APK build, release, merge, or change to `main`.
+
