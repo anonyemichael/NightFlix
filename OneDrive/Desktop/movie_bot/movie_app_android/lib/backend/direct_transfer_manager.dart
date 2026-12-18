@@ -328,10 +328,17 @@ class DirectTransferManager {
     if (task == null) return;
     task.httpEngine?.cancel();
     task.hlsEngine?.cancel();
+    try { await task.running; } catch (_) {}
     if (deleteFile) {
       for (final f in [task.target, File('${task.target.path}.download-part'), File('${task.target.path}.checkpoint.json')]) {
         if (await f.exists()) await f.delete();
       }
+    } else if (task.hlsEngine != null && task.status != DownloadStatus.completed &&
+        await task.target.exists()) {
+      // Keep interrupted HLS output out of the completed library scan.
+      final partial = File('${task.target.path}.partial');
+      if (await partial.exists()) await partial.delete();
+      await task.target.rename(partial.path);
     }
     task.httpEngine?.dispose();
     task.hlsEngine?.dispose();
