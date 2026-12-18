@@ -16,7 +16,7 @@ class ProviderCatalogScraper {
   static const _maxBytes = 2 * 1024 * 1024;
 
   static String providerForHost(String host) {
-    final normalized = host.toLowerCase().replaceFirst(RegExp(r'\\.+$'), '');
+    final normalized = host.toLowerCase().replaceFirst(RegExp(r'\.+$'), '');
     for (final entry in _hosts.entries) {
       if (normalized == entry.key || normalized.endsWith('.${entry.key}')) {
         return entry.value;
@@ -87,7 +87,7 @@ class ProviderCatalogScraper {
       final dollar = String.fromCharCode(36);
       final anchored = rule.path.endsWith(dollar);
       final raw = anchored ? rule.path.substring(0, rule.path.length - 1) : rule.path;
-      final regex = RegExp('^' + RegExp.escape(raw).replaceAll(r'\\*', '.*') + (anchored ? dollar : ''));
+      final regex = RegExp('^' + RegExp.escape(raw).replaceAll(r'\*', '.*') + (anchored ? dollar : ''));
       if (regex.hasMatch(path)) return rule.allow;
     }
     return true;
@@ -145,11 +145,11 @@ class ProviderCatalogScraper {
       final html = await _getText(client, page, accept: 'text/html,application/xhtml+xml');
       final cards = <Map<String, dynamic>>[];
       final seen = <String>{};
-      final anchors = RegExp(r'<a\\b[^>]*>[\\s\\S]*?</a\\s*>', caseSensitive: false);
+      final anchors = RegExp(r'<a\b[^>]*>[\\s\\S]*?</a\\s*>', caseSensitive: false);
       for (final match in anchors.allMatches(html)) {
         if (cards.length >= limit.clamp(1, 100)) break;
         final tag = match.group(0)!;
-        final open = RegExp(r'^<a\\b[^>]*>', caseSensitive: false).firstMatch(tag)?.group(0);
+        final open = RegExp(r'^<a\b[^>]*>', caseSensitive: false).firstMatch(tag)?.group(0);
         if (open == null) continue;
         final attrs = _attrs(open);
         final href = attrs['href'];
@@ -163,7 +163,7 @@ class ProviderCatalogScraper {
 
         final title = (attrs['title'] ?? _plain(tag)).trim();
         if (title.length < 2 || title.length > 180) continue;
-        final imgTag = RegExp(r'<img\\b[^>]*>', caseSensitive: false).firstMatch(tag)?.group(0);
+        final imgTag = RegExp(r'<img\b[^>]*>', caseSensitive: false).firstMatch(tag)?.group(0);
         final imageRaw = imgTag == null ? null : _attrs(imgTag)['data-src'] ?? _attrs(imgTag)['src'];
         String? imageUrl;
         if (imageRaw != null && imageRaw.isNotEmpty) {
@@ -177,7 +177,7 @@ class ProviderCatalogScraper {
           if (imageUrl != null) 'image': imageUrl,
         });
       }
-      final titleMatch = RegExp(r'<title\\b[^>]*>(.*?)</title\\s*>', caseSensitive: false, dotAll: true).firstMatch(html);
+      final titleMatch = RegExp(r'<title\b[^>]*>(.*?)</title\\s*>', caseSensitive: false, dotAll: true).firstMatch(html);
       return {
         'status': 'success',
         'providerId': providerForHost(page.host),
