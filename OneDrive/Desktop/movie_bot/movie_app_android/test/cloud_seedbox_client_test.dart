@@ -1,12 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
+import 'package:test/test.dart';
 import 'package:movie_app_android/backend/cloud_seedbox_client.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
   late HttpServer server;
   var seedboxState = 'not_found';
   var enqueueCount = 0;
