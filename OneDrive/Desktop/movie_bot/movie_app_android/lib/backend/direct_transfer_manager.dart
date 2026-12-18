@@ -98,7 +98,12 @@ class DirectTransferManager {
       );
       _tasks[id] = task;
       final savedStatus = record['status']?.toString();
-      if (savedStatus == DownloadStatus.completed.name && await target.exists()) {
+      final partialFile = File('${target.path}.download-part');
+      final checkpointFile = File('${target.path}.checkpoint.json');
+      final completedOnDisk = !isHls && await target.exists() &&
+          !await partialFile.exists() && !await checkpointFile.exists();
+      if ((savedStatus == DownloadStatus.completed.name || completedOnDisk) &&
+          await target.exists()) {
         task.status = DownloadStatus.completed;
       } else if (savedStatus == DownloadStatus.failed.name) {
         task.status = DownloadStatus.failed;
