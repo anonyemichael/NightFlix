@@ -19,7 +19,7 @@ class _DirectTask {
   DownloadJob? job;
   DownloadProgress? httpProgress;
   HlsStreamProgress? hlsProgress;
-  DownloadStatus status = DownloadStatus.probing;
+  DownloadStatus status = DownloadStatus.idle;
   String? error;
   Future<void>? running;
 
@@ -31,8 +31,14 @@ class _DirectTask {
 class DirectTransferManager {
   final Map<String, _DirectTask> _tasks = {};
   final bool allowLocalHostsForTests;
+  final int maxConcurrentTransfers;
+  int _activeTransfers = 0;
+  bool _pumpingQueue = false;
 
-  DirectTransferManager({this.allowLocalHostsForTests = false});
+  DirectTransferManager({
+    this.allowLocalHostsForTests = false,
+    int maxConcurrentTransfers = 2,
+  }) : maxConcurrentTransfers = maxConcurrentTransfers.clamp(1, 4).toInt();
 
   static const _storageKey = 'nightflix_direct_transfers_v1';
 
@@ -117,16 +123,15 @@ class DirectTransferManager {
           task.error = 'This HLS transfer cannot resume from a paused state; retry it to restart.';
         }
       } else if (await _hostIsPublic(uri.host)) {
-        if (isHls) {
-          _startHls(task); // HLS has no segment checkpoint; restart cleanly.
-        } else {
-          _startHttp(task); // HTTP range engine restores its checkpoint.
-        }
+        // Recovered work returns to the persisted queue. The scheduler below
+        // enforces the same concurrency limit after process restart.
+        task.status = DownloadStatus.idle;
       } else {
         task.status = DownloadStatus.failed;
         task.error = 'The source host is no longer publicly reachable';
       }
     }
+    _pumpQueue();
     await _persist();
   }
 
@@ -217,6 +222,18 @@ class DirectTransferManager {
     if (!await _hostIsPublic(uri.host)) {
       return {'status': 'error', 'message': 'Private or unreachable download hosts are not allowed.'};
     }
+    for (final existing in _tasks.values) {
+      if (existing.url == uri.toString() &&
+          existing.status != DownloadStatus.failed) {
+        return {
+          'status': 'success',
+          'gid': existing.id,
+          'engine': existing.engineName,
+          'play_url': existing.url,
+          'existing': true,
+        };
+      }
+    }
     final directory = Directory(downloadDirectory);
     await directory.create(recursive: true);
     var safeName = _safeName(name);
@@ -238,12 +255,14 @@ class DirectTransferManager {
     _tasks[id] = task;
     await _persist();
 
-    if (isHls) {
-      _startHls(task);
-    } else {
-      _startHttp(task);
-    }
-    return {'status': 'success', 'gid': id, 'engine': task.engineName, 'play_url': uri.toString()};
+    _pumpQueue();
+    return {
+      'status': 'success',
+      'gid': id,
+      'engine': task.engineName,
+      'play_url': uri.toString(),
+      'queued': true,
+    };
   }
 
   void _prepareHttp(_DirectTask task) {
@@ -262,12 +281,65 @@ class DirectTransferManager {
     });
   }
 
+  /// Starts at most [maxConcurrentTransfers] direct transfers at once.
+  /// Torrent jobs remain governed by the existing aria2 sandbox queue.
+  void _pumpQueue() {
+    if (_pumpingQueue) return;
+    _pumpingQueue = true;
+    try {
+      while (_activeTransfers < maxConcurrentTransfers) {
+        _DirectTask? next;
+        for (final candidate in _tasks.values) {
+          if (candidate.status == DownloadStatus.idle) {
+            next = candidate;
+            break;
+          }
+        }
+        if (next == null) break;
+
+        _activeTransfers++;
+        if (next.url.toLowerCase().split('?').first.endsWith('.m3u8')) {
+          _startHls(next);
+        } else {
+          _startHttp(next);
+        }
+        final running = next.running;
+        if (running == null) {
+          _activeTransfers = (_activeTransfers - 1).clamp(0, maxConcurrentTransfers);
+          next.status = DownloadStatus.failed;
+          next.error = 'The transfer could not be started.';
+          continue;
+        }
+        next.running = running.whenComplete(() {
+          _activeTransfers = (_activeTransfers - 1).clamp(0, maxConcurrentTransfers);
+          _pumpQueue();
+        });
+      }
+    } finally {
+      _pumpingQueue = false;
+    }
+  }
+
   void _startHttp(_DirectTask task) {
     _prepareHttp(task);
     final job = task.job!;
+    task.status = DownloadStatus.probing;
     task.running = task.httpEngine!.start(job)
-        .then((_) { task.status = job.status; })
-        .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; })
+        .then((_) async {
+          task.status = job.status;
+          if (task.status == DownloadStatus.completed) {
+            final exists = await task.target.exists();
+            final size = exists ? await task.target.length() : 0;
+            if (!exists || size <= 0 || (job.totalBytes > 0 && size != job.totalBytes)) {
+              task.status = DownloadStatus.failed;
+              task.error = 'The completed file failed its size validation.';
+            }
+          }
+        })
+        .catchError((Object e) {
+          task.error = e.toString();
+          task.status = DownloadStatus.failed;
+        })
         .whenComplete(_persist);
   }
 
@@ -282,8 +354,20 @@ class DirectTransferManager {
       task.status = progress.status;
     });
     task.running = engine.download(m3u8Url: task.url, targetFile: task.target)
-        .then((_) { task.status = DownloadStatus.completed; })
-        .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; })
+        .then((_) async {
+          final exists = await task.target.exists();
+          final size = exists ? await task.target.length() : 0;
+          if (!exists || size <= 0) {
+            task.status = DownloadStatus.failed;
+            task.error = 'The completed HLS file is missing or empty.';
+          } else {
+            task.status = DownloadStatus.completed;
+          }
+        })
+        .catchError((Object e) {
+          task.error = e.toString();
+          task.status = DownloadStatus.failed;
+        })
         .whenComplete(_persist);
   }
 
@@ -299,8 +383,14 @@ class DirectTransferManager {
 
   Future<void> pause(String id) async {
     final task = _tasks[id];
-    if (task?.httpEngine == null) return;
-    task!.httpEngine!.pause();
+    if (task == null) return;
+    if (task.status == DownloadStatus.idle) {
+      task.status = DownloadStatus.paused;
+      await _persist();
+      return;
+    }
+    if (task.httpEngine == null) return; // HLS is restart-only, not pausable.
+    task.httpEngine!.pause();
     task.status = DownloadStatus.paused;
     await _persist();
   }
@@ -315,6 +405,13 @@ class DirectTransferManager {
       await _persist();
       return;
     }
+    if (task.status == DownloadStatus.paused && task.httpEngine == null) {
+      // A queued task was paused before a worker was assigned.
+      task.status = DownloadStatus.idle;
+      _pumpQueue();
+      await _persist();
+      return;
+    }
     if (uri.path.toLowerCase().endsWith('.m3u8')) {
       // HLS currently has no resumable segment checkpoint. A retry safely
       // restarts the playlist from the beginning rather than pretending to resume.
@@ -323,11 +420,13 @@ class DirectTransferManager {
       task.hlsEngine = null;
       try { await task.running; } catch (_) {}
       if (await task.target.exists()) await task.target.delete();
-      _startHls(task);
+      task.status = DownloadStatus.idle;
+      _pumpQueue();
       return;
     }
     if (task.httpEngine == null || task.job == null) _prepareHttp(task);
-    _startHttp(task);
+    task.status = DownloadStatus.idle;
+    _pumpQueue();
   }
 
   Future<void> cancel(String id, {bool deleteFile = false}) async {
@@ -355,7 +454,9 @@ class DirectTransferManager {
 
   Future<void> pauseAll() async {
     for (final task in _tasks.values) {
-      if (task.httpEngine != null) {
+      if (task.status == DownloadStatus.idle) {
+        task.status = DownloadStatus.paused;
+      } else if (task.httpEngine != null) {
         task.httpEngine!.pause();
         task.status = DownloadStatus.paused;
       }
@@ -364,10 +465,12 @@ class DirectTransferManager {
   }
 
   Future<void> resumeAll() async {
-    for (final task in _tasks.values) {
-      if (task.httpEngine != null && task.job != null && task.status == DownloadStatus.paused) {
-        await resume(task.id);
-      }
+    final pausedIds = _tasks.values
+        .where((task) => task.status == DownloadStatus.paused)
+        .map((task) => task.id)
+        .toList();
+    for (final id in pausedIds) {
+      await resume(id);
     }
     await _persist();
   }
@@ -405,7 +508,9 @@ class DirectTransferManager {
       'name': task.name, 'status': status,
       'pct': pct.clamp(0, 100), 'totalBytes': total, 'completedBytes': done,
       'downloadSpeed': speed.round(), 'etaSeconds': eta,
-      'error': task.error, 'addedAt': task.addedAt.millisecondsSinceEpoch / 1000,
+      'error': task.error,
+      'addedAt': task.addedAt.millisecondsSinceEpoch / 1000,
+      'elapsedSeconds': DateTime.now().difference(task.addedAt).inSeconds,
       'file_path': task.target.path, 'source_url': task.url,
       'canPlayWhileDownloading': status == 'downloading' || status == 'connecting',
       'canPause': task.httpEngine != null, 'engine': task.engineName,
