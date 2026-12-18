@@ -71,6 +71,31 @@ void main() {
       );
     });
 
+    test('blocks raw adapter responses from playback handoff', () {
+      final rawSource = ProviderMediaSource(
+        providerId: 'test_catalog',
+        title: 'Unvalidated sample',
+        uri: Uri.parse('https://cdn.example/sample.mp4'),
+      );
+      expect(
+        () => ProviderMediaIntegration.validateHandoff(rawSource),
+        throwsA(isA<ProviderMediaIntegrationException>()),
+      );
+    });
+
+    test('allows a source only after HTTPS and rights validation', () {
+      final validatedSource = ProviderMediaIntegration.prepareDirectSource(
+        providerId: 'licensed_catalog',
+        title: 'Approved sample',
+        mediaUrl: 'https://cdn.example/sample.mp4',
+        rightsConfirmed: true,
+      );
+      expect(
+        () => ProviderMediaIntegration.validateHandoff(validatedSource),
+        returnsNormally,
+      );
+    });
+
     test('does not resolve an unregistered provider', () async {
       await expectLater(
         ProviderMediaIntegration.search('not_registered', 'sample'),
