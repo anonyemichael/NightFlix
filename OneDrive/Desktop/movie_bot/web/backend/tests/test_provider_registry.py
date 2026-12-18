@@ -1,6 +1,13 @@
 import unittest
+from types import SimpleNamespace
 
-from provider_registry import capability_enabled, get_provider, identify_provider, list_providers
+from provider_registry import (
+    capability_enabled,
+    get_provider,
+    identify_provider,
+    list_providers,
+    normalize_provider_error,
+)
 
 
 class ProviderRegistryTests(unittest.TestCase):
@@ -22,15 +29,30 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertTrue(capability_enabled("netnaija", "open_external"))
         self.assertFalse(capability_enabled("netnaija", "playback_handoff"))
 
-    def test_host_recognition_uses_domain_not_individual_url_path(self):
+    def test_host_recognition_uses_domain_boundaries_and_normalizes_case(self):
         self.assertEqual(identify_provider("www.hianime123.me"), ("hianime", "HiAnime"))
+        self.assertEqual(identify_provider("HiaNime123.Me."), ("hianime", "HiAnime"))
         self.assertEqual(identify_provider("netnaijafilm.run"), ("netnaija", "NetNaija"))
+        self.assertEqual(identify_provider("www.netnaijafilm.run."), ("netnaija", "NetNaija"))
+        self.assertEqual(identify_provider("notnetnaijafilm.run"), ("external", "External link"))
+        self.assertEqual(identify_provider("hianime123.me.attacker.example"), ("external", "External link"))
         self.assertEqual(identify_provider("other.example"), ("external", "External link"))
+        self.assertEqual(identify_provider(None), ("external", "External link"))
 
     def test_registry_returns_isolated_values(self):
         providers = list_providers()
         providers[0]["homepageUrl"] = "https://changed.example/"
+        providers[0]["hosts"] = ("changed.example",)
         self.assertEqual(get_provider("hianime")["homepageUrl"], "https://hianime123.me/")
+        self.assertEqual(get_provider("hianime")["hosts"], ("hianime123.me",))
+
+    def test_provider_errors_map_to_stable_codes(self):
+        self.assertEqual(normalize_provider_error(TimeoutError()), "timeout")
+        self.assertEqual(normalize_provider_error(SimpleNamespace(status_code=401)), "unauthorized")
+        self.assertEqual(normalize_provider_error(SimpleNamespace(status_code=429)), "rate_limited")
+        self.assertEqual(normalize_provider_error(ValueError("malformed response")), "malformed_response")
+        self.assertEqual(normalize_provider_error(SimpleNamespace(status_code=404)), "unsupported")
+        self.assertEqual(normalize_provider_error(RuntimeError("unexpected failure")), "unavailable")
 
 
 if __name__ == "__main__":
