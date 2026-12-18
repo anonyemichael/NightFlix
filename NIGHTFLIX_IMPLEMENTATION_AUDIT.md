@@ -29,18 +29,18 @@ Audited against the repository state on 2026-12-17.
 | Desktop downloads | Implemented in FastAPI backend with aria2-related state and endpoints | Audit security and actual engine call paths. |
 | OmniSave | Legacy generic resolver and download proxy remain in the backend; a new metadata-only scraper now supports the two configured provider hosts through `/api/providers/metadata`. | Scraper extracts title, synopsis, and poster metadata only; it does not inspect player frames, manifests, stream URLs, or download links. Provider live access remains unverified. |
 | Android cloud status | Disconnected/hard-coded: `GET /api/cloud_seedbox/status` returns offline | Must not report connected until backed by a verified authenticated status contract. |
-| Android folder selection | Not implemented: `POST /api/settings/choose_folder` returns an error and fixed Download/NightFlix location | Needs Storage Access Framework and persisted URI grants. |
+| Android folder selection/export | Implemented with Android Storage Access Framework: folder picker, persisted URI grant, export through `ContentResolver`, and source-path/video validation | Dart method-channel tests cover the bridge; native export still needs physical-device verification, including provider-specific SAF behavior and interrupted copies. |
 | Desktop cloud seedbox | Partially implemented against configured URL; status and enqueue paths exist | Auth, ownership, idempotency, timeout and secret handling need verification. |
 | Library/history | My List exists; player resume uses local preferences | A unified saved-links/history model and episode-specific progress need verification. |
 | Android/desktop parity | Partial | Android and Python expose different route behavior; OmniSave and cloud status are not equivalent. |
 | Tests | Download engine has unit tests for anime, bencode, HLS, resume integrity, search quality, speed and torrent metadata | Baseline execution has not been run in this remote audit. |
 
 ## Priority findings
-1. Android cloud status is hard-coded offline.
-2. Android folder selection is explicitly unsupported.
-3. The legacy generic OmniSave adapter and caller-supplied download proxy remain separate legacy code paths and have not been extended. The new provider scraper is host-allowlisted and metadata-only; it must not be treated as a stream resolver.
-4. The Android and desktop clients do not share a complete saved-link contract.
-5. Existing tests are present but have not yet been executed in a build environment.
+1. Android cloud status is deliberately reported as not configured until an authenticated backend and per-user job-ownership contract exist.
+2. The legacy generic OmniSave adapter and caller-supplied download proxy remain separate legacy code paths and have not been extended. The new provider scraper is host-allowlisted and metadata-only; it must not be treated as a stream resolver.
+3. The Android and desktop clients do not share a complete saved-link contract.
+4. Android SAF export is implemented in code but still requires physical-device verification; mocked method-channel tests do not prove OEM document-provider behavior.
+5. Cross-device library/watch-progress synchronization, full parity, and broader security/end-to-end coverage remain incomplete.
 
 ## Audit limitations
 - This is a static GitHub source audit; no device, Android emulator, desktop runtime, or backend service was available for end-to-end execution.
@@ -75,3 +75,12 @@ Implementation is in progress on the isolated working branch.
 - All changes remain on `implementation/phase-0-audit-phase-1-omnisave`; `main` has not been modified.
 - The branch has not been merged or released.
 - Do not mark the provider integration fully verified until tests and live permitted metadata checks pass.
+
+
+## Follow-up verification — 2026-12-18
+
+- Android export-folder selection is implemented through `ACTION_OPEN_DOCUMENT_TREE`, persisted URI permission, and `ContentResolver` document creation/copy. The export path is restricted to completed video files within the NightFlix download directory.
+- Downloads screen polling now responds to both the `enabled` and `active` flags and suppresses overlapping refresh requests. Regression tests were added for enable/disable transitions and slow requests.
+- The full quality workflow passed on commit `f706e38c0be6adfa8a3c96df910cb69f413d9392` (Python backend tests, desktop frontend build, Android analysis/unit tests/native Kotlin compilation, and download-engine tests).
+- The follow-up workflow for the polling changes is running on commit `77ad243df1db1305ddd0736106750a77e8ef0fbe`; its result must be checked before those changes are marked verified.
+- No APK build, merge, or release was triggered.
