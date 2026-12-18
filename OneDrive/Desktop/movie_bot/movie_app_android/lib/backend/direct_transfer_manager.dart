@@ -302,7 +302,14 @@ class DirectTransferManager {
   Future<void> resume(String id) async {
     final task = _tasks[id];
     if (task == null) return;
-    if (Uri.parse(task.url).path.toLowerCase().endsWith('.m3u8')) {
+    final uri = Uri.tryParse(task.url);
+    if (uri == null || !await _hostIsPublic(uri.host)) {
+      task.status = DownloadStatus.failed;
+      task.error = 'The source host is no longer publicly reachable';
+      await _persist();
+      return;
+    }
+    if (uri.path.toLowerCase().endsWith('.m3u8')) {
       // HLS currently has no resumable segment checkpoint. A retry safely
       // restarts the playlist from the beginning rather than pretending to resume.
       task.hlsEngine?.cancel();
