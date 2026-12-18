@@ -31,6 +31,9 @@ class LocalBackend {
   final Map<String, double> _cloudProgress = {};
   final Map<String, DateTime> _cloudProgressAt = {};
   final Map<String, DateTime> _cloudFallbackUntil = {};
+  List<File>? _libraryCache;
+  DateTime? _libraryCacheAt;
+  Future<List<File>>? _libraryScan;
 
   LocalBackend({required this.onPlayNative});
 
@@ -297,6 +300,27 @@ class LocalBackend {
   static String _fileId(String path) => 'file_${path.hashCode.toUnsigned(32).toRadixString(16)}';
 
   Future<List<File>> _library() async {
+    final cached = _libraryCache;
+    final cachedAt = _libraryCacheAt;
+    if (cached != null && cachedAt != null &&
+        DateTime.now().difference(cachedAt) < const Duration(seconds: 10)) {
+      return cached;
+    }
+    final inFlight = _libraryScan;
+    if (inFlight != null) return inFlight;
+    final scan = _scanLibrary();
+    _libraryScan = scan;
+    try {
+      final files = await scan;
+      _libraryCache = files;
+      _libraryCacheAt = DateTime.now();
+      return files;
+    } finally {
+      _libraryScan = null;
+    }
+  }
+
+  Future<List<File>> _scanLibrary() async {
     final s = await Sandbox.settings();
     final dir = Directory('${s['downloadDir']}');
     if (!await dir.exists()) return [];
@@ -313,6 +337,11 @@ class LocalBackend {
       out.add(e);
     }
     return out;
+  }
+
+  void _invalidateLibraryCache() {
+    _libraryCache = null;
+    _libraryCacheAt = null;
   }
 
   Map<String, dynamic> _torrentItem(Map<String, dynamic> j, int i) {
@@ -451,6 +480,7 @@ class LocalBackend {
     } else if (gid.isNotEmpty) {
       await Sandbox.remove(gid, deleteFiles: deleteFiles);
     }
+    _invalidateLibraryCache();
     return {'status': 'success', 'message': 'Deleted'};
   }
 
