@@ -1,5 +1,5 @@
 /// Provider capability contract mirrored by the desktop backend.
-/// Unverified provider playback/download features intentionally remain disabled.
+/// Only saved-link, external-open and metadata capabilities are active.
 class ProviderRegistry {
   static const List<Map<String, dynamic>> _items = [
     {
@@ -10,7 +10,7 @@ class ProviderRegistry {
       'documentationUrl': null,
       'capabilities': ['save_link', 'open_external', 'page_metadata'],
       'plannedCapabilities': ['catalog_search', 'source_selection', 'playback_handoff', 'authorized_download'],
-      'integrationStatus': 'external_link',
+      'integrationStatus': 'metadata_only',
       'extendedCapabilitiesRequireAuthorization': true,
       'healthCheckEnabled': false,
     },
@@ -31,7 +31,7 @@ class ProviderRegistry {
       'displayName': 'External link',
       'hosts': <String>[],
       'documentationUrl': null,
-      'capabilities': ['save_link', 'open_external', 'page_metadata'],
+      'capabilities': ['save_link', 'open_external'],
       'integrationStatus': 'external_only',
       'requiresAuthorization': false,
       'healthCheckEnabled': false,
