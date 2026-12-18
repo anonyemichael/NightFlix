@@ -24,6 +24,10 @@ void main() {
       }
     });
 
+    test('does not enable metadata for unknown external links', () {
+      expect(ProviderRegistry.capabilityEnabled('external', 'page_metadata'), isFalse);
+    });
+
     test('returns isolated registry values and stable API response', () {
       final first = ProviderRegistry.list();
       first.first['homepageUrl'] = 'https://changed.example/';
