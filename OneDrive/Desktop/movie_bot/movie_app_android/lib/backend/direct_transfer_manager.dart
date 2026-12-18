@@ -12,6 +12,7 @@ class _DirectTask {
   final String url;
   final File target;
   final String engineName;
+  final Map<String, dynamic> headers;
   final DateTime addedAt;
   HttpRangeDownloadEngine? httpEngine;
   HlsStreamDownloadEngine? hlsEngine;
@@ -22,7 +23,7 @@ class _DirectTask {
   String? error;
   Future<void>? running;
 
-  _DirectTask({required this.id, required this.name, required this.url, required this.target, required this.engineName, DateTime? addedAt}) : addedAt = addedAt ?? DateTime.now();
+  _DirectTask({required this.id, required this.name, required this.url, required this.target, required this.engineName, this.headers = const {}, DateTime? addedAt}) : addedAt = addedAt ?? DateTime.now();
 }
 
 /// Coordinates the existing HTTP range and HLS download engines for direct,
@@ -38,7 +39,7 @@ class DirectTransferManager {
   Future<void> _persist() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final records = _tasks.values.map((task) => {
+      final records = _tasks.values.where((task) => task.headers.isEmpty).map((task) => {
         'id': task.id,
         'name': task.name,
         'url': task.url,
@@ -224,27 +225,39 @@ class DirectTransferManager {
       engineName: isHls ? 'HLS segment engine' : 'HTTP range engine',
     );
     _tasks[id] = task;
+    await _persist();
 
     if (isHls) {
       _startHls(task);
     } else {
-      final job = DownloadJob(
-        id: id, title: safeName, url: uri.toString(), targetFile: target,
-        headers: headers, numberOfConnections: 8,
-      );
-      final engine = HttpRangeDownloadEngine();
-      task.job = job;
-      task.httpEngine = engine;
-      engine.progressStream.listen((progress) {
-        task.httpProgress = progress;
-        task.status = progress.status;
-        task.error = progress.errorMessage;
-      });
-      task.running = engine.start(job)
-          .then((_) { task.status = job.status; })
-          .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; });
+      _startHttp(task);
     }
     return {'status': 'success', 'gid': id, 'engine': task.engineName, 'play_url': uri.toString()};
+  }
+
+  void _prepareHttp(_DirectTask task) {
+    if (task.httpEngine != null && task.job != null) return;
+    final job = DownloadJob(
+      id: task.id, title: task.name, url: task.url, targetFile: task.target,
+      headers: task.headers, numberOfConnections: 8,
+    );
+    final engine = HttpRangeDownloadEngine();
+    task.job = job;
+    task.httpEngine = engine;
+    engine.progressStream.listen((progress) {
+      task.httpProgress = progress;
+      task.status = progress.status;
+      task.error = progress.errorMessage;
+    });
+  }
+
+  void _startHttp(_DirectTask task) {
+    _prepareHttp(task);
+    final job = task.job!;
+    task.running = task.httpEngine!.start(job)
+        .then((_) { task.status = job.status; })
+        .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; })
+        .whenComplete(_persist);
   }
 
   void _startHls(_DirectTask task) {
@@ -259,7 +272,8 @@ class DirectTransferManager {
     });
     task.running = engine.download(m3u8Url: task.url, targetFile: task.target)
         .then((_) { task.status = DownloadStatus.completed; })
-        .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; });
+        .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; })
+        .whenComplete(_persist);
   }
 
   Map<String, dynamic>? item(String id) {
