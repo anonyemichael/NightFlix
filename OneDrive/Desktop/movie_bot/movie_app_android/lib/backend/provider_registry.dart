@@ -47,17 +47,20 @@ class ProviderRegistry {
     'unsupported',
   ];
 
-  static List<Map<String, dynamic>> list() => _items
-      .map((item) => Map<String, dynamic>.from(item)
-        ..['hosts'] = List<String>.from(item['hosts'] as List))
-      .toList(growable: false);
+  static Map<String, dynamic> _copy(Map<String, dynamic> item) => {
+        ...item,
+        'hosts': List<String>.from(item['hosts'] as List),
+        'capabilities': List<String>.from(item['capabilities'] as List),
+        if (item['plannedCapabilities'] is List)
+          'plannedCapabilities': List<String>.from(item['plannedCapabilities'] as List),
+      };
+
+  static List<Map<String, dynamic>> list() =>
+      _items.map(_copy).toList(growable: false);
 
   static Map<String, dynamic>? get(String providerId) {
     for (final item in _items) {
-      if (item['providerId'] == providerId) {
-        return Map<String, dynamic>.from(item)
-          ..['hosts'] = List<String>.from(item['hosts'] as List);
-      }
+      if (item['providerId'] == providerId) return _copy(item);
     }
     return null;
   }
