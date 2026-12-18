@@ -237,13 +237,18 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   }
 
   Future<void> _clearProgress({bool completed = false}) async {
-    if (completed) _playbackCompleted = true;
+    // Temporarily block writes while the old resume point is being removed.
+    _playbackCompleted = true;
     _pendingSavePosition = null;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_progressKey);
       _lastSavedPosition = Duration.zero;
-    } catch (_) {}
+    } catch (_) {
+      // Resume-state cleanup must never interrupt playback.
+    } finally {
+      if (!completed) _playbackCompleted = false;
+    }
   }
 
   Future<void> _offerResume() async {
