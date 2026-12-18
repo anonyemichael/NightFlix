@@ -1,7 +1,6 @@
-class OmniSaveProvider {
-  static const hianimeHomepage = 'https://hianime123.me/';
-  static const netnaijaHomepage = 'https://netnaijafilm.run/';
+import 'provider_registry.dart';
 
+class OmniSaveProvider {
   static Map<String, dynamic>? recognize(String input) {
     final raw = input.trim();
     if (raw.isEmpty || raw.length > 4096 || raw.contains(RegExp(r'\s'))) return null;
@@ -19,32 +18,12 @@ class OmniSaveProvider {
       path: uri.path.isEmpty ? '/' : uri.path,
       query: uri.hasQuery ? uri.query : null,
     ).toString();
-    if (host == 'hianime123.me' || host.endsWith('.hianime123.me')) {
-      return {
-        'providerId': 'hianime',
-        'providerName': 'HiAnime',
-        'providerHomepage': hianimeHomepage,
-        'host': host,
-        'url': uri.toString(),
-        'status': 'saved',
-        'normalizedUrl': normalized,
-      };
-    }
-    if (host == 'netnaijafilm.run' || host.endsWith('.netnaijafilm.run')) {
-      return {
-        'providerId': 'netnaija',
-        'providerName': 'NetNaija',
-        'providerHomepage': netnaijaHomepage,
-        'host': host,
-        'url': uri.toString(),
-        'status': 'saved',
-        'normalizedUrl': normalized,
-      };
-    }
+    final provider = ProviderRegistry.identifyHost(host);
+
     return {
-      'providerId': 'external',
-      'providerName': 'External link',
-      'providerHomepage': '',
+      'providerId': provider['providerId'],
+      'providerName': provider['displayName'],
+      'providerHomepage': provider['homepageUrl'] ?? '',
       'host': host,
       'url': uri.toString(),
       'status': 'saved',
