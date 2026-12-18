@@ -50,14 +50,22 @@ class SavedLinksStore:
             raise ValueError("URLs containing embedded credentials are not supported.")
         if any(ord(ch) < 33 for ch in raw):
             raise ValueError("The URL contains whitespace or control characters.")
+        scheme = parsed.scheme.lower()
+        host = parsed.hostname.lower().rstrip(".")
+        # Canonicalize default ports and fragments identically to the Android client.
+        port = parsed.port
+        if (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
+            port = None
+        host_for_url = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        netloc = host_for_url + (f":{port}" if port is not None else "")
         normalized = urlunsplit((
-            parsed.scheme.lower(),
-            parsed.netloc.lower(),
+            scheme,
+            netloc,
             parsed.path or "/",
             parsed.query,
             "",
         ))
-        return raw, normalized, parsed.hostname.lower().rstrip(".")
+        return raw, normalized, host
 
     @staticmethod
     def _text(value, field, limit):
@@ -93,6 +101,7 @@ class SavedLinksStore:
             "title": title,
             "notes": notes,
             "createdAt": datetime.now(timezone.utc).isoformat(),
+            "updatedAt": datetime.now(timezone.utc).isoformat(),
             "status": "saved",
         }
         with self._lock:
@@ -114,6 +123,8 @@ class SavedLinksStore:
                 if item.get("id") == link_id:
                     item["title"] = title
                     item["notes"] = notes
+                    item["updatedAt"] = datetime.now(timezone.utc).isoformat()
+                    item.setdefault("createdAt", item["updatedAt"])
                     self._write(links)
                     return item
         raise KeyError(link_id)
