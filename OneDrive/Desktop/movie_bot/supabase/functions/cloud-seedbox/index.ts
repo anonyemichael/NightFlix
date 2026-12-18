@@ -70,7 +70,6 @@ function safeJob(row: Record<string, unknown>) {
 async function upstream(
   path: string,
   method: "GET" | "POST",
-  token: string,
   body?: unknown,
 ): Promise<Record<string, unknown>> {
   const config = seedboxConfig();
@@ -132,7 +131,7 @@ Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   const segments = url.pathname.split("/").filter(Boolean);
   const action = segments.at(-1) ?? "health";
-  const jobId = segments.length >= 2 && action !== "jobs" ? segments.at(-2) : null;
+  const jobId = segments.length >= 3 && segments.at(-2) === "jobs"\n    ? segments.at(-1)!\n    : segments.length >= 4 && segments.at(-3) === "jobs"\n      ? segments.at(-2)!\n      : null;
 
   if (req.method === "GET" && action === "health") {
     return json({ status: "ok", seedboxConfigured: seedboxConfig() !== null });
@@ -194,7 +193,7 @@ Deno.serve(async (req: Request) => {
     }
 
     try {
-      const remote = await upstream("/api/cloud/enqueue", "POST", config.token, {
+      const remote = await upstream("/api/cloud/enqueue", "POST", {
         magnet: sourceRef,
         title,
       });
@@ -233,7 +232,7 @@ Deno.serve(async (req: Request) => {
     try {
       const query = new URLSearchParams({ name: String(job.display_title ?? "") });
       if (job.remote_job_id) query.set("id", String(job.remote_job_id));
-      const remote = await upstream(`/api/cloud/status?${query.toString()}`, "GET", config.token);
+      const remote = await upstream(`/api/cloud/status?${query.toString()}`, "GET");
       const status = mapStatus(remote.status);
       const { data: updated, error } = await admin.from("cloud_seedbox_jobs").update({
         status,
