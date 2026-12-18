@@ -60,4 +60,26 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('nightflix_omnisave_links_v1')?.length, 1);
   });
+  testWidgets('keeps a deletion tombstone for future cloud sync', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: OmniSaveScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), 'https://hianime123.me/watch/episode');
+    await tester.tap(find.text('Save link'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList('nightflix_omnisave_links_v1') ?? const [];
+    expect(saved, hasLength(1));
+    final row = jsonDecode(saved.single) as Map;
+    expect(row['deletedAt'], isNotNull);
+    expect(row['updatedAt'], isNotNull);
+    expect(find.text('https://hianime123.me/watch/episode'), findsNothing);
+  });
+
 }
