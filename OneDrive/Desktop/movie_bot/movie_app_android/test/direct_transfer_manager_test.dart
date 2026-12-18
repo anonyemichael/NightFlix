@@ -168,7 +168,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'nightflix_direct_transfers_v1': jsonEncode([
         {
-          'id': 'hx_queued1',
+          'id': 'hx_abcd1234',
           'name': 'Queued.ts',
           'url': 'http://127.0.0.1:${server.port}/queued.m3u8',
           'path': '${tempDir.path}/Queued.ts',
@@ -184,10 +184,10 @@ void main() {
       maxConcurrentTransfers: 1,
     );
     await manager.restore(downloadDirectory: tempDir.path);
-    final restored = await waitForStatus(manager, 'hx_queued1', {'complete'});
+    final restored = await waitForStatus(manager, 'hx_abcd1234', {'complete'});
     expect(restored['name'], 'Queued.ts');
     expect(await File(restored['file_path'] as String).exists(), isTrue);
-    await manager.cancel('hx_queued1', deleteFile: true);
+    await manager.cancel('hx_abcd1234', deleteFile: true);
   });
 
   test('restores a completed direct transfer from app-private preferences', () async {
