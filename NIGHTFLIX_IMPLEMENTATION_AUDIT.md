@@ -117,3 +117,11 @@ Implementation is in progress on the isolated working branch.
 - The project's publishable key was retrieved for client configuration. No service-role/secret key was retrieved or exposed.
 - Remaining: configure the project URL and publishable key for the app build, then verify Auth, real CRUD sync, RLS isolation, offline/retry behavior, and CI.
 - No APK, release, merge, or change to `main`.
+
+
+### Client configuration and static-analysis repair — 2026-12-18
+
+- Added the dedicated NightFlix project URL and client-safe publishable key as defaults in `omnisave_cloud_config.dart`; optional dart-defines can override them. No service-role key is used.
+- Corrected a duplicated trailing Dart fragment in `provider_registry.dart` that caused the Android analyzer to fail. A new quality workflow was queued for commit `f7359061e8b51e086ba7350c69669d1e51dd7d15`; the result was still pending at the time of this audit update.
+- The earlier run `50277025774` failed in Android static analysis because of the malformed provider registry source; Python backend tests, download-engine tests, and desktop frontend build passed. Do not treat that earlier run as a passing result.
+- Auth sign-in/sign-up, actual cloud CRUD, multi-account RLS isolation, and offline synchronization still require runtime verification.
