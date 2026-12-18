@@ -64,7 +64,7 @@ class _CatalogueParser(HTMLParser):
             self._in_title = False
         if tag == "a" and self._anchor is not None:
             item = self._anchor
-            title = item["title"] or re.sub(r"\\s+", " ", " ".join(item["_text"])).strip()
+            title = item["title"] or re.sub(r"\s+", " ", " ".join(item["_text"])).strip()
             title = title[:180]
             if 2 <= len(title) <= 180 and item["pageUrl"] not in self._seen:
                 self._seen.add(item["pageUrl"])
