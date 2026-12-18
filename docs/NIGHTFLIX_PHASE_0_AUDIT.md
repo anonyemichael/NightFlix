@@ -68,7 +68,7 @@
 9. Mounted the provider registry router in the desktop FastAPI application.
 10. Fixed Python test discovery/import configuration and added registry/store test suites.
 11. Corrected the Android Cloud Seedbox endpoint to report `not_configured` rather than falsely claiming the service is offline.\n12. Restricted the desktop device-local saved-links API to loopback clients so a hosted backend cannot expose one shared JSON file to remote users.\n13. Added Android player lifecycle handling to save progress on background transitions and pause playback when the app is paused.
-14. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
+16. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
 
 ## 5. Provider boundary
 
@@ -80,12 +80,7 @@ The submitted URL is stored separately from the provider homepage. Current imple
 
 ## 6. Verification
 
-A GitHub Actions run on the working branch completed successfully for:
-- Python backend tests.
-- Android static analysis and Flutter tests.
-- Download-engine tests.
-
-A full run passed all four jobs before the latest UI/player changes. A newer run has passed Python backend tests and the desktop production build; Android and download-engine jobs are still running. Earlier Android runs exposed a widget-test viewport assumption; the test now scrolls to the record before asserting visibility. The latest player-lifecycle change is queued for a separate run.
+The latest run before the current changes passed Python backend tests and the desktop production build. Android and download-engine jobs are being re-run after the OmniSave test correction. Earlier runs exposed a widget-test viewport assumption; the test now scrolls to the record before asserting visibility. The latest Cloud Seedbox configuration hardening is committed after that run and still needs CI confirmation.
 
 No APK was built. No merge or GitHub release was performed.
 
