@@ -84,3 +84,16 @@ Implementation is in progress on the isolated working branch.
 - The full quality workflow passed on commit `f706e38c0be6adfa8a3c96df910cb69f413d9392` (Python backend tests, desktop frontend build, Android analysis/unit tests/native Kotlin compilation, and download-engine tests).
 - The follow-up workflow for the polling changes is running on commit `77ad243df1db1305ddd0736106750a77e8ef0fbe`; its result must be checked before those changes are marked verified.
 - No APK build, merge, or release was triggered.
+
+
+## Phase 1 follow-up — Supabase-only cloud-sync foundation (2026-12-18)
+
+- Added the stable Flutter Supabase client dependency (`supabase_flutter: ^2.18.5`); no Firebase packages or configuration were added.
+- Added `lib/backend/omnisave_cloud_sync.dart`, a user-scoped merge service that requires an authenticated Supabase user, reads only that user's rows, resolves matching IDs by newest `updatedAt`, and preserves deletion tombstones.
+- Updated OmniSave local records to carry `updatedAt` and `deletedAt`; delete now records a tombstone rather than permanently removing the row. Tombstones are hidden from the visible list but retained locally.
+- Added `supabase/omnisave_schema.sql` with a per-user table, RLS policies, authenticated-only grants, and field constraints. This is a deployment script, not a migration applied to a live database.
+- Added `NIGHTFLIX_OMNISAVE_SUPABASE_SETUP.md` documenting isolation, runtime configuration, security, and remaining integration.
+- Supabase account inspection showed only one existing project. It belongs to the user's other work. It was not read, modified, paused, or repurposed. No new project was created and no paid resource was provisioned.
+- No Supabase URL/key is configured for NightFlix; therefore Auth UI, app initialization, live sync, RLS verification, and cross-device tests are still pending. Do not point this app at the unrelated project.
+- GitHub Actions has not produced a run for the latest commits. No passing build/test result is claimed.
+- No APK, release, merge, or change to `main`.
