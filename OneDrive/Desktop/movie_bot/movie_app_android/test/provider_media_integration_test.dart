@@ -58,9 +58,8 @@ void main() {
     });
 
     test('rejects a resolved source outside the documented media-host allowlist', () async {
-      ProviderMediaIntegration.registerAdapter(_FakeAdapter());
-      addTearDown(() => ProviderMediaIntegration.unregisterAdapter('test_catalog'));
       final adapter = _WrongHostAdapter();
+      addTearDown(() => ProviderMediaIntegration.unregisterAdapter('test_catalog'));
       ProviderMediaIntegration.registerAdapter(adapter);
       await expectLater(
         ProviderMediaIntegration.resolve(
