@@ -65,6 +65,19 @@ class DirectTransferManager {
     return address != null && _isPrivateAddress(address);
   }
 
+  Future<bool> _hostIsPublic(String host) async {
+    if (allowLocalHostsForTests) return true;
+    if (_isLocalHost(host)) return false;
+    final literal = InternetAddress.tryParse(host);
+    if (literal != null) return !_isPrivateAddress(literal);
+    try {
+      final addresses = await InternetAddress.lookup(host).timeout(const Duration(seconds: 3));
+      return addresses.isNotEmpty && addresses.every((address) => !_isPrivateAddress(address));
+    } catch (_) {
+      return false;
+    }
+  }
+
   String _safeName(String input) {
     var name = input.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]+'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
@@ -96,8 +109,11 @@ class DirectTransferManager {
     Map<String, dynamic> headers = const {},
   }) async {
     final uri = Uri.tryParse(url);
-    if (uri == null || !{'http', 'https'}.contains(uri.scheme.toLowerCase()) || uri.host.isEmpty || uri.userInfo.isNotEmpty || (!allowLocalHostsForTests && _isLocalHost(uri.host))) {
+    if (uri == null || !{'http', 'https'}.contains(uri.scheme.toLowerCase()) || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
       return {'status': 'error', 'message': 'A public HTTP or HTTPS media URL is required.'};
+    }
+    if (!await _hostIsPublic(uri.host)) {
+      return {'status': 'error', 'message': 'Private or unreachable download hosts are not allowed.'};
     }
     final directory = Directory(downloadDirectory);
     await directory.create(recursive: true);
