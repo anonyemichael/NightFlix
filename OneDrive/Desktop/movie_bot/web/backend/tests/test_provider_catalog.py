@@ -1,6 +1,7 @@
 import unittest
 
 from provider_catalog import parse_catalogue
+from provider_metadata import ProviderMetadataError, _validated_target
 
 
 class ProviderCatalogueTests(unittest.TestCase):
@@ -27,6 +28,19 @@ class ProviderCatalogueTests(unittest.TestCase):
         result = parse_catalogue(html, "https://netnaijafilm.run/", "netnaija", limit=2)
         self.assertEqual(result["count"], 2)
         self.assertEqual([item["title"] for item in result["items"]], ["Title 0", "Title 1"])
+
+    def test_provider_url_validation_rejects_unsafe_targets(self):
+        for value in (
+            "http://hianime123.me/",
+            "https://user@hianime123.me/",
+            "https://hianime123.me:444/",
+            "https://hianime123.me:invalid/",
+            "https://hianime123.me.attacker.example/",
+            "https://unknown.example/",
+        ):
+            with self.subTest(value=value):
+                with self.assertRaises(ProviderMetadataError):
+                    _validated_target(value)
 
 
 if __name__ == "__main__":
