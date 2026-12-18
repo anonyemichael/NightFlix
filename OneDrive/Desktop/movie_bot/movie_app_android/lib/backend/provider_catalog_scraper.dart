@@ -78,7 +78,7 @@ class ProviderCatalogScraper {
         rules.add((path: value, allow: key == 'allow'));
       }
     }
-    final path = page.path + (page.hasQuery ? '?\${page.query}' : '');
+    final path = page.path + (page.hasQuery ? '?${page.query}' : '');
     rules.sort((a, b) {
       final byLength = b.path.length.compareTo(a.path.length);
       return byLength != 0 ? byLength : (b.allow ? 1 : 0).compareTo(a.allow ? 1 : 0);
