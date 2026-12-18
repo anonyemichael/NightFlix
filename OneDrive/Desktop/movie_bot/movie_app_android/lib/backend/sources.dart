@@ -160,9 +160,9 @@ class Sources {
   }
 
 
-  // TMDB provides catalogue metadata and editorial charts only.
-  // The key is injected by GitHub Actions; no credential is committed.
-  static const String _tmdbApiKey = String.fromEnvironment('TMDB_API_KEY');
+  // Never embed the TMDB credential in the Android bundle. Until a remote
+  // server-side metadata proxy is configured, Android uses the Cinemeta fallback.
+  static const String _tmdbApiKey = '';
   bool get tmdbConfigured => _tmdbApiKey.trim().isNotEmpty;
   static const String _tmdbImageBase = 'https://image.tmdb.org/t/p/';
 
