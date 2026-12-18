@@ -49,6 +49,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   bool _savingProgress = false;
   Completer<void>? _progressSaveDone;
   bool _playbackCompleted = false;
+  bool _isDisposing = false;
+  bool _disposeStarted = false;
+  AppLifecycleState? _lastLifecycleState;
   final PlaybackProgressQueue _pendingSavePosition = PlaybackProgressQueue();
 
   bool get _canSeek => _player.state.duration > Duration.zero;
@@ -73,10 +76,12 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _subs.add(_player.stream.buffering.listen((b) {
+      if (_isDisposing) return;
       if (!b) _startupTimer?.cancel();
       if (mounted) setState(() => _buffering = b);
     }));
     _subs.add(_player.stream.error.listen((e) {
+      if (_isDisposing) return;
       if (_isCodecFailure(e) && !_softwareFallbackAttempted) {
         _retryWithSoftwareDecoder();
         return;
@@ -85,6 +90,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       if (mounted) setState(() { _buffering = false; _error = _formatPlayerError(e); });
     }));
     _subs.add(_player.stream.position.listen((position) {
+      if (_isDisposing) return;
       final delta = position.inSeconds - _lastSavedPosition.inSeconds;
       if (delta >= 10 || delta <= -10) {
         _lastSavedPosition = position;
@@ -92,12 +98,15 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       }
     }));
     _subs.add(_player.stream.completed.listen((completed) {
+      if (_isDisposing) return;
       if (completed) _clearProgress(completed: true);
     }));
     _subs.add(_player.stream.tracks.listen((_) {
+      if (_isDisposing) return;
       if (mounted) setState(() {});
     }));
     _subs.add(_player.stream.track.listen((_) {
+      if (_isDisposing) return;
       if (mounted) setState(() {});
     }));
     _open();
@@ -109,7 +118,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   }
 
   Future<void> _retryWithSoftwareDecoder() async {
-    if (!mounted || _softwareFallbackAttempted) return;
+    if (!mounted || _isDisposing || _softwareFallbackAttempted) return;
     _softwareFallbackAttempted = true;
     final attempt = ++_openAttempt;
     _startupTimer?.cancel();
@@ -160,6 +169,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   }
 
   Future<void> _open() async {
+    if (_isDisposing) return;
     _softwareFallbackAttempted = false;
     _playbackCompleted = false;
     _pendingSavePosition.clear();
@@ -228,6 +238,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   }
 
   Future<void> _saveProgress(Duration position) async {
+    if (_isDisposing && !_disposeStarted) return;
     if (_playbackCompleted || position < const Duration(seconds: 15)) return;
     if (_savingProgress) {
       _pendingSavePosition.record(position);
@@ -335,6 +346,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_isDisposing || state == _lastLifecycleState) return;
+    _lastLifecycleState = state;
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
@@ -346,18 +359,39 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     }
   }
 
+  Future<void> _disposePlayerSafely() async {
+    if (_disposeStarted) return;
+    _disposeStarted = true;
+    try {
+      // Finish the final position write before disposing the native player.
+      // _saveProgress sets its completer synchronously when a write begins.
+      await _saveProgress(_player.state.position);
+      await _progressSaveDone?.future;
+    } catch (_) {
+      // Native player cleanup must continue even if local storage fails.
+    }
+    for (final subscription in _subs) {
+      try {
+        await subscription.cancel();
+      } catch (_) {}
+    }
+    try {
+      await _player.dispose();
+    } catch (_) {}
+    try {
+      await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
+    _isDisposing = true;
     WidgetsBinding.instance.removeObserver(this);
-    _saveProgress(_player.state.position);
     _startupTimer?.cancel();
     _sleepTimer?.cancel();
-    for (final s in _subs) {
-      s.cancel();
-    }
-    _player.dispose();
-    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    _openAttempt++; // Ignore any pending open/retry completion callbacks.
+    _disposePlayerSafely();
     super.dispose();
   }
 
