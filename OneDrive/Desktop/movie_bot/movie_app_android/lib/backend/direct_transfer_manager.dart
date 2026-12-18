@@ -352,7 +352,7 @@ class DirectTransferManager {
       }
       if (attempt < maxRetries) {
         task.status = DownloadStatus.retrying;
-        task.error = 'Connection interrupted. Retrying (\${attempt + 1}/\${maxRetries}).';
+        task.error = 'Connection interrupted. Retrying (${attempt + 1}/${maxRetries}).';
         await _persist();
         await Future<void>.delayed(retryBaseDelay * (1 << attempt));
         if (!_tasks.containsKey(task.id)) return;
