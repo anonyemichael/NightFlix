@@ -208,7 +208,7 @@ class DirectTransferManager {
     required String url,
     required String name,
     required String downloadDirectory,
-    Map<String, dynamic> headers = const {},
+    Map<String, String> headers = const {},
   }) async {
     final uri = Uri.tryParse(url);
     if (uri == null || !{'http', 'https'}.contains(uri.scheme.toLowerCase()) || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
