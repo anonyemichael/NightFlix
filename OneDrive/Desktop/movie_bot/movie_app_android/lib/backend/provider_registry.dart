@@ -56,7 +56,7 @@ class ProviderRegistry {
   }
 
   static Map<String, dynamic> identifyHost(String? host) {
-    final normalized = (host ?? '').toLowerCase().replaceFirst(RegExp(r'\.+, '');
+    final normalized = (host ?? '').toLowerCase().replaceFirst(RegExp(r'\.+$'), '');
     for (final item in _items) {
       if (item['providerId'] == 'external') continue;
       final hosts = item['hosts'] as List;
