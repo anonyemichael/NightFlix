@@ -126,3 +126,8 @@ class SavedLinksStore:
                 raise KeyError(link_id)
             self._write(remaining)
         return True
+
+
+def is_local_client_host(host):
+    """Whether a request peer is a loopback client, not a remote user."""
+    return host in ("127.0.0.1", "::1", "localhost")
