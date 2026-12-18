@@ -8,6 +8,8 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'playback_progress_queue.dart';
+
 class NativePlayerPage extends StatefulWidget {
   final String url;
   final String title;
@@ -47,7 +49,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   bool _savingProgress = false;
   Completer<void>? _progressSaveDone;
   bool _playbackCompleted = false;
-  Duration? _pendingSavePosition;
+  final PlaybackProgressQueue _pendingSavePosition = PlaybackProgressQueue();
 
   bool get _canSeek => _player.state.duration > Duration.zero;
 
@@ -160,7 +162,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   Future<void> _open() async {
     _softwareFallbackAttempted = false;
     _playbackCompleted = false;
-    _pendingSavePosition = null;
+    _pendingSavePosition.clear();
     final attempt = ++_openAttempt;
     if (!mounted) return;
     _startupTimer?.cancel();
@@ -228,9 +230,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   Future<void> _saveProgress(Duration position) async {
     if (_playbackCompleted || position < const Duration(seconds: 15)) return;
     if (_savingProgress) {
-      if (_pendingSavePosition == null || position > _pendingSavePosition!) {
-        _pendingSavePosition = position;
-      }
+      _pendingSavePosition.record(position);
       return;
     }
     _savingProgress = true;
@@ -241,8 +241,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       final prefs = await SharedPreferences.getInstance();
       while (!_playbackCompleted) {
         await prefs.setInt(_progressKey, nextPosition.inSeconds);
-        final pending = _pendingSavePosition;
-        _pendingSavePosition = null;
+        final pending = _pendingSavePosition.takeLatest();
         if (pending == null || pending == nextPosition) break;
         // The newest playback position wins, including backward seeks.
         nextPosition = pending;
@@ -260,7 +259,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     // Block new writes and wait for any in-flight preference write before
     // deleting the resume point. Otherwise a late save could resurrect it.
     _playbackCompleted = true;
-    _pendingSavePosition = null;
+    _pendingSavePosition.clear();
     try {
       await _progressSaveDone?.future;
       final prefs = await SharedPreferences.getInstance();
