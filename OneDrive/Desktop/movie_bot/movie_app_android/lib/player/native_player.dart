@@ -45,6 +45,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   int? _sleepMinutes;
   Duration _lastSavedPosition = Duration.zero;
   bool _savingProgress = false;
+  Completer<void>? _progressSaveDone;
   bool _playbackCompleted = false;
   Duration? _pendingSavePosition;
 
@@ -231,6 +232,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       return;
     }
     _savingProgress = true;
+    final saveDone = Completer<void>();
+    _progressSaveDone = saveDone;
     var nextPosition = position;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -245,14 +248,18 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       // Playback must continue even if progress storage is unavailable.
     } finally {
       _savingProgress = false;
+      if (identical(_progressSaveDone, saveDone)) _progressSaveDone = null;
+      if (!saveDone.isCompleted) saveDone.complete();
     }
   }
 
   Future<void> _clearProgress({bool completed = false}) async {
-    // Temporarily block writes while the old resume point is being removed.
+    // Block new writes and wait for any in-flight preference write before
+    // deleting the resume point. Otherwise a late save could resurrect it.
     _playbackCompleted = true;
     _pendingSavePosition = null;
     try {
+      await _progressSaveDone?.future;
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_progressKey);
       await prefs.remove(_legacyProgressKey);
