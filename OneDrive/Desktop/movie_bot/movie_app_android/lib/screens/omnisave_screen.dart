@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../backend/omnisave_provider.dart';
+import '../backend/provider_metadata.dart';
 import '../backend/omnisave_cloud_config.dart';
 import '../backend/omnisave_cloud_sync.dart';
 import '../theme.dart';
@@ -28,6 +29,8 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
   bool _saving = false;
   String? _validation;
   String _providerFilter = 'all';
+  Map<String, dynamic>? _metadata;
+  bool _previewing = false;
 
   @override
   void initState() {
@@ -75,6 +78,34 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
         );
       }
       return false;
+    }
+  }
+
+  Future<void> _previewMetadata() async {
+    final target = _url.text.trim();
+    if (_previewing || target.isEmpty) return;
+    setState(() {
+      _previewing = true;
+      _metadata = null;
+      _validation = null;
+    });
+    try {
+      final result = await ProviderMetadataService.fetch(target);
+      if (!mounted || _url.text.trim() != target) return;
+      setState(() => _metadata = result);
+      if (_title.text.trim().isEmpty && result['title'] is String) {
+        _title.text = result['title'] as String;
+      }
+    } on ProviderMetadataException catch (error) {
+      if (mounted && _url.text.trim() == target) {
+        setState(() => _validation = error.message);
+      }
+    } catch (_) {
+      if (mounted && _url.text.trim() == target) {
+        setState(() => _validation = 'Could not preview provider metadata.');
+      }
+    } finally {
+      if (mounted) setState(() => _previewing = false);
     }
   }
 
@@ -299,11 +330,12 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
     if (await _persist(next) && mounted) setState(() => _links = next);
   }
 
-  Widget _field(TextEditingController controller, String label, {int maxLines = 1, String? hint}) {
+  Widget _field(TextEditingController controller, String label, {int maxLines = 1, String? hint, ValueChanged<String>? onChanged}) {
     return TextField(
       controller: controller,
       maxLines: maxLines,
       minLines: maxLines == 1 ? 1 : 2,
+      onChanged: onChanged,
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(
         labelText: label,
@@ -408,7 +440,78 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
                     const Text('Save a provider page or a link you want to keep. Provider recognition uses the site hostname.',
                       style: TextStyle(color: muted, fontSize: 13, height: 1.4)),
                     const SizedBox(height: 14),
-                    _field(_url, 'Paste URL', hint: 'https://...'),
+                    _field(
+                      _url,
+                      'Paste URL',
+                      hint: 'https://...',
+                      onChanged: (_) => setState(() {
+                        _metadata = null;
+                        _validation = null;
+                      }),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _previewing ? null : _previewMetadata,
+                        icon: _previewing
+                            ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.preview_outlined, size: 18),
+                        label: Text(_previewing ? 'Checking metadata…' : 'Preview provider metadata'),
+                      ),
+                    ),
+                    if (_metadata != null) Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: panel,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: hairline),
+                      ),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        if ((_metadata!['image']?.toString() ?? '').isNotEmpty)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.network(
+                              _metadata!['image'].toString(),
+                              width: 68,
+                              height: 92,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const SizedBox(
+                                width: 68,
+                                height: 92,
+                                child: Icon(Icons.image_not_supported_outlined, color: muted),
+                              ),
+                            ),
+                          ),
+                        if ((_metadata!['image']?.toString() ?? '').isNotEmpty) const SizedBox(width: 12),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(
+                            (_metadata!['title']?.toString().isNotEmpty == true)
+                                ? _metadata!['title'].toString()
+                                : _metadata!['providerName']?.toString() ?? 'Provider page',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                          ),
+                          if ((_metadata!['description']?.toString() ?? '').isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 5),
+                              child: Text(
+                                _metadata!['description'].toString(),
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: muted, fontSize: 12, height: 1.35),
+                              ),
+                            ),
+                          const Padding(
+                            padding: EdgeInsets.only(top: 7),
+                            child: Text(
+                              'Metadata only · no playback or download links are extracted.',
+                              style: TextStyle(color: muted, fontSize: 10),
+                            ),
+                          ),
+                        ])),
+                      ]),
+                    ),
                     const SizedBox(height: 10),
                     _field(_title, 'Title (optional)'),
                     const SizedBox(height: 10),
