@@ -305,7 +305,7 @@ class DirectTransferManager {
         }
         final running = next.running;
         if (running == null) {
-          _activeTransfers = (_activeTransfers - 1).clamp(0, maxConcurrentTransfers);
+          _activeTransfers = (_activeTransfers - 1).clamp(0, maxConcurrentTransfers).toInt();
           next.status = DownloadStatus.failed;
           next.error = 'The transfer could not be started.';
           continue;
