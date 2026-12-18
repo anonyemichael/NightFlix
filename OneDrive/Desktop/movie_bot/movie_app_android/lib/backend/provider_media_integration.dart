@@ -38,6 +38,12 @@ class ProviderMediaSource {
 abstract interface class ProviderMediaAdapter {
   String get providerId;
 
+  /// HTTPS URL for the official API documentation describing this adapter.
+  String get documentationUrl;
+
+  /// Must be true only after the provider's authorization is verified.
+  bool get authorizationConfirmed;
+
   /// Exact HTTPS media hostnames documented by the provider.
   /// Wildcards are not accepted; list each permitted hostname explicitly.
   Set<String> get allowedMediaHosts;
@@ -64,7 +70,14 @@ class ProviderMediaIntegration {
 
   static void registerAdapter(ProviderMediaAdapter adapter) {
     final id = adapter.providerId.trim();
-    if (id.isEmpty || adapter.allowedMediaHosts.isEmpty) {
+    final docs = Uri.tryParse(adapter.documentationUrl.trim());
+    if (id.isEmpty ||
+        adapter.allowedMediaHosts.isEmpty ||
+        !adapter.authorizationConfirmed ||
+        docs == null ||
+        docs.scheme != 'https' ||
+        docs.host.isEmpty ||
+        docs.userInfo.isNotEmpty) {
       throw const ProviderMediaIntegrationException(
         'malformed_response',
         'A provider ID and documented media-host allowlist are required.',
