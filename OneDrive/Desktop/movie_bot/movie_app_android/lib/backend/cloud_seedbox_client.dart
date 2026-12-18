@@ -10,7 +10,6 @@ class CloudSeedboxClient {
 
   final HttpClient _http;
   final Uri? _baseUri;
-  final bool _allowLocalForTests;
   DateTime? _downUntil;
 
   CloudSeedboxClient({
@@ -18,7 +17,6 @@ class CloudSeedboxClient {
     HttpClient? httpClient,
     bool allowLocalForTests = false,
   })  : _http = httpClient ?? HttpClient(),
-        _allowLocalForTests = allowLocalForTests,
         _baseUri = _parseBase(baseUrl ?? _buildUrl, allowLocalForTests);
 
   static Uri? _parseBase(String value, bool allowLocalForTests) {
@@ -33,8 +31,8 @@ class CloudSeedboxClient {
         host.endsWith('.local') || host.endsWith('.internal');
     final address = InternetAddress.tryParse(host);
     final localAddress = address != null &&
-        (address.isLoopback || address.isLinkLocal || address.isAnyLocal ||
-            address.isMulticast ||
+        (address.isLoopback || address.isLinkLocal || address.isMulticast ||
+            address.rawAddress.every((value) => value == 0) ||
             (address.type == InternetAddressType.IPv4 &&
                 (address.rawAddress[0] == 10 ||
                  (address.rawAddress[0] == 172 && address.rawAddress[1] >= 16 && address.rawAddress[1] <= 31) ||
