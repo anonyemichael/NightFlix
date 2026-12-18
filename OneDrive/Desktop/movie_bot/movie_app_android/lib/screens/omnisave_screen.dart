@@ -94,6 +94,8 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
       'title': _title.text.trim(),
       'notes': _notes.text.trim(),
       'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      'deletedAt': null,
       'status': 'saved',
     };
     final next = [entry, ..._links];
@@ -149,7 +151,8 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
     if (result == null || !mounted) return;
     final next = _links.map((item) {
       if (item['id'] != link['id']) return item;
-      return {...item, 'title': result[0], 'notes': result[1]};
+      return {...item, 'title': result[0], 'notes': result[1],
+        'updatedAt': DateTime.now().toUtc().toIso8601String()};
     }).toList();
     if (await _persist(next) && mounted) setState(() => _links = next);
   }
@@ -172,7 +175,10 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
       ),
     );
     if (confirm != true || !mounted) return;
-    final next = _links.where((item) => item['id'] != link['id']).toList();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final next = _links.map((item) => item['id'] == link['id']
+        ? {...item, 'deletedAt': now, 'updatedAt': now}
+        : item).toList();
     if (await _persist(next) && mounted) setState(() => _links = next);
   }
 
@@ -196,6 +202,7 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
   List<Map<String, dynamic>> get _visibleLinks {
     final query = _filter.text.trim().toLowerCase();
     return _links.where((link) {
+      if (link['deletedAt'] != null) return false;
       final matchesQuery = query.isEmpty || [
         link['providerName'], link['providerId'], link['title'],
         link['notes'], link['url'], link['host'], link['status'],
