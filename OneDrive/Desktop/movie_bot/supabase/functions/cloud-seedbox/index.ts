@@ -172,71 +172,13 @@ Deno.serve(async (req: Request) => {
   }
 
   if (req.method === "POST" && (action === "jobs" || action === "create")) {
-    const config = seedboxConfig();
-    if (!config) return json({ error: "seedbox_not_configured" }, 503);
-    const sourceRef = typeof payload.source_ref === "string" ? payload.source_ref.trim() : "";
-    const title = typeof payload.title === "string" ? payload.title.trim().slice(0, 180) : "";
-    const requestId = typeof payload.client_request_id === "string" ? payload.client_request_id : crypto.randomUUID();
-    if (!sourceRef.startsWith("magnet:?") || sourceRef.length > 4096 || !infoHash(sourceRef)) {
-      return json({ error: "invalid_source_ref" }, 400);
-    }
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
-      return json({ error: "invalid_client_request_id" }, 400);
-    }
-    const sourceFingerprint = await fingerprint(sourceRef);
-    const { data: duplicate } = await admin.from("cloud_seedbox_jobs").select("*")
-      .eq("user_id", userId).eq("source_fingerprint", sourceFingerprint)
-      .in("status", ["pending_dispatch", "queued", "preparing", "running", "cancel_requested"])
-      .maybeSingle();
-    if (duplicate) return json({ job: safeJob(duplicate as Record<string, unknown>), duplicate: true });
-
-    const { data: inserted, error: insertError } = await admin.from("cloud_seedbox_jobs")
-      .insert({
-        user_id: userId,
-        client_request_id: requestId,
-        source_fingerprint: sourceFingerprint,
-        source_ref: sourceRef,
-        display_title: title,
-        status: "pending_dispatch",
-      }).select("*").single();
-    if (insertError) {
-      if (insertError.code === "23505") {
-        const { data: existing } = await admin.from("cloud_seedbox_jobs").select("*")
-          .eq("user_id", userId).eq("client_request_id", requestId).maybeSingle();
-        if (existing) return json({ job: safeJob(existing as Record<string, unknown>), duplicate: true });
-      }
-      return json({ error: "job_create_failed" }, 500);
-    }
-
-    try {
-      const remote = await upstream("/api/cloud/enqueue", "POST", {
-        magnet: sourceRef,
-        title,
-      });
-      const status = mapStatus(remote.status);
-      const { data: updated, error: updateError } = await admin.from("cloud_seedbox_jobs")
-        .update({
-          status,
-          remote_job_id: infoHash(sourceRef),
-          progress: status === "completed" ? 100 : Number(remote.progress ?? 0),
-          completed_bytes: Number(remote.completed_bytes ?? remote.file_size ?? 0),
-          total_bytes: Number(remote.total_bytes ?? remote.file_size ?? 0),
-          remote_metadata: {
-            filename: typeof remote.filename === "string" ? remote.filename.slice(0, 180) : null,
-          },
-          updated_at: new Date().toISOString(),
-        }).eq("user_id", userId).eq("id", inserted.id).select("*").single();
-      if (updateError || !updated) return json({ error: "job_update_failed" }, 500);
-      return json({ job: safeJob(updated as Record<string, unknown>) }, 202);
-    } catch {
-      await admin.from("cloud_seedbox_jobs").update({
-        status: "failed",
-        error_code: "seedbox_unavailable",
-        error_message: "The Seedbox could not accept this job. Check its service and authentication configuration.",
-        updated_at: new Date().toISOString(),
-      }).eq("user_id", userId).eq("id", inserted.id);
-      return json({ error: "seedbox_unavailable" }, 502);
-    }
+    // Do not accept arbitrary source locators. Creation stays disabled until
+    // NightFlix can verify the item came from an authorized, non-adult provider
+    // and the Oracle service enforces the shared-secret header.
+    return json({
+      error: "authorized_source_integration_required",
+      message: "Cloud job creation is disabled until an authorized provider adapter and VPS authentication are verified.",
+    }, 501);
   }
 
   if (req.method === "POST" && action === "refresh" && jobId) {
