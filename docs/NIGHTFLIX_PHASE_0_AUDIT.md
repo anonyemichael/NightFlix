@@ -82,6 +82,7 @@
 23. Added a ten-second Android library scan cache with in-flight scan coalescing to avoid recursively walking the download folder on every three-second downloads poll.
 24. Added app-private persistence for direct-download task descriptors, restoration of completed tasks, automatic HTTP range checkpoint recovery after restart, and clean HLS restart where segment checkpoints do not exist. The backend restores these tasks asynchronously after binding its local API.
 25. Added retry of failed HLS tasks after restoration, revalidation of the source host before retry, cancellation wait/cleanup, and `.partial` renaming so interrupted HLS output is not misclassified as a completed library video.
+26. Removed `TMDB_API_KEY` from Android build-time Dart defines so it is not embedded in the APK. Android currently uses its Cinemeta fallback; a server-side metadata proxy is still required to restore TMDB-powered Android search/details without exposing the key.
 
 ## 5. Provider boundary
 
