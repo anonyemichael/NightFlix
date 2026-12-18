@@ -160,7 +160,7 @@ Implementation is in progress on the isolated working branch.
   - Redirects are not followed.
   - Returns only title, description, and a safe HTTPS poster URL.
 - Added matching `GET /api/providers/metadata?url=...` routes to the desktop FastAPI backend and Android loopback backend.
-- Added a desktop OmniSave metadata-preview action. It can prefill an empty title; the user-submitted URL remains unchanged.
+- Added matching metadata-preview actions to desktop and Android OmniSave. Either can prefill an empty title; the user-submitted URL remains unchanged.
 - Aligned desktop and Android OmniSave URL canonicalization for default HTTP/HTTPS ports and URL fragments.
 - Desktop saved-link edits now refresh `updatedAt`, matching the Android record contract.
 - Added Python and Dart unit tests for metadata parsing, host allowlisting, robots rules, unsafe URL rejection, external-provider capability boundaries, URL canonicalization, and edit timestamps.
