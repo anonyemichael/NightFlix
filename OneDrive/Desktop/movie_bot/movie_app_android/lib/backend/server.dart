@@ -38,13 +38,15 @@ class LocalBackend {
   LocalBackend({required this.onPlayNative});
 
   Future<void> start() async {
-    try {
-      final settings = await Sandbox.settings();
-      await directTransfers.restore(downloadDirectory: '${settings['downloadDir']}');
-    } catch (_) {
-      // The local API must still start if optional transfer restoration fails.
-    }
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port, shared: true);
+    unawaited(() async {
+      try {
+        final settings = await Sandbox.settings();
+        await directTransfers.restore(downloadDirectory: '${settings['downloadDir']}');
+      } catch (_) {
+        // The local API must still run if optional transfer restoration fails.
+      }
+    }());
     _server!.listen((req) => _handle(req).catchError((Object e) => _safeError(req, e)));
     // Streams nobody has read from in 10 minutes are dropped from the sandbox
     _janitor = Timer.periodic(const Duration(minutes: 1), (_) {
