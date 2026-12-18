@@ -60,12 +60,24 @@ void main() {
       name: 'Blocked',
       downloadDirectory: tempDir.path,
     );
+    final privateLan = await manager.start(
+      url: 'http://192.168.1.20/video.mp4',
+      name: 'Blocked',
+      downloadDirectory: tempDir.path,
+    );
+    final ipv6Loopback = await manager.start(
+      url: 'http://[::1]/video.mp4',
+      name: 'Blocked',
+      downloadDirectory: tempDir.path,
+    );
     final credentialed = await manager.start(
       url: 'https://user:secret@example.com/video.mp4',
       name: 'Blocked',
       downloadDirectory: tempDir.path,
     );
     expect(loopback['status'], 'error');
+    expect(privateLan['status'], 'error');
+    expect(ipv6Loopback['status'], 'error');
     expect(credentialed['status'], 'error');
     expect(manager.list(), isEmpty);
   });
