@@ -97,6 +97,7 @@ class MainActivity : FlutterActivity() {
                                 (a("headers") as? Map<String, String>) ?: emptyMap())
                         }
                         "httpList" -> TorrentSandbox.httpList()
+                        "exportFile" -> TorrentSandbox.exportFile(a("path") as String, a("name") as? String ?: "")
                         "httpRemove" -> { TorrentSandbox.httpRemove((a("id") as Number).toLong()); true }
                         "openDownloads" -> {
                             runOnUiThread {
