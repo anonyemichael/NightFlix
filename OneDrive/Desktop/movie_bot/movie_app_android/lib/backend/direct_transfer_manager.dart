@@ -330,7 +330,7 @@ class DirectTransferManager {
     task.hlsEngine?.cancel();
     try { await task.running; } catch (_) {}
     if (deleteFile) {
-      for (final f in [task.target, File('${task.target.path}.download-part'), File('${task.target.path}.checkpoint.json')]) {
+      for (final f in [task.target, File('${task.target.path}.partial'), File('${task.target.path}.download-part'), File('${task.target.path}.checkpoint.json')]) {
         if (await f.exists()) await f.delete();
       }
     } else if (Uri.parse(task.url).path.toLowerCase().endsWith('.m3u8') && task.status != DownloadStatus.completed &&
