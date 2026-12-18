@@ -1,0 +1,77 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:movie_app_android/backend/direct_transfer_manager.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late HttpServer server;
+  late Directory tempDir;
+  var segmentRequests = 0;
+  final segment = Uint8List.fromList(List<int>.generate(4096, (i) => i % 251));
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('nightflix_direct_retry_');
+    segmentRequests = 0;
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      if (request.uri.path == '/movie.m3u8') {
+        request.response.headers.contentType = ContentType.text;
+        request.response.write('#EXTM3U\n#EXTINF:4.0,\nsegment.ts\n#EXT-X-ENDLIST\n');
+      } else if (request.uri.path == '/segment.ts') {
+        segmentRequests++;
+        if (segmentRequests <= 3) {
+          request.response.statusCode = HttpStatus.serviceUnavailable;
+        } else {
+          request.response.add(segment);
+        }
+      } else {
+        request.response.statusCode = HttpStatus.notFound;
+      }
+      await request.response.close();
+    });
+  });
+
+  tearDown(() async {
+    await server.close(force: true);
+    if (await tempDir.exists()) await tempDir.delete(recursive: true);
+  });
+
+  Future<Map<String, dynamic>> waitForStatus(
+    DirectTransferManager manager,
+    String gid,
+    Set<String> expected,
+  ) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    while (DateTime.now().isBefore(deadline)) {
+      final item = manager.item(gid);
+      if (item != null && expected.contains(item['status'])) return item;
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    fail('Timed out waiting for ${expected.join(', ')}; last item: ${manager.item(gid)}');
+  }
+
+  test('failed HLS transfer retries by restarting and completes the output', () async {
+    final manager = DirectTransferManager();
+    final started = await manager.start(
+      url: 'http://127.0.0.1:${server.port}/movie.m3u8',
+      name: 'Example',
+      downloadDirectory: tempDir.path,
+    );
+    expect(started['status'], 'success');
+    final gid = started['gid'] as String;
+
+    final failed = await waitForStatus(manager, gid, {'error'});
+    expect(failed['error'], isNotEmpty);
+    expect(segmentRequests, 3);
+
+    await manager.resume(gid);
+    final complete = await waitForStatus(manager, gid, {'complete'});
+    final output = File(complete['file_path'] as String);
+    expect(await output.readAsBytes(), segment);
+
+    await manager.cancel(gid, deleteFile: true);
+  });
+}
