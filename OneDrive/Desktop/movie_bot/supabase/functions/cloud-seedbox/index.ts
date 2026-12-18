@@ -131,7 +131,11 @@ Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   const segments = url.pathname.split("/").filter(Boolean);
   const action = segments.at(-1) ?? "health";
-  const jobId = segments.length >= 3 && segments.at(-2) === "jobs"\n    ? segments.at(-1)!\n    : segments.length >= 4 && segments.at(-3) === "jobs"\n      ? segments.at(-2)!\n      : null;
+  const jobId = segments.length >= 3 && segments.at(-2) === "jobs"
+    ? segments.at(-1)!
+    : segments.length >= 4 && segments.at(-3) === "jobs"
+      ? segments.at(-2)!
+      : null;
 
   if (req.method === "GET" && action === "health") {
     return json({ status: "ok", seedboxConfigured: seedboxConfig() !== null });
