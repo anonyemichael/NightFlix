@@ -222,7 +222,8 @@ class LocalBackend {
         }
         if (selected == null) return _json(req, {'status': 'error', 'message': 'Completed video not found'}, status: 404);
         try {
-          return _json(req, await Sandbox.exportFile(selected.path, str(p['name']).isEmpty ? selected.uri.pathSegments.last : str(p['name'])));
+          final requestedName = p['name']?.toString() ?? '';
+          return _json(req, await Sandbox.exportFile(selected.path, requestedName.isEmpty ? selected.uri.pathSegments.last : requestedName));
         } on PlatformException catch (e) {
           return _json(req, {'status': 'error', 'message': e.message ?? 'Export failed'}, status: 400);
         } on Exception catch (e) {
