@@ -76,7 +76,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     }));
     _subs.add(_player.stream.error.listen((e) {
       if (_isCodecFailure(e) && !_softwareFallbackAttempted) {
-        _retryWithSoftwareDecoder(e);
+        _retryWithSoftwareDecoder();
         return;
       }
       _startupTimer?.cancel();
@@ -105,7 +105,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     return value.contains('codec') || value.contains('decoder');
   }
 
-  Future<void> _retryWithSoftwareDecoder(String originalError) async {
+  Future<void> _retryWithSoftwareDecoder() async {
     if (!mounted || _softwareFallbackAttempted) return;
     _softwareFallbackAttempted = true;
     final attempt = ++_openAttempt;
@@ -189,7 +189,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       if (!mounted || attempt != _openAttempt) return;
       final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
       if (_isCodecFailure(detail) && !_softwareFallbackAttempted) {
-        await _retryWithSoftwareDecoder(detail);
+        await _retryWithSoftwareDecoder();
         return;
       }
       setState(() {
