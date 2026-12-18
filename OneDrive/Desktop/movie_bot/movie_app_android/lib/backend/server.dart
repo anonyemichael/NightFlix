@@ -233,7 +233,9 @@ class LocalBackend {
         }
         try {
           final requestedName = p['name']?.toString() ?? '';
-          return _json(req, await Sandbox.exportFile(selected.path, requestedName.isEmpty ? selected.uri.pathSegments.last : requestedName));
+          final exported = await Sandbox.exportFile(selected.path, requestedName.isEmpty ? selected.uri.pathSegments.last : requestedName);
+          await _json(req, exported);
+          return;
         } on PlatformException catch (e) {
           return _json(req, {'status': 'error', 'message': e.message ?? 'Export failed'}, status: 400);
         } on Exception catch (e) {
