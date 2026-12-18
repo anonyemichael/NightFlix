@@ -9,6 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 import re
+import socket
 
 from provider_registry import identify_provider, get_provider
 
@@ -90,6 +91,8 @@ def _robots_allows(opener, page_url, host):
         if exc.code == 404:
             return True
         return False
+    except (TimeoutError, socket.timeout) as exc:
+        raise ProviderMetadataError("timeout", "The provider robots policy request timed out.", 504) from exc
     except Exception:
         return False
 
@@ -157,7 +160,11 @@ def fetch_provider_metadata(url):
             raise ProviderMetadataError("unsupported", "Provider redirects are not followed by metadata lookup.", 400) from exc
         raise ProviderMetadataError("unavailable", f"Provider returned HTTP {exc.code}.", 502) from exc
     except URLError as exc:
+        if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+            raise ProviderMetadataError("timeout", "The provider page request timed out.", 504) from exc
         raise ProviderMetadataError("unavailable", "The provider page could not be reached.", 502) from exc
+    except (TimeoutError, socket.timeout) as exc:
+        raise ProviderMetadataError("timeout", "The provider page request timed out.", 504) from exc
     except ProviderMetadataError:
         raise
     except Exception as exc:
