@@ -86,7 +86,7 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
       return;
     }
     final normalized = recognized['normalizedUrl'] as String;
-    if (_links.any((link) => link['normalizedUrl'] == normalized)) {
+    if (_links.any((link) => link['deletedAt'] == null && link['normalizedUrl'] == normalized)) {
       setState(() => _validation = 'This link is already in OmniSave.');
       return;
     }
