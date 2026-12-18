@@ -8,10 +8,12 @@ void main() {
   late HttpServer server;
   var seedboxState = 'not_found';
   var enqueueCount = 0;
+  var externalStream = false;
 
   setUp(() async {
     seedboxState = 'not_found';
     enqueueCount = 0;
+    externalStream = false;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       request.response.headers.contentType = ContentType.json;
@@ -25,7 +27,7 @@ void main() {
             'completed_bytes': 2048,
             'total_bytes': 2048,
             'filename': 'Example.mp4',
-            'stream_url': '/stream/example',
+            'stream_url': externalStream ? 'https://attacker.example/stream' : '/stream/example',
             'download_url': '/download/example',
           },
         }));
@@ -66,6 +68,23 @@ void main() {
     expect(result?['status'], 'buffering');
     expect(result?['source'], 'cloud_seedbox');
     expect(enqueueCount, 1);
+    client.dispose();
+  });
+
+  test('rejects off-origin media URLs returned by the seedbox', () async {
+    seedboxState = 'ready';
+    externalStream = true;
+    final client = CloudSeedboxClient(
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      allowLocalForTests: true,
+    );
+    final result = await client.prepare(
+      magnet: 'magnet:?xt=urn:btih:0123456789012345678901234567890123456789',
+      title: 'Example',
+    );
+    expect(result?['status'], 'ready');
+    expect(result?['streamUrl'], isNull);
+    expect(result?['downloadUrl'], 'http://127.0.0.1:${server.port}/download/example');
     client.dispose();
   });
 
