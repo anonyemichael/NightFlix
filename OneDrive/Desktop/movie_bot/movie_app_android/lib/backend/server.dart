@@ -500,6 +500,7 @@ class LocalBackend {
         await Sandbox.remove('${j['hash']}'); // files stay in the library
       }
     }
+    _invalidateLibraryCache();
     return {'status': 'success'};
   }
 
