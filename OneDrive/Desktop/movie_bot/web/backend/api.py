@@ -45,7 +45,8 @@ app.include_router(provider_registry_router)
 
 
 @app.get("/api/providers/metadata")
-async def provider_metadata_endpoint(url: str):
+async def provider_metadata_endpoint(request: Request, url: str):
+    _require_local_saved_links_client(request)
     try:
         return await run_in_threadpool(fetch_provider_metadata, url)
     except ProviderMetadataError as exc:
