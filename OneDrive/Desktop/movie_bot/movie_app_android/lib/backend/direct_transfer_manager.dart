@@ -104,8 +104,13 @@ class DirectTransferManager {
         task.status = DownloadStatus.failed;
         task.error = record['error']?.toString() ?? 'Download failed before the app closed';
       } else if (savedStatus == DownloadStatus.paused.name) {
-        task.status = DownloadStatus.paused;
-        if (!isHls && await _hostIsPublic(uri.host)) _prepareHttp(task);
+        if (!isHls && await _hostIsPublic(uri.host)) {
+          task.status = DownloadStatus.paused;
+          _prepareHttp(task);
+        } else {
+          task.status = DownloadStatus.failed;
+          task.error = 'This HLS transfer cannot resume from a paused state; retry it to restart.';
+        }
       } else if (await _hostIsPublic(uri.host)) {
         if (isHls) {
           _startHls(task); // HLS has no segment checkpoint; restart cleanly.
