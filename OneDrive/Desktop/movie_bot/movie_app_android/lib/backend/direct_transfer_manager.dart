@@ -62,15 +62,7 @@ class DirectTransferManager {
     _tasks[id] = task;
 
     if (isHls) {
-      final engine = HlsStreamDownloadEngine();
-      task.hlsEngine = engine;
-      engine.progressStream.listen((progress) {
-        task.hlsProgress = progress;
-        task.status = progress.status;
-      });
-      task.running = engine.download(m3u8Url: uri.toString(), targetFile: target)
-          .then((_) { task.status = DownloadStatus.completed; })
-          .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; });
+      _startHls(task);
     } else {
       final job = DownloadJob(
         id: id, title: safeName, url: uri.toString(), targetFile: target,
@@ -91,6 +83,21 @@ class DirectTransferManager {
     return {'status': 'success', 'gid': id, 'engine': task.engineName, 'play_url': uri.toString()};
   }
 
+  void _startHls(_DirectTask task) {
+    final engine = HlsStreamDownloadEngine();
+    task.hlsEngine = engine;
+    task.hlsProgress = null;
+    task.error = null;
+    task.status = DownloadStatus.probing;
+    engine.progressStream.listen((progress) {
+      task.hlsProgress = progress;
+      task.status = progress.status;
+    });
+    task.running = engine.download(m3u8Url: task.url, targetFile: task.target)
+        .then((_) { task.status = DownloadStatus.completed; })
+        .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; });
+  }
+
   Map<String, dynamic>? item(String id) {
     for (final value in list()) {
       if (value['gid'] == id) return value;
@@ -109,7 +116,18 @@ class DirectTransferManager {
 
   Future<void> resume(String id) async {
     final task = _tasks[id];
-    if (task == null || task.httpEngine == null || task.job == null) return;
+    if (task == null) return;
+    if (task.hlsEngine != null) {
+      // HLS currently has no resumable segment checkpoint. A retry safely
+      // restarts the playlist from the beginning rather than pretending to resume.
+      task.hlsEngine!.cancel();
+      try { await task.running; } catch (_) {}
+      task.hlsEngine!.dispose();
+      if (await task.target.exists()) await task.target.delete();
+      _startHls(task);
+      return;
+    }
+    if (task.httpEngine == null || task.job == null) return;
     task.running = task.httpEngine!.start(task.job!)
         .then((_) { task.status = task.job!.status; })
         .catchError((Object e) { task.error = e.toString(); task.status = DownloadStatus.failed; });
