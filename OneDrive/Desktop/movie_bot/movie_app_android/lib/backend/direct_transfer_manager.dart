@@ -32,13 +32,24 @@ class DirectTransferManager {
   final Map<String, _DirectTask> _tasks = {};
   final bool allowLocalHostsForTests;
   final int maxConcurrentTransfers;
+  final int maxRetries;
+  final Duration retryBaseDelay;
   int _activeTransfers = 0;
   bool _pumpingQueue = false;
 
   DirectTransferManager({
     this.allowLocalHostsForTests = false,
     int maxConcurrentTransfers = 2,
-  }) : maxConcurrentTransfers = maxConcurrentTransfers.clamp(1, 4).toInt();
+    this.maxRetries = 2,
+    this.retryBaseDelay = const Duration(milliseconds: 700),
+  }) : maxConcurrentTransfers = maxConcurrentTransfers.clamp(1, 4).toInt() {
+    if (maxRetries < 0 || maxRetries > 5) {
+      throw ArgumentError.value(maxRetries, 'maxRetries', 'Must be between 0 and 5.');
+    }
+    if (retryBaseDelay <= Duration.zero) {
+      throw ArgumentError.value(retryBaseDelay, 'retryBaseDelay', 'Must be positive.');
+    }
+  }
 
   static const _storageKey = 'nightflix_direct_transfers_v1';
 
@@ -320,27 +331,43 @@ class DirectTransferManager {
     }
   }
 
+  Future<void> _runHttpWithRetry(_DirectTask task, int attempt) async {
+    final job = task.job!;
+    try {
+      await task.httpEngine!.start(job);
+      task.status = job.status;
+      if (task.status == DownloadStatus.completed) {
+        final exists = await task.target.exists();
+        final size = exists ? await task.target.length() : 0;
+        if (!exists || size <= 0 || (job.totalBytes > 0 && size != job.totalBytes)) {
+          task.status = DownloadStatus.failed;
+          task.error = 'The completed file failed its size validation.';
+        }
+      }
+    } catch (error) {
+      if (!_tasks.containsKey(task.id)) return;
+      if (job.status == DownloadStatus.paused || task.status == DownloadStatus.paused) {
+        task.status = DownloadStatus.paused;
+        return;
+      }
+      if (attempt < maxRetries) {
+        task.status = DownloadStatus.retrying;
+        task.error = 'Connection interrupted. Retrying (\${attempt + 1}/\${maxRetries}).';
+        await _persist();
+        await Future<void>.delayed(retryBaseDelay * (1 << attempt));
+        if (!_tasks.containsKey(task.id)) return;
+        await _runHttpWithRetry(task, attempt + 1);
+      } else {
+        task.error = error.toString();
+        task.status = DownloadStatus.failed;
+      }
+    }
+  }
+
   void _startHttp(_DirectTask task) {
     _prepareHttp(task);
-    final job = task.job!;
     task.status = DownloadStatus.probing;
-    task.running = task.httpEngine!.start(job)
-        .then((_) async {
-          task.status = job.status;
-          if (task.status == DownloadStatus.completed) {
-            final exists = await task.target.exists();
-            final size = exists ? await task.target.length() : 0;
-            if (!exists || size <= 0 || (job.totalBytes > 0 && size != job.totalBytes)) {
-              task.status = DownloadStatus.failed;
-              task.error = 'The completed file failed its size validation.';
-            }
-          }
-        })
-        .catchError((Object e) {
-          task.error = e.toString();
-          task.status = DownloadStatus.failed;
-        })
-        .whenComplete(_persist);
+    task.running = _runHttpWithRetry(task, 0).whenComplete(_persist);
   }
 
   void _startHls(_DirectTask task) {
@@ -499,6 +526,7 @@ class DirectTransferManager {
       DownloadStatus.completed => 'complete',
       DownloadStatus.failed => 'error',
       DownloadStatus.paused => 'paused',
+      DownloadStatus.retrying => 'retrying',
       DownloadStatus.probing => 'connecting',
       DownloadStatus.downloading => 'downloading',
       DownloadStatus.idle => 'queued',
