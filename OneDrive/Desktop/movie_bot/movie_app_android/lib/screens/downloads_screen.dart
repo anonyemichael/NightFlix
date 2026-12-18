@@ -460,7 +460,7 @@ class _DownloadCard extends StatelessWidget {
             },
             itemBuilder: (_) => [
               if (failed) const PopupMenuItem(value: 'retry', child: Text('Retry')),
-              if (complete && item['kind'] == 'file')
+              if (complete && ['file', 'direct', 'torrent'].contains(item['kind']))
                 const PopupMenuItem(value: 'export', child: Text('Export to folder')),
               const PopupMenuItem(value: 'remove', child: Text('Remove from list')),
               const PopupMenuItem(value: 'delete', child: Text('Delete file too')),
