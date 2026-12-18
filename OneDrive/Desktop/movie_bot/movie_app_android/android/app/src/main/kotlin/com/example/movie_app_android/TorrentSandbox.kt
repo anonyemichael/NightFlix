@@ -399,13 +399,38 @@ object TorrentSandbox {
     }
 
     // ── Direct (HTTP) downloads go through Android's DownloadManager ──
+    private fun safeDownloadFileName(input: String): String {
+        val cleaned = input
+            .replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trim('.')
+        require(cleaned.isNotBlank() && cleaned != "." && cleaned != "..") { "A valid download filename is required" }
+        return cleaned.take(180)
+    }
+
     fun httpDownload(url: String, fileName: String, headers: Map<String, String>): Long {
+        val uri = Uri.parse(url)
+        require(uri.scheme.equals("https", true) || uri.scheme.equals("http", true)) {
+            "Only HTTP and HTTPS download URLs are supported"
+        }
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null) { "The download URL is invalid" }
+        require(!uri.host.equals("localhost", true) && uri.host != "127.0.0.1" && uri.host != "::1") {
+            "Local device URLs cannot be downloaded"
+        }
+        val safeName = safeDownloadFileName(fileName)
+        headers.forEach { (key, value) ->
+            require(key.matches(Regex("[!#$%&'*+.^_\u0060|~0-9A-Za-z-]{1,80}"))) { "Invalid download header" }
+            require(value.length <= 4096 && !value.contains('\\r') && !value.contains('\\n')) {
+                "Invalid download header value"
+            }
+        }
         val dm = appContext.getSystemService(DownloadManager::class.java)
-        val req = DownloadManager.Request(Uri.parse(url))
-            .setTitle(fileName)
+        val req = DownloadManager.Request(uri)
+            .setTitle(safeName)
             .setDescription("NightFlix")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NightFlix/$fileName")
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NightFlix/$safeName")
             .setAllowedOverMetered(!wifiOnly)
         headers.forEach { (k, v) -> req.addRequestHeader(k, v) }
         val id = dm.enqueue(req)
