@@ -113,7 +113,7 @@ function mapStatus(status: unknown): string {
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204 });
   const authHeader = req.headers.get("Authorization") ?? "";
-  const accessToken = authHeader.replace(/^Bearer\\s+/i, "");
+  const accessToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
   if (!accessToken || accessToken === authHeader) return json({ error: "unauthorized" }, 401);
 
   let userId: string;
