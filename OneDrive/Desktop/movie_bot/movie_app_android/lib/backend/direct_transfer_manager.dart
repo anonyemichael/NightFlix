@@ -333,7 +333,7 @@ class DirectTransferManager {
       for (final f in [task.target, File('${task.target.path}.download-part'), File('${task.target.path}.checkpoint.json')]) {
         if (await f.exists()) await f.delete();
       }
-    } else if (task.hlsEngine != null && task.status != DownloadStatus.completed &&
+    } else if (Uri.parse(task.url).path.toLowerCase().endsWith('.m3u8') && task.status != DownloadStatus.completed &&
         await task.target.exists()) {
       // Keep interrupted HLS output out of the completed library scan.
       final partial = File('${task.target.path}.partial');
