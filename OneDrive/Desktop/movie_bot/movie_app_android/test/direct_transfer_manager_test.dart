@@ -164,6 +164,32 @@ void main() {
     await manager.cancel(second['gid'] as String, deleteFile: true);
   });
 
+  test('restores queued direct jobs after app restart', () async {
+    SharedPreferences.setMockInitialValues({
+      'nightflix_direct_transfers_v1': jsonEncode([
+        {
+          'id': 'hx_queued1',
+          'name': 'Queued.ts',
+          'url': 'http://127.0.0.1:${server.port}/queued.m3u8',
+          'path': '${tempDir.path}/Queued.ts',
+          'engine': 'HLS segment engine',
+          'status': 'idle',
+          'addedAt': DateTime.now().millisecondsSinceEpoch,
+        }
+      ]),
+    });
+    failFirstThreeSegments = false;
+    final manager = DirectTransferManager(
+      allowLocalHostsForTests: true,
+      maxConcurrentTransfers: 1,
+    );
+    await manager.restore(downloadDirectory: tempDir.path);
+    final restored = await waitForStatus(manager, 'hx_queued1', {'complete'});
+    expect(restored['name'], 'Queued.ts');
+    expect(await File(restored['file_path'] as String).exists(), isTrue);
+    await manager.cancel('hx_queued1', deleteFile: true);
+  });
+
   test('restores a completed direct transfer from app-private preferences', () async {
     final file = File('${tempDir.path}/Restored.mp4');
     await file.writeAsBytes(List<int>.generate(2048, (i) => i % 255));
