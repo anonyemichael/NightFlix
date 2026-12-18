@@ -15,6 +15,7 @@ NightFlix has three transfer paths. They remain separate transfer implementation
 - Duplicate active or completed direct URLs reuse the existing job ID instead of creating another destination file.
 - Added completed-file checks before a direct HTTP or HLS task is marked complete. HTTP output must exist, be non-empty and match the probed content length when known; HLS output must exist and be non-empty.
 - Added elapsed-time information to direct-job records.
+- Added configurable HTTP retry/backoff (default: two retries with exponential delay) and a visible retrying state.
 - Queued direct tasks can be paused before a worker is assigned and resumed later.
 - Added tests for URL deduplication and configured concurrency, alongside existing restart, HLS retry, and local-host rejection tests.
 
@@ -37,6 +38,7 @@ NightFlix has three transfer paths. They remain separate transfer implementation
 
 - [x] Queue state is persisted and restored for direct jobs.
 - [x] Direct jobs use bounded concurrency.
+- [x] Transient HTTP failures retry with configurable exponential backoff.
 - [x] Duplicate direct URL submissions are deduplicated.
 - [x] Completed direct files are checked before being shown as complete.
 - [x] HTTP range support and checkpoint resume are implemented in the engine.
