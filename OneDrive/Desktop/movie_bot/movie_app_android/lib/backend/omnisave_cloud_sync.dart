@@ -42,12 +42,21 @@ class OmniSaveCloudSync {
       if (id == null || id.isEmpty) continue;
       final normalized = _normalizeLocal(local);
       final cloud = merged[id];
-      if (cloud == null || _updatedAt(normalized) .isAfter(_updatedAt(cloud))) {
+      if (cloud == null || _updatedAt(normalized).isAfter(_updatedAt(cloud))) {
         merged[id] = normalized;
       }
     }
 
-    final result = merged.values.toList()
+    // De-duplicate the same normalized URL saved on different devices.
+    final byUrl = <String, Map<String, dynamic>>{};
+    for (final item in merged.values) {
+      final key = item['normalizedUrl']?.toString() ?? item['id'].toString();
+      final existing = byUrl[key];
+      if (existing == null || _updatedAt(item).isAfter(_updatedAt(existing))) {
+        byUrl[key] = item;
+      }
+    }
+    final result = byUrl.values.toList()
       ..sort((a, b) => _updatedAt(b).compareTo(_updatedAt(a)));
 
     if (result.isNotEmpty) {
@@ -88,6 +97,7 @@ class OmniSaveCloudSync {
   };
 
   Map<String, dynamic> _toCloud(Map<String, dynamic> row) => {
+    'user_id': client.auth.currentUser!.id,
     'id': row['id'],
     'provider_id': row['providerId'] ?? 'external',
     'provider_name': row['providerName'] ?? 'External link',
