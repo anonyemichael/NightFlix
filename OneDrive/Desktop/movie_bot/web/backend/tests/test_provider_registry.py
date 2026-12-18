@@ -30,6 +30,7 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertTrue(capability_enabled("netnaija", "open_external"))
         self.assertTrue(capability_enabled("netnaija", "page_metadata"))
         self.assertFalse(capability_enabled("netnaija", "playback_handoff"))
+        self.assertFalse(capability_enabled("external", "page_metadata"))
 
     def test_host_recognition_uses_domain_boundaries_and_normalizes_case(self):
         self.assertEqual(identify_provider("www.hianime123.me"), ("hianime", "HiAnime"))
