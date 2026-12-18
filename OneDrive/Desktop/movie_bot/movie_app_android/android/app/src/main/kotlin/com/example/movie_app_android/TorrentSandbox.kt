@@ -364,7 +364,8 @@ object TorrentSandbox {
         }
         val tree = exportTreeUri()
             ?: throw IllegalStateException("Choose an export folder in Settings first")
-        val safeName = safeDownloadFileName(displayName.ifBlank { source.name })
+        val requestedName = safeDownloadFileName(displayName.ifBlank { source.name })
+        val safeName = if (VIDEO.containsMatchIn(requestedName)) requestedName else "$requestedName.${source.extension.lowercase()}"
         val ext = safeName.substringAfterLast('.', "").lowercase()
         val mime = when (ext) {
             "mkv" -> "video/x-matroska"
