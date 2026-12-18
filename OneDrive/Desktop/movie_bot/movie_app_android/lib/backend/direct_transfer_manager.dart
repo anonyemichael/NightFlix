@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:movie_download_engine/movie_download_engine.dart';
 
@@ -9,7 +12,7 @@ class _DirectTask {
   final String url;
   final File target;
   final String engineName;
-  final DateTime addedAt = DateTime.now();
+  final DateTime addedAt;
   HttpRangeDownloadEngine? httpEngine;
   HlsStreamDownloadEngine? hlsEngine;
   DownloadJob? job;
@@ -19,7 +22,7 @@ class _DirectTask {
   String? error;
   Future<void>? running;
 
-  _DirectTask({required this.id, required this.name, required this.url, required this.target, required this.engineName});
+  _DirectTask({required this.id, required this.name, required this.url, required this.target, required this.engineName, DateTime? addedAt}) : addedAt = addedAt ?? DateTime.now();
 }
 
 /// Coordinates the existing HTTP range and HLS download engines for direct,
@@ -29,6 +32,94 @@ class DirectTransferManager {
   final bool allowLocalHostsForTests;
 
   DirectTransferManager({this.allowLocalHostsForTests = false});
+
+  static const _storageKey = 'nightflix_direct_transfers_v1';
+
+  Future<void> _persist() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final records = _tasks.values.map((task) => {
+        'id': task.id,
+        'name': task.name,
+        'url': task.url,
+        'path': task.target.path,
+        'engine': task.engineName,
+        'status': task.status.name,
+        'error': task.error,
+        'addedAt': task.addedAt.millisecondsSinceEpoch,
+      }).toList();
+      await prefs.setString(_storageKey, jsonEncode(records));
+    } catch (_) {
+      // Persistence failure must not interrupt an active transfer.
+    }
+  }
+
+  Future<void> restore({required String downloadDirectory}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw == null || raw.isEmpty) return;
+    final root = Directory(downloadDirectory).absolute;
+    final records = <dynamic>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) records.addAll(decoded);
+    } catch (_) {
+      await prefs.remove(_storageKey);
+      return;
+    }
+
+    for (final record in records) {
+      if (record is! Map) continue;
+      final id = record['id']?.toString() ?? '';
+      final url = record['url']?.toString() ?? '';
+      final name = record['name']?.toString() ?? '';
+      final path = record['path']?.toString() ?? '';
+      if (!RegExp(r'^hx_[0-9a-f]+$').hasMatch(id) || name.isEmpty || path.isEmpty) continue;
+      final target = File(path).absolute;
+      final rootPath = root.path.endsWith(Platform.pathSeparator)
+          ? root.path
+          : '${root.path}${Platform.pathSeparator}';
+      if (!target.path.startsWith(rootPath)) continue;
+      final uri = Uri.tryParse(url);
+      if (uri == null || !{'http', 'https'}.contains(uri.scheme) ||
+          uri.host.isEmpty || uri.userInfo.isNotEmpty) continue;
+
+      final isHls = uri.path.toLowerCase().endsWith('.m3u8');
+      final task = _DirectTask(
+        id: id,
+        name: name,
+        url: uri.toString(),
+        target: target,
+        engineName: isHls ? 'HLS segment engine' : 'HTTP range engine',
+        addedAt: DateTime.fromMillisecondsSinceEpoch(
+          (record['addedAt'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+      _tasks[id] = task;
+      final savedStatus = record['status']?.toString();
+      if (savedStatus == DownloadStatus.completed.name && await target.exists()) {
+        task.status = DownloadStatus.completed;
+      } else if (savedStatus == DownloadStatus.failed.name) {
+        task.status = DownloadStatus.failed;
+        task.error = record['error']?.toString() ?? 'Download failed before the app closed';
+      } else if (savedStatus == DownloadStatus.paused.name) {
+        task.status = DownloadStatus.paused;
+        if (!isHls && await _hostIsPublic(uri.host)) _startHttp(task);
+      } else if (await _hostIsPublic(uri.host)) {
+        if (isHls) {
+          _startHls(task); // HLS has no segment checkpoint; restart cleanly.
+        } else {
+          _startHttp(task); // HTTP range engine restores its checkpoint.
+        }
+      } else {
+        task.status = DownloadStatus.failed;
+        task.error = 'The source host is no longer publicly reachable';
+      }
+    }
+    await _persist();
+  }
+
+  Future<void> persist() => _persist();
 
   bool _isPrivateAddress(InternetAddress address) {
     final b = address.rawAddress;
