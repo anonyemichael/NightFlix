@@ -80,7 +80,7 @@ The submitted URL is stored separately from the provider homepage. Current imple
 
 ## 6. Verification
 
-The latest run before the current changes passed Python backend tests and the desktop production build. Android and download-engine jobs are being re-run after the OmniSave test correction. Earlier runs exposed a widget-test viewport assumption; the test now scrolls to the record before asserting visibility. The latest Cloud Seedbox configuration hardening is committed after that run and still needs CI confirmation.
+The GitHub Actions run for commit `af187472` passed all four jobs: Python backend tests, Android static analysis and Flutter tests (12 passed), download-engine tests, and desktop production build. The subsequent loopback-boundary test change has passed Python backend tests; Android, download-engine and desktop checks for that newest commit are still running. Earlier runs exposed a widget-test viewport assumption; the corrected test now scrolls to the record before asserting visibility.
 
 No APK was built. No merge or GitHub release was performed.
 
