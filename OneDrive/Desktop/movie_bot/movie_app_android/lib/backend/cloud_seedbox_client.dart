@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Authenticated client for the NightFlix Cloud Seedbox Edge Function.
@@ -26,27 +24,6 @@ class CloudSeedboxClient {
 
   Future<CloudSeedboxJob> getJob(String jobId) async {
     final data = await _invoke({'action': 'get', 'job_id': jobId});
-    return CloudSeedboxJob.fromJson(_jobMap(data));
-  }
-
-  /// Submits a source locator to the authenticated server-side adapter.
-  ///
-  /// The current Oracle endpoint must be configured to validate the
-  /// X-NightFlix-Token header before this request can be enabled in production.
-  Future<CloudSeedboxJob> createJob({
-    required String sourceRef,
-    required String title,
-    String? clientRequestId,
-  }) async {
-    if (!sourceRef.startsWith('magnet:?')) {
-      throw ArgumentError.value(sourceRef, 'sourceRef', 'Expected a supported magnet URI.');
-    }
-    final data = await _invoke({
-      'action': 'create',
-      'source_ref': sourceRef,
-      'title': title,
-      'client_request_id': clientRequestId ?? _newUuid(),
-    });
     return CloudSeedboxJob.fromJson(_jobMap(data));
   }
 
@@ -90,14 +67,7 @@ class CloudSeedboxClient {
     return Map<String, dynamic>.from(job);
   }
 
-  String _newUuid() {
-    final random = Random.secure();
-    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
-  }
+
 }
 
 class CloudSeedboxJob {
