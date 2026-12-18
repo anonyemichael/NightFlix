@@ -80,6 +80,7 @@
 21. Added an Android Cloud Seedbox client using the existing `/api/cloud/status` and `/api/cloud/enqueue` contract, with HTTPS-only endpoint configuration, health reporting, same-origin stream URL checks, circuit-breaker fallback and stalled-job fallback to local torrent streaming. The build workflow now accepts the optional `CLOUD_SEEDBOX_URL` secret.
 22. Hardened player progress persistence so a newer position arriving during an active preference write is queued and flushed; completed playback clears progress without later writes recreating it.
 23. Added a ten-second Android library scan cache with in-flight scan coalescing to avoid recursively walking the download folder on every three-second downloads poll.
+24. Added app-private persistence for direct-download task descriptors, restoration of completed tasks, automatic HTTP range checkpoint recovery after restart, and clean HLS restart where segment checkpoints do not exist. The backend restores these tasks asynchronously after binding its local API.
 
 ## 5. Provider boundary
 
@@ -101,7 +102,7 @@ No APK was built. No merge or GitHub release was performed.
 2. Finish Phase 2: add only documented and authorized provider adapters; keep unverified capabilities disabled.
 3. Add the live `CLOUD_SEEDBOX_URL` GitHub Actions secret and verify the Android cloud queue/stream lifecycle against the current VPS; audit the desktop seedbox's auth/ownership and job lifecycle.
 4. Verify the new Android SAF export workflow on physical Android; changing the active download directory through SAF remains separate because libtorrent requires a filesystem path.
-5. Finish player lifecycle and episode-progress regression tests; add process-restart tests for torrent and direct-download recovery, and validate HLS restart semantics.
+5. Finish player lifecycle and episode-progress regression tests; validate active HTTP checkpoint recovery and torrent recovery across physical app-process restarts. Completed direct-task restoration and HLS restart semantics now have automated coverage.
 6. Verify TMDB secret injection without printing or exposing the secret.
 7. Complete discovery/library parity, performance, security and manual device tests.
 8. Build an APK only after explicit owner authorization.
