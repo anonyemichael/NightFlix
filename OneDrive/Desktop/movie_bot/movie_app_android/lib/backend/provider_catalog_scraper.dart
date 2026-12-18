@@ -39,6 +39,12 @@ class ProviderCatalogScraper {
     return uri;
   }
 
+  static bool _sameProviderHttps(Uri target, Uri page) =>
+      target.scheme == 'https' &&
+      target.host == page.host &&
+      target.port == 443 &&
+      target.userInfo.isEmpty;
+
   static Map<String, String> _attrs(String tag) {
     final result = <String, String>{};
     final pattern = RegExp(
@@ -119,6 +125,11 @@ class ProviderCatalogScraper {
       await res.drain<void>();
       throw HttpException('Provider returned HTTP $status');
     }
+    final mime = res.headers.contentType?.mimeType.toLowerCase();
+    if (mime != 'text/html' && mime != 'application/xhtml+xml') {
+      await res.drain<void>();
+      throw const HttpException('Provider response is not an HTML page');
+    }
     final bytes = await _read(res, _maxBytes);
     return utf8.decode(bytes, allowMalformed: true);
   }
@@ -156,9 +167,7 @@ class ProviderCatalogScraper {
         final href = attrs['href'];
         if (href == null || href.isEmpty) continue;
         final target = page.resolve(href);
-        if (target.scheme != 'https' ||
-            target.host != page.host ||
-            target.userInfo.isNotEmpty ||
+        if (!_sameProviderHttps(target, page) ||
             target.path == page.path ||
             !seen.add(target.toString())) continue;
 
@@ -169,7 +178,7 @@ class ProviderCatalogScraper {
         String? imageUrl;
         if (imageRaw != null && imageRaw.isNotEmpty) {
           final image = page.resolve(imageRaw);
-          if (image.scheme == 'https' && image.host == page.host) imageUrl = image.toString();
+          if (_sameProviderHttps(image, page)) imageUrl = image.toString();
         }
         cards.add({
           'providerId': providerForHost(page.host),
