@@ -55,6 +55,10 @@ void main() {
         rightsConfirmed: true,
       );
       expect(source.uri.toString(), 'https://cdn.example/sample.mp4');
+      expect(
+        () => ProviderMediaIntegration.validateHandoff(source),
+        returnsNormally,
+      );
     });
 
     test('rejects a resolved source outside the documented media-host allowlist', () async {
