@@ -29,7 +29,7 @@ class OmniSaveProvider {
       'providerName': provider['displayName'],
       'providerHomepage': provider['homepageUrl'] ?? '',
       'host': host,
-      'url': uri.toString(),
+      'url': raw,
       'status': 'saved',
       'normalizedUrl': normalized,
     };
