@@ -12,12 +12,13 @@ class NativePlayerPage extends StatefulWidget {
   final String url;
   final String title;
   final String? subtitle;
+  final String? progressId;
 
-  const NativePlayerPage({super.key, required this.url, required this.title, this.subtitle});
+  const NativePlayerPage({super.key, required this.url, required this.title, this.subtitle, this.progressId});
 
-  static Future<void> open(BuildContext context, {required String url, required String title, String? subtitle}) {
+  static Future<void> open(BuildContext context, {required String url, required String title, String? subtitle, String? progressId}) {
     return Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => NativePlayerPage(url: url, title: title, subtitle: subtitle),
+      builder: (_) => NativePlayerPage(url: url, title: title, subtitle: subtitle, progressId: progressId),
     ));
   }
 
@@ -205,9 +206,20 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     return hash;
   }
 
-  String get _progressKey {
+  String get _legacyProgressKey {
     final safeTitle = widget.title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
     return 'nightflix_progress_${safeTitle}_${_stableUrlHash(widget.url).toRadixString(36)}';
+  }
+
+  String get _progressKey {
+    final explicit = widget.progressId?.trim();
+    final normalizedTitle = widget.title.trim().toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
+    final identity = explicit?.isNotEmpty == true
+        ? explicit!
+        : normalizedTitle.isNotEmpty
+            ? normalizedTitle
+            : widget.url;
+    return 'nightflix_progress_v2_${_stableUrlHash(identity).toRadixString(36)}';
   }
 
   Future<void> _saveProgress(Duration position) async {
@@ -243,6 +255,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_progressKey);
+      await prefs.remove(_legacyProgressKey);
       _lastSavedPosition = Duration.zero;
     } catch (_) {
       // Resume-state cleanup must never interrupt playback.
@@ -254,7 +267,15 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   Future<void> _offerResume() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final seconds = prefs.getInt(_progressKey) ?? 0;
+      var seconds = prefs.getInt(_progressKey);
+      if (seconds == null) {
+        seconds = prefs.getInt(_legacyProgressKey);
+        if (seconds != null) {
+          await prefs.setInt(_progressKey, seconds);
+          await prefs.remove(_legacyProgressKey);
+        }
+      }
+      seconds ??= 0;
       if (!mounted || seconds < 30) return;
       final saved = Duration(seconds: seconds);
       final duration = _player.state.duration;
