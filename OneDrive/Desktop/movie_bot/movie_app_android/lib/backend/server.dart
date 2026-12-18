@@ -9,6 +9,7 @@ import 'direct_transfer_manager.dart';
 import 'sandbox.dart';
 import 'sources.dart';
 import 'provider_registry.dart';
+import 'provider_metadata.dart';
 
 typedef PlayCallback = void Function(String url, String title);
 
@@ -115,6 +116,17 @@ class LocalBackend {
     if (path.startsWith('/api/stream_file/')) return _streamFile(req, Uri.decodeComponent(path.substring('/api/stream_file/'.length)));
     if (path == '/api/providers' && req.method == 'GET') {
       return _json(req, ProviderRegistry.response());
+    }
+    if (path == '/api/providers/metadata' && req.method == 'GET') {
+      try {
+        final result = await ProviderMetadataService.fetch(p['url']?.toString() ?? '');
+        return _json(req, result);
+      } on ProviderMetadataException catch (error) {
+        return _json(req, {
+          'status': 'error',
+          'detail': {'code': error.code, 'message': error.message},
+        }, status: error.statusCode);
+      }
     }
     if (path == '/api/trending') {
       return _json(req, await sources.tmdbTrending(
