@@ -54,7 +54,7 @@ void main() {
   }
 
   test('failed HLS transfer retries by restarting and completes the output', () async {
-    final manager = DirectTransferManager();
+    final manager = DirectTransferManager(allowLocalHostsForTests: true);
     final started = await manager.start(
       url: 'http://127.0.0.1:${server.port}/movie.m3u8',
       name: 'Example',
