@@ -162,7 +162,10 @@ class Sources {
 
   // Never embed the TMDB credential in the Android bundle. Until a remote
   // server-side metadata proxy is configured, Android uses the Cinemeta fallback.
-  static const String _tmdbApiKey = '';
+  // TMDB's client API key is supplied by the build environment. Mobile
+  // clients cannot keep a bundled API key secret; restrict/monitor the key
+  // in TMDB settings and never use a privileged server token here.
+  static const String _tmdbApiKey = String.fromEnvironment('TMDB_API_KEY');
   bool get tmdbConfigured => _tmdbApiKey.trim().isNotEmpty;
   static const String _tmdbImageBase = 'https://image.tmdb.org/t/p/';
 
