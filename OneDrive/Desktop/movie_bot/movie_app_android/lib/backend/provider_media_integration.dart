@@ -47,6 +47,72 @@ class ProviderMediaIntegrationException implements Exception {
 class ProviderMediaIntegration {
   ProviderMediaIntegration._();
 
+  static final Map<String, ProviderMediaAdapter> _adapters = {};
+
+  /// Registers an adapter backed by an official/documented provider API.
+  /// Registration is explicit; no provider is silently treated as authorised.
+  static void registerAdapter(ProviderMediaAdapter adapter) {
+    final id = adapter.providerId.trim();
+    if (id.isEmpty) {
+      throw const ProviderMediaIntegrationException(
+        'malformed_response',
+        'Provider adapters must have a non-empty ID.',
+      );
+    }
+    _adapters[id] = adapter;
+  }
+
+  static void unregisterAdapter(String providerId) {
+    _adapters.remove(providerId);
+  }
+
+  static List<String> get registeredAdapterIds =>
+      List.unmodifiable(_adapters.keys);
+
+  static Future<List<Map<String, dynamic>>> search(
+    String providerId,
+    String query,
+  ) async {
+    final adapter = _adapters[providerId];
+    if (adapter == null) {
+      throw const ProviderMediaIntegrationException(
+        'unsupported',
+        'No authorised adapter is registered for this provider.',
+      );
+    }
+    if (query.trim().isEmpty) return const [];
+    return adapter.search(query.trim());
+  }
+
+  static Future<ProviderMediaSource> resolve({
+    required String providerId,
+    required Map<String, dynamic> item,
+    required bool rightsConfirmed,
+  }) async {
+    final adapter = _adapters[providerId];
+    if (adapter == null) {
+      throw const ProviderMediaIntegrationException(
+        'unsupported',
+        'No authorised adapter is registered for this provider.',
+      );
+    }
+    final resolved = await adapter.resolve(item);
+    if (resolved.providerId != providerId) {
+      throw const ProviderMediaIntegrationException(
+        'malformed_response',
+        'The provider returned a source for a different provider.',
+      );
+    }
+    return prepareDirectSource(
+      providerId: resolved.providerId,
+      title: resolved.title,
+      mediaUrl: resolved.uri.toString(),
+      rightsConfirmed: rightsConfirmed,
+      mimeType: resolved.mimeType,
+      headers: resolved.headers,
+    );
+  }
+
   /// Converts an explicitly supplied direct endpoint into a NightFlix source.
   /// The confirmation is an explicit user assertion of rights; it is not a
   /// substitute for provider API terms or a licence.
