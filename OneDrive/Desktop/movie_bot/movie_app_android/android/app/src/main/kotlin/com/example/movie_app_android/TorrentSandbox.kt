@@ -333,7 +333,24 @@ object TorrentSandbox {
     fun setExportTreeUri(uri: String) {
         val parsed = Uri.parse(uri)
         require(parsed.scheme == "content") { "A valid Android folder must be selected" }
+        val old = prefs.getString("exportTreeUri", null)?.let(Uri::parse)
+        if (old != null && old != parsed) {
+            runCatching {
+                appContext.contentResolver.releasePersistableUriPermission(
+                    old, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+        }
         prefs.edit().putString("exportTreeUri", uri).apply()
+    }
+
+    private fun exportTreeUri(): Uri? {
+        val uri = prefs.getString("exportTreeUri", null)?.let(Uri::parse) ?: return null
+        val stillGranted = appContext.contentResolver.persistedUriPermissions.any {
+            it.uri == uri && it.isWritePermission
+        }
+        return uri.takeIf { stillGranted }
     }
 
     fun exportFile(sourcePath: String, displayName: String): Map<String, Any?> {
@@ -345,7 +362,7 @@ object TorrentSandbox {
         require(source.length() > 0 && VIDEO.containsMatchIn(source.name)) {
             "The selected item is not a completed video file"
         }
-        val tree = prefs.getString("exportTreeUri", null)?.let(Uri::parse)
+        val tree = exportTreeUri()
             ?: throw IllegalStateException("Choose an export folder in Settings first")
         val safeName = safeDownloadFileName(displayName.ifBlank { source.name })
         val ext = safeName.substringAfterLast('.', "").lowercase()
@@ -379,7 +396,7 @@ object TorrentSandbox {
         "downloadDir" to downloadDir.absolutePath, "defaultDir" to downloadDir.absolutePath,
         "maxConcurrent" to maxConcurrent, "speedLimitKBps" to speedLimitKBps,
         "wifiOnly" to wifiOnly, "onMetered" to onMetered, "canChooseFolder" to false,
-        "exportFolderConfigured" to !prefs.getString("exportTreeUri", null).isNullOrBlank(),
+        "exportFolderConfigured" to (exportTreeUri() != null),
         "streamCacheDir" to streamDir.absolutePath,
     )
 
