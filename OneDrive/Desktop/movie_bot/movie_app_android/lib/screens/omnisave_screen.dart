@@ -2,9 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../backend/omnisave_provider.dart';
+import '../backend/omnisave_cloud_config.dart';
+import '../backend/omnisave_cloud_sync.dart';
 import '../theme.dart';
 
 class OmniSaveScreen extends StatefulWidget {
@@ -110,6 +113,120 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
         _notes.clear();
       }
     });
+  }
+
+  Future<bool> _authenticate(SupabaseClient client) async {
+    final email = TextEditingController();
+    final password = TextEditingController();
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: panelHigh,
+        title: const Text('NightFlix account'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            controller: email,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(labelText: 'Email'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: password,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Password'),
+          ),
+        ]),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'signup'),
+            child: const Text('Create account'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, 'signin'),
+            child: const Text('Sign in'),
+          ),
+        ],
+      ),
+    );
+    final address = email.text.trim();
+    final secret = password.text;
+    email.dispose();
+    password.dispose();
+    if (action == null || address.isEmpty || secret.length < 6) {
+      if (action != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter a valid email and a password of at least 6 characters.')),
+        );
+      }
+      return false;
+    }
+    try {
+      if (action == 'signup') {
+        final response = await client.auth.signUp(email: address, password: secret);
+        if (response.session == null) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Check your email to confirm your NightFlix account, then sign in.')),
+            );
+          }
+          return false;
+        }
+      } else {
+        await client.auth.signInWithPassword(email: address, password: secret);
+      }
+      return client.auth.currentUser != null;
+    } on AuthException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Account error: ${error.message}')),
+        );
+      }
+      return false;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not connect to NightFlix cloud authentication.')),
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _syncCloud() async {
+    if (!OmniSaveCloudConfig.isReady) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cloud sync is waiting for a separate NightFlix Supabase project. Your local links are safe.')),
+      );
+      return;
+    }
+    try {
+      final client = Supabase.instance.client;
+      if (client.auth.currentUser == null && !await _authenticate(client)) return;
+      final merged = await OmniSaveCloudSync(client).sync(_links);
+      if (!await _persist(merged)) return;
+      if (mounted) {
+        setState(() => _links = merged);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('OmniSave synced: ${merged.where((row) => row['deletedAt'] == null).length} active links.')),
+        );
+      }
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Cloud sync is not ready: ${error.message}')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sync failed. Your local OmniSave data remains available.')),
+        );
+      }
+    }
   }
 
   Future<void> _open(Map<String, dynamic> link) async {
@@ -268,6 +385,13 @@ class _OmniSaveScreenState extends State<OmniSaveScreen> {
         backgroundColor: bg,
         surfaceTintColor: Colors.transparent,
         title: const Text('OmniSave', style: TextStyle(fontWeight: FontWeight.w900)),
+        actions: [
+          IconButton(
+            tooltip: 'Sync across devices',
+            onPressed: _syncCloud,
+            icon: const Icon(Icons.cloud_sync_outlined),
+          ),
+        ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
