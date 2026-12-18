@@ -31,7 +31,7 @@ void main() {
           request.response.statusCode = HttpStatus.serviceUnavailable;
         } else {
           final range = request.headers.value(HttpHeaders.rangeHeader);
-          final match = range == null ? null : RegExp(r'^bytes=(\\d+)-(\\d+)
+          final match = range == null ? null : RegExp(r'^bytes=(\d+)-(\d+)
         request.response.headers.contentType = ContentType.text;
         request.response.write('#EXTM3U\n#EXTINF:4.0,\nsegment.ts\n#EXT-X-ENDLIST\n');
       } else if (request.uri.path.endsWith('/segment.ts') || request.uri.path == '/segment.ts') {
