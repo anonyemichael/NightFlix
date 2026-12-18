@@ -1,34 +1,59 @@
 # NightFlix OmniSave — Supabase setup
 
-## Isolation and cost
+## Dedicated project
 
-- Supabase is the only planned cloud provider for OmniSave.
-- Never point NightFlix at the existing unrelated Supabase project.
-- The connected Supabase account currently has only the user's existing project. No new project was created, no project was modified, and no paid resource was provisioned.
-- The SQL in `supabase/omnisave_schema.sql` is a deployment script only. It has not been executed.
+- Project: `NightFlix`
+- Project ref: `omohksrscdnxhdloalbg`
+- Organization: `anonyemichael's Org` (Free plan)
+- Region: `eu-west-1` (Ireland)
+- Project URL: `https://omohksrscdnxhdloalbg.supabase.co`
+- Provisioned on 2026-12-18 at a quoted project cost of $0/month.
+- This is a separate project. Do not use or modify the existing KCM/VitaNet project.
+
+## Database deployment
+
+- Applied migration: `create_omnisave_links`
+- Table: `public.omnisave_links`
+- Primary key: `(user_id, id)`
+- Foreign key: `user_id -> auth.users(id)`
+- RLS is enabled.
+- Four policies restrict SELECT, INSERT, UPDATE, and DELETE to the authenticated owner (`auth.uid() = user_id`).
+- `anon` has no table privileges; authenticated users have only the required CRUD privileges.
+- Verified after deployment: table exists, RLS enabled, all four policies present, migration recorded.
+- No user data was inserted.
 
 ## Client configuration
 
-The Android Flutter app now declares the stable `supabase_flutter: ^2.18.5` dependency and contains `OmniSaveCloudSync`. Supabase initialization must be added only after a dedicated NightFlix project exists. Supply the NightFlix project URL and publishable key at runtime (for example through `--dart-define`); never commit service-role/secret keys.
+The Android Flutter app declares `supabase_flutter: ^2.18.5` and contains `OmniSaveCloudSync`. Supply these compile-time values:
 
-Do not use the unrelated project's URL or publishable key.
+- `NIGHTFLIX_SUPABASE_URL=https://omohksrscdnxhdloalbg.supabase.co`
+- `NIGHTFLIX_SUPABASE_PUBLISHABLE_KEY`: use the project's publishable key from Supabase API Keys.
+
+Example local build flags:
+
+```bash
+flutter run --dart-define=NIGHTFLIX_SUPABASE_URL=https://omohksrscdnxhdloalbg.supabase.co --dart-define=NIGHTFLIX_SUPABASE_PUBLISHABLE_KEY=<publishable-key>
+```
+
+Never use a service-role/secret key in Android, desktop frontend code, Git, or chat. The publishable key is intended for clients, but must always be paired with RLS.
 
 ## Authentication and sync contract
 
 - Cloud sync requires a real Supabase Auth session.
 - Each row is owned by `auth.uid()`; RLS denies access to other users' rows.
 - The sync service merges local and remote rows by ID; the latest `updatedAt` wins.
-- Deletions must be represented as tombstones using `deletedAt`, not physically removed locally, until all devices have synchronized.
-- The UI must hide tombstones but retain them in local storage.
-- Local storage remains the source of truth while offline; cloud sync must never block saving locally.
+- Deletions are represented as tombstones using `deletedAt`, not physically removed locally, until all devices have synchronized.
+- The UI hides tombstones but retains them in local storage.
+- Local storage remains usable while offline; cloud sync must never block saving locally.
 
-## Remaining Phase 1 integration work
+## Remaining Phase 1 verification
 
-1. Add the NightFlix-specific sign-in/sign-up UI and initialize Supabase only when dedicated runtime config is present.
-2. Connect OmniSave create/edit/delete to the sync service and preserve tombstones.
-3. Add conflict, offline/retry, and duplicate-across-device tests.
-4. Provision a separate free NightFlix Supabase project only if the account permits it without charging; otherwise leave the backend ready and wait.
-5. Run Flutter analysis and tests after dependency resolution, then verify with a dedicated project. No APK/release is part of this phase.
+1. Add the project URL and publishable key to the Android build/runtime configuration.
+2. Verify email/password sign-up and sign-in with a test account.
+3. Verify save/edit/delete sync and RLS isolation using two separate test accounts.
+4. Run Flutter analysis and tests after dependency resolution.
+5. Verify offline/retry and cross-device conflict behavior.
+6. No APK/release is part of this phase.
 
 ## Security
 
