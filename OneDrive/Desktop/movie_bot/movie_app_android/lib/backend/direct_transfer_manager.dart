@@ -233,6 +233,7 @@ class DirectTransferManager {
     final task = _DirectTask(
       id: id, name: safeName, url: uri.toString(), target: target,
       engineName: isHls ? 'HLS segment engine' : 'HTTP range engine',
+      headers: headers,
     );
     _tasks[id] = task;
     await _persist();
