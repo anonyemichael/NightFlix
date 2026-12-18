@@ -9,6 +9,8 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertEqual(provider["homepageUrl"], "https://hianime123.me/")
         self.assertIn("save_link", provider["capabilities"])
         self.assertIn("open_external", provider["capabilities"])
+        self.assertTrue(capability_enabled("hianime", "save_link"))
+        self.assertTrue(capability_enabled("hianime", "open_external"))
         self.assertFalse(capability_enabled("hianime", "catalog_search"))
 
     def test_netnaija_uses_canonical_homepage_and_saved_link_capabilities(self):
@@ -16,6 +18,8 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertEqual(provider["homepageUrl"], "https://netnaijafilm.run/")
         self.assertIn("save_link", provider["capabilities"])
         self.assertIn("open_external", provider["capabilities"])
+        self.assertTrue(capability_enabled("netnaija", "save_link"))
+        self.assertTrue(capability_enabled("netnaija", "open_external"))
         self.assertFalse(capability_enabled("netnaija", "playback_handoff"))
 
     def test_host_recognition_uses_domain_not_individual_url_path(self):
