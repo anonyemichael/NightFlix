@@ -67,8 +67,16 @@
 8. Added canonical homepage URLs and active `save_link` / `open_external` capabilities to the provider registry.
 9. Mounted the provider registry router in the desktop FastAPI application.
 10. Fixed Python test discovery/import configuration and added registry/store test suites.
-11. Corrected the Android Cloud Seedbox endpoint to report `not_configured` rather than falsely claiming the service is offline.\n12. Restricted the desktop device-local saved-links API to loopback clients so a hosted backend cannot expose one shared JSON file to remote users.\n13. Added Android player lifecycle handling to save progress on background transitions and pause playback when the app is paused.\n14. Added Android SAF export-folder selection, persisted URI permission, completed-video export guarded to the NightFlix download directory, and Flutter method-channel contract tests.\n15. Hardened Android direct-download URL, filename and request-header validation.\n16. Replaced a timing-sensitive throughput ordering assertion with payload-integrity checks; shared CI runner speed is reported rather than treated as a deterministic guarantee.
-17. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
+11. Corrected the Android Cloud Seedbox endpoint to report `not_configured` rather than falsely claiming the service is offline.
+12. Restricted the desktop device-local saved-links API to loopback clients so a hosted backend cannot expose one shared JSON file to remote users.
+13. Added Android player lifecycle handling to save progress on background transitions and pause playback when the app is paused.
+14. Added Android SAF export-folder selection, persisted URI permission, completed-video export guarded to the NightFlix download directory, and Flutter method-channel contract tests.
+15. Hardened Android direct-download URL, filename and request-header validation.
+16. Added HLS retry behaviour: failed HLS downloads restart from the beginning because this engine does not yet persist per-segment checkpoints; an integration test verifies retry and output integrity.
+17. Hardened Dart direct-transfer URL handling against credentialed URLs and local/private literal hosts, and added collision-safe filenames so new transfers do not overwrite existing library files.
+18. Replaced a timing-sensitive throughput ordering assertion with payload-integrity checks; shared CI runner speed is reported rather than treated as a deterministic guarantee.
+19. Added CI checks for Python backend tests, Android analysis/tests, download-engine tests and desktop frontend build. Removed the duplicate quality workflow.
+20. Added native Kotlin compilation to quality CI without building an APK.
 
 ## 5. Provider boundary
 
