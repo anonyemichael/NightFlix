@@ -39,9 +39,6 @@ class _WrongHostAdapter implements ProviderMediaAdapter {
   String get documentationUrl => 'https://docs.example/provider-api';
 
   @override
-  bool get authorizationConfirmed => true;
-
-  @override
   Set<String> get allowedMediaHosts => {'official.example'};
 
   @override
