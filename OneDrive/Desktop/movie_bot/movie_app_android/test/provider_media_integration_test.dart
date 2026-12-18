@@ -6,6 +6,12 @@ class _FakeAdapter implements ProviderMediaAdapter {
   String get providerId => 'test_catalog';
 
   @override
+  String get documentationUrl => 'https://docs.example/provider-api';
+
+  @override
+  bool get authorizationConfirmed => true;
+
+  @override
   Set<String> get allowedMediaHosts => {'cdn.example'};
 
   @override
@@ -31,6 +37,12 @@ class _WrongHostAdapter implements ProviderMediaAdapter {
   String get providerId => 'test_catalog';
 
   @override
+  String get documentationUrl => 'https://docs.example/provider-api';
+
+  @override
+  bool get authorizationConfirmed => true;
+
+  @override
   Set<String> get allowedMediaHosts => {'official.example'};
 
   @override
@@ -43,6 +55,12 @@ class _WrongHostAdapter implements ProviderMediaAdapter {
         title: 'Sample',
         uri: Uri.parse('https://attacker.example/sample.mp4'),
       );
+}
+
+
+class _UnverifiedAdapter extends _FakeAdapter {
+  @override
+  bool get authorizationConfirmed => false;
 }
 
 void main() {
@@ -108,6 +126,14 @@ void main() {
     test('rejects wildcard and malformed media host allowlists', () {
       expect(
         () => ProviderMediaIntegration.registerAdapter(_MalformedHostAdapter()),
+        throwsA(isA<ProviderMediaIntegrationException>()),
+      );
+    });
+
+
+    test('rejects adapters without confirmed authorization', () {
+      expect(
+        () => ProviderMediaIntegration.registerAdapter(_UnverifiedAdapter()),
         throwsA(isA<ProviderMediaIntegrationException>()),
       );
     });
