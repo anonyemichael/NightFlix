@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:test/test.dart';
 import 'package:movie_app_android/backend/direct_transfer_manager.dart';
 
@@ -50,6 +52,34 @@ void main() {
     }
     fail('Timed out waiting for ${expected.join(', ')}; last item: ${manager.item(gid)}');
   }
+
+  test('restores a completed direct transfer from app-private preferences', () async {
+    final file = File('${tempDir.path}/Restored.mp4');
+    await file.writeAsBytes(List<int>.generate(2048, (i) => i % 255));
+    SharedPreferences.setMockInitialValues({
+      'nightflix_direct_transfers_v1': jsonEncode([
+        {
+          'id': 'hx_abc123',
+          'name': 'Restored.mp4',
+          'url': 'https://media.example.com/Restored.mp4',
+          'path': file.path,
+          'engine': 'HTTP range engine',
+          'status': 'completed',
+          'addedAt': DateTime.now().millisecondsSinceEpoch,
+        }
+      ]),
+    });
+
+    final manager = DirectTransferManager();
+    await manager.restore(downloadDirectory: tempDir.path);
+    final restored = manager.item('hx_abc123');
+
+    expect(restored?['status'], 'complete');
+    expect(restored?['name'], 'Restored.mp4');
+    expect(restored?['totalBytes'], 2048);
+    expect(restored?['completedBytes'], 2048);
+    await manager.cancel('hx_abc123', deleteFile: false);
+  });
 
   test('production direct transfers reject loopback and credentialed URLs', () async {
     final manager = DirectTransferManager();
