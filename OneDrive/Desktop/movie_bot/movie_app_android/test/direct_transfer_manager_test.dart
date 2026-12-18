@@ -10,23 +10,35 @@ void main() {
   late HttpServer server;
   late Directory tempDir;
   var segmentRequests = 0;
+  var activeSegmentRequests = 0;
+  var maxActiveSegmentRequests = 0;
+  var failFirstThreeSegments = true;
   final segment = Uint8List.fromList(List<int>.generate(4096, (i) => i % 251));
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('nightflix_direct_retry_');
     segmentRequests = 0;
+    activeSegmentRequests = 0;
+    maxActiveSegmentRequests = 0;
+    failFirstThreeSegments = true;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
-      if (request.uri.path == '/movie.m3u8') {
+      if (request.uri.path.endsWith('.m3u8')) {
         request.response.headers.contentType = ContentType.text;
-        request.response.write('#EXTM3U\n#EXTINF:4.0,\nsegment.ts\n#EXT-X-ENDLIST\n');
-      } else if (request.uri.path == '/segment.ts') {
+        request.response.write('#EXTM3U\\n#EXTINF:4.0,\\nsegment.ts\\n#EXT-X-ENDLIST\\n');
+      } else if (request.uri.path.endsWith('/segment.ts') || request.uri.path == '/segment.ts') {
         segmentRequests++;
-        if (segmentRequests <= 3) {
+        activeSegmentRequests++;
+        if (activeSegmentRequests > maxActiveSegmentRequests) {
+          maxActiveSegmentRequests = activeSegmentRequests;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+        if (failFirstThreeSegments && segmentRequests <= 3) {
           request.response.statusCode = HttpStatus.serviceUnavailable;
         } else {
           request.response.add(segment);
         }
+        activeSegmentRequests--;
       } else {
         request.response.statusCode = HttpStatus.notFound;
       }
@@ -52,6 +64,58 @@ void main() {
     }
     fail('Timed out waiting for ${expected.join(', ')}; last item: ${manager.item(gid)}');
   }
+
+  test('duplicate URL submissions reuse the existing queue item', () async {
+    SharedPreferences.setMockInitialValues({});
+    final manager = DirectTransferManager(allowLocalHostsForTests: true);
+    final url = 'http://127.0.0.1:${server.port}/movie.m3u8';
+    final first = await manager.start(
+      url: url,
+      name: 'Duplicate',
+      downloadDirectory: tempDir.path,
+    );
+    final second = await manager.start(
+      url: url,
+      name: 'Duplicate copy',
+      downloadDirectory: tempDir.path,
+    );
+
+    expect(first['status'], 'success');
+    expect(second['status'], 'success');
+    expect(second['existing'], isTrue);
+    expect(second['gid'], first['gid']);
+    expect(manager.list(), hasLength(1));
+    await manager.cancel(first['gid'] as String, deleteFile: true);
+  });
+
+  test('direct transfer queue enforces configured concurrency', () async {
+    SharedPreferences.setMockInitialValues({});
+    failFirstThreeSegments = false;
+    final manager = DirectTransferManager(
+      allowLocalHostsForTests: true,
+      maxConcurrentTransfers: 1,
+    );
+    final first = await manager.start(
+      url: 'http://127.0.0.1:${server.port}/first.m3u8',
+      name: 'First',
+      downloadDirectory: tempDir.path,
+    );
+    final second = await manager.start(
+      url: 'http://127.0.0.1:${server.port}/second.m3u8',
+      name: 'Second',
+      downloadDirectory: tempDir.path,
+    );
+
+    expect(first['status'], 'success');
+    expect(second['status'], 'success');
+    expect(manager.item(second['gid'] as String)?['status'], 'queued');
+
+    await waitForStatus(manager, first['gid'] as String, {'complete'});
+    await waitForStatus(manager, second['gid'] as String, {'complete'});
+    expect(maxActiveSegmentRequests, 1);
+    await manager.cancel(first['gid'] as String, deleteFile: true);
+    await manager.cancel(second['gid'] as String, deleteFile: true);
+  });
 
   test('restores a completed direct transfer from app-private preferences', () async {
     final file = File('${tempDir.path}/Restored.mp4');
