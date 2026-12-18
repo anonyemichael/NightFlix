@@ -50,6 +50,7 @@ class HttpHiAnimeApi implements HiAnimeApi {
     this.descriptionField = 'description',
     this.posterField = 'poster',
     this.mimeTypeField = 'mimeType',
+    this.authorizedField = 'authorized',
   }) : allowedMediaHosts = Set.unmodifiable(
           allowedMediaHosts.map((host) => host.trim().toLowerCase()),
         ) {
@@ -77,6 +78,7 @@ class HttpHiAnimeApi implements HiAnimeApi {
   final String descriptionField;
   final String posterField;
   final String mimeTypeField;
+  final String authorizedField;
 
   http.Client get _client => client ?? _sharedClient;
 
@@ -166,6 +168,13 @@ class HttpHiAnimeApi implements HiAnimeApi {
     );
 
     final payload = _decodeObject(response.body, 'resolve');
+    if (payload[authorizedField] != true) {
+      throw const ProviderMediaIntegrationException(
+        'unauthorized',
+        'HiAnime did not explicitly authorize this media source.',
+      );
+    }
+
     final rawUrl = payload[sourceUrlField] ??
         payload['sourceUrl'] ??
         payload['mediaUrl'];
