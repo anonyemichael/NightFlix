@@ -12,6 +12,10 @@ on:
       - 'OneDrive/Desktop/movie_bot/web/frontend/src/OmniSavePage.jsx'
       - '.github/workflows/omnisave-quality.yml'
 
+concurrency:
+  group: nightflix-quality-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
