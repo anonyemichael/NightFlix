@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from saved_links_store import SavedLinksStore
+from saved_links_store import SavedLinksStore, is_local_client_host
 
 
 class SavedLinksStoreTests(unittest.TestCase):
@@ -54,6 +54,16 @@ class SavedLinksStoreTests(unittest.TestCase):
     def test_limits_title_and_notes(self):
         with self.assertRaises(ValueError):
             self.store.create({"url": "https://example.com", "title": "x" * 181})
+
+
+class SavedLinksClientBoundaryTests(unittest.TestCase):
+    def test_accepts_only_loopback_peer_addresses(self):
+        for host in ("127.0.0.1", "::1", "localhost"):
+            with self.subTest(host=host):
+                self.assertTrue(is_local_client_host(host))
+        for host in ("192.0.2.10", "10.0.0.4", "", "example.com"):
+            with self.subTest(host=host):
+                self.assertFalse(is_local_client_host(host))
 
 
 if __name__ == "__main__":
