@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 
+import 'cloud_seedbox_client.dart';
 import 'direct_transfer_manager.dart';
 import 'sandbox.dart';
 import 'sources.dart';
@@ -20,6 +21,7 @@ class LocalBackend {
   static const origin = 'http://127.0.0.1:$port';
 
   final Sources sources = Sources();
+  final CloudSeedboxClient cloudSeedbox = CloudSeedboxClient();
   final DirectTransferManager directTransfers = DirectTransferManager();
   final PlayCallback onPlayNative;
   HttpServer? _server;
@@ -43,6 +45,7 @@ class LocalBackend {
 
   Future<void> stop() async {
     _janitor?.cancel();
+    cloudSeedbox.dispose();
     await _server?.close(force: true);
   }
 
@@ -269,7 +272,7 @@ class LocalBackend {
         }
         return _json(req, {'torrents': await sources.episodeTorrents(id, s, e), 'season': s, 'episode': e});
       case 'GET /api/cloud_seedbox/status':
-        return _json(req, {'status': 'not_configured', 'configured': false});
+        return _json(req, await cloudSeedbox.health());
     }
     return _json(req, {'detail': 'Not Found'}, status: 404);
   }
@@ -506,6 +509,16 @@ class LocalBackend {
     }
     final magnet = p['magnet'] as String?;
     if (magnet == null || !magnet.startsWith('magnet:')) return {'status': 'error', 'message': 'Missing magnet or stream URL'};
+    final cloudResult = await cloudSeedbox.prepare(
+      magnet: magnet,
+      title: name?.isNotEmpty == true ? name! : 'NightFlix media',
+      action: p['action']?.toString() ?? 'watch',
+    );
+    if (cloudResult != null &&
+        (cloudResult['status'] == 'buffering' ||
+            (cloudResult['status'] == 'ready' && cloudResult['streamUrl'] != null))) {
+      return cloudResult;
+    }
     Map<String, dynamic> add;
     try {
       add = await Sandbox.add(magnet, mode: 'stream', fileIdx: int.tryParse((p['fileIdx'] ?? '').toString()), name: name)
