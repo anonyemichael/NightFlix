@@ -84,6 +84,7 @@
 25. Added retry of failed HLS tasks after restoration, revalidation of the source host before retry, cancellation wait/cleanup, and `.partial` renaming so interrupted HLS output is not misclassified as a completed library video.
 26. Removed `TMDB_API_KEY` from Android build-time Dart defines so it is not embedded in the APK. Android currently uses its Cinemeta fallback; a server-side metadata proxy is still required to restore TMDB-powered Android search/details without exposing the key.
 27. Capped the Android decoded-image cache at 160 entries / 64 MiB to reduce peak memory use on lower-memory devices.
+28. Added a stable optional media/episode progress ID, changed fallback progress identity to normalized title rather than source URL, and migrated legacy source-specific resume records.
 
 ## 5. Provider boundary
 
