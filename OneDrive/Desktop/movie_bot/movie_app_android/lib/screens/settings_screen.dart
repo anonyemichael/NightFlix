@@ -24,6 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _speedLimit = 0;
   String _downloadDir = 'Download/NightFlix';
   String _cacheDir = '';
+  bool _exportFolderConfigured = false;
   String? _error;
 
   @override
@@ -49,6 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _metered = s['onMetered'] == true;
         _downloadDir = str(s['downloadDir']).isEmpty ? 'Download/NightFlix' : str(s['downloadDir']);
         _cacheDir = str(s['streamCacheDir']);
+        _exportFolderConfigured = s['exportFolderConfigured'] == true;
         _tmdb = health['tmdbConfigured'] == true;
         _connected = health['status'] == 'ok';
         _loading = false;
@@ -87,6 +89,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
         setState(() => _saving = false);
         showNfSnack(context, 'Could not save settings. Please try again.');
       }
+    }
+  }
+
+  Future<void> _chooseExportFolder() async {
+    try {
+      final result = await widget.request('/settings/choose_folder', body: {});
+      if (!mounted) return;
+      if (result['status'] == 'success') {
+        setState(() => _exportFolderConfigured = result['configured'] == true);
+        showNfSnack(context, 'Export folder saved.');
+      } else if (result['status'] != 'cancelled') {
+        showNfSnack(context, str(result['message']).isEmpty ? 'Could not save export folder.' : str(result['message']));
+      }
+    } catch (_) {
+      if (mounted) showNfSnack(context, 'Could not choose an export folder.');
     }
   }
 
@@ -243,8 +260,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const SizedBox(height: 4),
                         Text(_cacheDir.isEmpty ? 'Managed by Android' : _cacheDir, style: const TextStyle(color: muted, fontSize: 13)),
                         const SizedBox(height: 12),
-                        const Text('Android manages these folders, so they cannot be changed in this build.',
+                        const Text('Downloads stay in the NightFlix-managed folder. Choose a separate destination to export completed videos using Android folder access.',
                             style: TextStyle(color: muted, fontSize: 12.5, height: 1.4)),
+                        const SizedBox(height: 14),
+                        Row(children: [
+                          const Expanded(child: Text('Export destination', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15))),
+                          Text(_exportFolderConfigured ? 'Ready' : 'Not set',
+                              style: TextStyle(color: _exportFolderConfigured ? success : muted, fontWeight: FontWeight.w700, fontSize: 13)),
+                        ]),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _chooseExportFolder,
+                            icon: const Icon(Icons.folder_open_rounded),
+                            label: Text(_exportFolderConfigured ? 'Change export folder' : 'Choose export folder'),
+                          ),
+                        ),
                       ]),
                       const SizedBox(height: 4),
                       const Center(child: BrandMark(size: 38)),
