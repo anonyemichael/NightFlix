@@ -23,7 +23,7 @@ export default function OmniSavePage() {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
   const [metadata, setMetadata] = useState(null);
-  const [previewing, setPreviewing] = useState(false);
+  const [previewing, setPreviewing] = useState(false);\n  const [catalogue, setCatalogue] = useState(null);\n  const [catalogueLoading, setCatalogueLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,6 +62,27 @@ export default function OmniSavePage() {
       setError(err.message || 'Could not preview provider metadata.');
     } finally {
       setPreviewing(false);
+    }
+  };
+
+  const browseCatalogue = async () => {
+    if (catalogueLoading || !url.trim()) return;
+    setCatalogueLoading(true);
+    setCatalogue(null);
+    setError('');
+    const requestedUrl = url.trim();
+    try {
+      const response = await fetch(API_URL + '/providers/catalogue?url=' + encodeURIComponent(requestedUrl) + '&limit=40');
+      const data = await response.json();
+      if (!response.ok || data.status !== 'success') {
+        const detail = typeof data.detail === 'string' ? data.detail : data.detail?.message;
+        throw new Error(detail || 'Could not load this provider catalogue.');
+      }
+      if (url.trim() === requestedUrl) setCatalogue(data);
+    } catch (err) {
+      setError(err.message || 'Could not load this provider catalogue.');
+    } finally {
+      setCatalogueLoading(false);
     }
   };
 
@@ -148,10 +169,31 @@ export default function OmniSavePage() {
         <div style={{ display: 'grid', gap: 11 }}>
           <input required type="url" value={url} onChange={(e) => { setUrl(e.target.value); setMetadata(null); }} placeholder="Paste an HTTP or HTTPS URL" style={styles.input} />
           <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-            <button type="button" disabled={previewing || !url.trim()} onClick={previewMetadata} style={styles.secondary}>
-              {previewing ? 'Checking metadata…' : 'Preview provider metadata'}
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" disabled={previewing || !url.trim()} onClick={previewMetadata} style={styles.secondary}>
+                {previewing ? 'Checking metadata…' : 'Preview metadata'}
+              </button>
+              <button type="button" disabled={catalogueLoading || !url.trim()} onClick={browseCatalogue} style={styles.button}>
+                {catalogueLoading ? 'Loading catalogue…' : 'Browse catalogue'}
+              </button>
+            </div>
           </div>
+          {catalogue && (
+            <div style={{ ...styles.panel, display: 'grid', gap: 12 }}>
+              <div>
+                <strong>{catalogue.pageTitle || 'Provider catalogue'}</strong>
+                <p style={{ ...styles.muted, fontSize: 12, margin: '5px 0 0' }}>{catalogue.count} catalogue entries · metadata only</p>
+              </div>
+              {catalogue.items?.length ? catalogue.items.map((item) => (
+                <article key={item.pageUrl} style={{ display: 'flex', gap: 12, alignItems: 'center', borderTop: '1px solid #292638', paddingTop: 10 }}>
+                  {item.image && <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ width: 54, height: 72, objectFit: 'cover', borderRadius: 7 }} />}
+                  <div style={{ minWidth: 0, flex: 1 }}><strong>{item.title}</strong><div style={{ ...styles.muted, fontSize: 11, overflowWrap: 'anywhere', marginTop: 4 }}>{item.pageUrl}</div></div>
+                  <button type="button" style={styles.secondary} onClick={() => { const target = window.open(item.pageUrl, '_blank', 'noopener,noreferrer'); if (!target) setError('The browser blocked opening this provider page.'); }}>Open page ↗</button>
+                </article>
+              )) : <p style={styles.muted}>No catalogue entries were found on this page.</p>}
+              <p style={{ ...styles.muted, fontSize: 11, margin: 0 }}>NightFlix lists public titles and page links only. It does not extract video streams or download links.</p>
+            </div>
+          )}
           {metadata && (
             <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: 12, borderRadius: 12, background: '#0b0c14', border: '1px solid #39344a' }}>
               {metadata.image && <img src={metadata.image} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ width: 84, height: 112, objectFit: 'cover', borderRadius: 8, flex: '0 0 auto' }} />}
