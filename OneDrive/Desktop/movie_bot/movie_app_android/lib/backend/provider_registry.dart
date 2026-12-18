@@ -56,7 +56,30 @@ class ProviderRegistry {
   }
 
   static Map<String, dynamic> identifyHost(String? host) {
-    final normalized = (host ?? '').toLowerCase().replaceFirst(RegExp(r'\\.+$'), '');
+    final normalized = (host ?? '').toLowerCase().replaceFirst(RegExp(r'\.+, '');
+    for (final item in _items) {
+      if (item['providerId'] == 'external') continue;
+      final hosts = item['hosts'] as List;
+      if (hosts.any((domain) => normalized == domain || normalized.endsWith('.$domain'))) {
+        return get(item['providerId'] as String)!;
+      }
+    }
+    return get('external')!;
+  }
+
+  static bool capabilityEnabled(String providerId, String capability) {
+    final item = get(providerId);
+    return item != null && item['integrationStatus'] == 'integrated' &&
+        (item['capabilities'] as List).contains(capability);
+  }
+
+  static Map<String, dynamic> response() => {
+    'status': 'success',
+    'providers': list(),
+    'errorCodes': errorCodes,
+  };
+}
+), '');
     for (final item in _items) {
       if (item['providerId'] == 'external') continue;
       final hosts = item['hosts'] as List;
