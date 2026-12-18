@@ -38,6 +38,12 @@ class LocalBackend {
   LocalBackend({required this.onPlayNative});
 
   Future<void> start() async {
+    try {
+      final settings = await Sandbox.settings();
+      await directTransfers.restore(downloadDirectory: '${settings['downloadDir']}');
+    } catch (_) {
+      // The local API must still start if optional transfer restoration fails.
+    }
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port, shared: true);
     _server!.listen((req) => _handle(req).catchError((Object e) => _safeError(req, e)));
     // Streams nobody has read from in 10 minutes are dropped from the sandbox
@@ -51,6 +57,7 @@ class LocalBackend {
 
   Future<void> stop() async {
     _janitor?.cancel();
+    await directTransfers.persist();
     cloudSeedbox.dispose();
     await _server?.close(force: true);
   }
