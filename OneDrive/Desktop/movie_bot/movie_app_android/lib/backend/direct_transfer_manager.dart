@@ -101,7 +101,7 @@ class DirectTransferManager {
     }
     final directory = Directory(downloadDirectory);
     await directory.create(recursive: true);
-    var safeName = await _uniqueName(directory, _safeName(name));
+    var safeName = _safeName(name);
     final isHls = uri.path.toLowerCase().endsWith('.m3u8');
     if (isHls) {
       safeName = safeName.replaceFirst(RegExp(r'\.[^.]+$'), '');
@@ -109,6 +109,7 @@ class DirectTransferManager {
     } else if (!safeName.contains('.')) {
       safeName = '$safeName.mp4';
     }
+    safeName = await _uniqueName(directory, safeName);
     final target = File('${directory.path}/$safeName');
     final id = 'hx_${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
     final task = _DirectTask(
