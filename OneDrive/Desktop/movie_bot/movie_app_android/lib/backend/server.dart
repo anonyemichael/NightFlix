@@ -427,7 +427,13 @@ class LocalBackend {
     final root = '${settings['downloadDir']}';
     for (final f in lib) {
       if (claimed.contains(f.path)) continue;
-      final stat = await f.stat();
+      FileStat stat;
+      try {
+        stat = await f.stat();
+      } catch (_) {
+        _invalidateLibraryCache();
+        continue;
+      }
       final parent = f.parent.path;
       items.add({
         'id': _fileId(f.path), 'gid': _fileId(f.path), 'kind': 'file',
