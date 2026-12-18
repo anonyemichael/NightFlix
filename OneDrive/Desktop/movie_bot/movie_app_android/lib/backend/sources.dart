@@ -160,20 +160,14 @@ class Sources {
   }
 
 
-  // Never embed the TMDB credential in the Android bundle. Until a remote
-  // server-side metadata proxy is configured, Android uses the Cinemeta fallback.
-  // TMDB's client API key is supplied by the build environment. Mobile
-  // clients cannot keep a bundled API key secret; restrict/monitor the key
-  // in TMDB settings and never use a privileged server token here.
-  static const String _tmdbApiKey = String.fromEnvironment('TMDB_API_KEY');
-  bool get tmdbConfigured => _tmdbApiKey.trim().isNotEmpty;
+  // TMDB credentials must stay server-side. Android deliberately accepts no
+  // compile-time TMDB key; it falls back to Cinemeta until an authenticated
+  // metadata proxy is configured for this client.
+  bool get tmdbConfigured => false;
   static const String _tmdbImageBase = 'https://image.tmdb.org/t/p/';
 
   Future<dynamic> _tmdbJson(String path, [Map<String, String> query = const {}]) async {
-    if (!tmdbConfigured) throw StateError('TMDB_API_KEY is not configured');
-    final params = <String, String>{...query, 'api_key': _tmdbApiKey};
-    final uri = Uri.https('api.themoviedb.org', '/3/$path', params);
-    return getJson(uri.toString());
+    throw StateError('TMDB server-side metadata proxy is not configured');
   }
 
   String _tmdbImage(Object? path, [String size = 'w500']) {
