@@ -1,44 +1,40 @@
 # Phase 5 — Cloud Seedbox integration
 
-## Fresh audit findings
+## Supabase project selected
 
-The desktop Python backend contains a legacy cloud-seedbox client in `web/backend/api.py`:
+The existing Supabase project named **NightFlix** is active and healthy in `eu-west-1`. It already hosts the OmniSave table, so Phase 5 reuses this project rather than creating another project.
 
-- Server-side configuration is read from `CLOUD_SEEDBOX_URL`.
-- Health status is read from the configured service root.
-- Existing remote status lookup uses `GET /api/cloud/status`.
-- Existing job submission uses `POST /api/cloud/enqueue`.
-- The desktop client has a timeout/circuit-breaker fallback to local aria2.
+## Implemented Supabase foundation
 
-The Android app runs a separate Dart `LocalBackend` in `movie_app_android/lib/backend/server.dart`. It does not call the Python backend and currently has no Cloud Seedbox route or authenticated cloud-job client.
+- Created `public.cloud_seedbox_jobs` in the NightFlix Supabase database.
+- Added per-user job ownership, client request idempotency, source fingerprint deduplication, normalized status/progress fields, remote job ID, and sanitized error fields.
+- Enabled RLS. Authenticated users can only select rows where `user_id = auth.uid()`; direct client mutations are revoked.
+- Added authenticated Edge Function `cloud-seedbox`, deployed with JWT verification enabled (version 2).
+- Added authenticated operations for listing and retrieving a user's jobs.
+- Added create and refresh operations that call the known legacy Oracle endpoints from the server-side function, not from the APK.
+- Added explicit cancellation response: HTTP 501 until the Seedbox service implements a documented cancellation endpoint.
+- Added Flutter service wrapper `CloudSeedboxClient` using the existing `supabase_flutter` dependency. It requires an active Supabase Auth session and does not expose the source locator or server secrets.
 
-## Security and contract gaps
+## Remote service authentication gate
 
-The legacy desktop client does not establish the Phase 5 acceptance requirements:
+The Edge Function sends `X-NightFlix-Token` using the server-side secret `CLOUD_SEEDBOX_SHARED_SECRET` and requires `CLOUD_SEEDBOX_URL`. Neither secret is in the Flutter app or repository.
 
-1. The remote status and enqueue calls shown in the repository do not demonstrate an authenticated user session.
-2. The repository does not contain a documented remote API contract for listing, retrieving or cancelling a cloud job.
-3. The legacy integration does not demonstrate per-user ownership checks.
-4. No remote idempotency-key contract is present.
-5. No server-side credential-storage or redaction contract for Android is present.
-6. The configured quick-tunnel URL can change after a tunnel restart; it is not a stable service endpoint.
+**Important:** the current Oracle service code is not present in this repository, and the legacy Python client shows no proof that the VPS validates this header. Do not set the production shared secret or enable real dispatch until the VPS API has been updated to reject requests without the matching token. The Edge Function currently returns `seedbox_not_configured` when the required secrets are absent.
 
-The existing desktop integration is therefore not safe to expose as an authenticated multi-user Android feature. Do not place a seedbox token or provider secret in the Flutter app, compile-time defines, client preferences, or API responses.
+The legacy API contract currently established by the desktop client is:
+- `POST /api/cloud/enqueue` with `{ "magnet": "...", "title": "..." }`
+- `GET /api/cloud/status?name=...&id=...`
+- `GET /` for the health response
 
-## Required authenticated service contract
+No documented remote cancellation route is present. No remote job-list endpoint is present, so the Supabase job ledger is the user's list.
 
-Before enabling cloud jobs for Android, the remote backend must provide:
+## Current limits
 
-- An authenticated health/status response.
-- Create-job with a client idempotency key.
-- Get-job and list-jobs scoped to the authenticated user.
-- Cancel-job scoped to the authenticated user.
-- Stable normalized states: queued, preparing, running, completed, failed, cancelled.
-- Server-side credential storage and redacted errors.
-- Ownership validation on every job operation.
-- A documented retry/polling policy and quota/error responses.
-
-The Android client should authenticate to a backend that validates the user's session. That backend—not the mobile client—must hold the seedbox credential and call the remote service.
+- The Supabase schema and Edge Function are deployed; the Flutter service wrapper is committed.
+- Real Seedbox dispatch and refresh remain gated on the VPS accepting and validating the shared-secret header.
+- Remote cancellation remains unsupported until the VPS exposes a documented cancel endpoint.
+- The Android Downloads UI has not yet been wired to this service.
+- Automated CI and authenticated end-to-end tests are still required.
 
 ## Status
 
