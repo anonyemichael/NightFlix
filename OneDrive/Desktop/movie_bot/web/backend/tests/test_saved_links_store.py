@@ -51,6 +51,18 @@ class SavedLinksStoreTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.store.create({"url": url})
 
+    def test_normalizes_default_ports_case_and_fragments_consistently(self):
+        first = self.store.create({"url": "HTTPS://EXAMPLE.COM:443/item?q=1#section"})
+        self.assertEqual(first["normalizedUrl"], "https://example.com/item?q=1")
+        second = self.store.create({"url": "http://example.com:80/item?q=1#other"})
+        self.assertEqual(second["normalizedUrl"], "http://example.com/item?q=1")
+
+    def test_update_refreshes_updated_at(self):
+        link = self.store.create({"url": "https://example.com/item", "title": "Before"})
+        created = link["updatedAt"]
+        updated = self.store.update(link["id"], {"title": "After", "notes": "Edited"})
+        self.assertGreaterEqual(updated["updatedAt"], created)
+
     def test_limits_title_and_notes(self):
         with self.assertRaises(ValueError):
             self.store.create({"url": "https://example.com", "title": "x" * 181})
