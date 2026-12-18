@@ -64,7 +64,7 @@ void main() {
           'url': 'https://media.example.com/Restored.mp4',
           'path': file.path,
           'engine': 'HTTP range engine',
-          'status': 'completed',
+          'status': 'downloading', // Process stopped after rename but before final state persistence.
           'addedAt': DateTime.now().millisecondsSinceEpoch,
         }
       ]),
