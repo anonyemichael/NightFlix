@@ -36,6 +36,14 @@ void main() {
     expect(result?['status'], 'saved');
   });
 
+  test('canonicalizes default ports while preserving the submitted URL', () {
+    final https = OmniSaveProvider.recognize('HTTPS://EXAMPLE.COM:443/item?q=1#section');
+    expect(https?['url'], 'HTTPS://EXAMPLE.COM:443/item?q=1#section');
+    expect(https?['normalizedUrl'], 'https://example.com/item?q=1');
+    final http = OmniSaveProvider.recognize('http://example.com:80/item?q=1#other');
+    expect(http?['normalizedUrl'], 'http://example.com/item?q=1');
+  });
+
   test('recognizes ordinary HTTPS links without mislabelling them', () {
     final result = OmniSaveProvider.recognize('https://example.com/item');
     expect(result?['providerId'], 'external');
