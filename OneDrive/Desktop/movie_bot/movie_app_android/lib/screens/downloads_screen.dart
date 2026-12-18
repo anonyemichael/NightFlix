@@ -456,9 +456,12 @@ class _DownloadCard extends StatelessWidget {
               if (value == 'remove') onRemove(item, deleteFile: false);
               if (value == 'delete') onRemove(item, deleteFile: true);
               if (value == 'retry') onAction('/downloads/retry', {'gid': gid});
+              if (value == 'export') onAction('/downloads/export', {'gid': gid, 'name': item['name']});
             },
             itemBuilder: (_) => [
               if (failed) const PopupMenuItem(value: 'retry', child: Text('Retry')),
+              if (complete && item['kind'] == 'file')
+                const PopupMenuItem(value: 'export', child: Text('Export to folder')),
               const PopupMenuItem(value: 'remove', child: Text('Remove from list')),
               const PopupMenuItem(value: 'delete', child: Text('Delete file too')),
             ],
