@@ -97,21 +97,32 @@ class ProviderMetadataService {
       final key = line.substring(0, colon).trim().toLowerCase();
       final value = line.substring(colon + 1).trim();
       if (key == 'user-agent') {
-        if (hasRules) { applies = false; hasRules = false; }
-        if (value == '*' || value.toLowerCase() == userAgent.toLowerCase()) applies = true;
+        if (hasRules) {
+          applies = false;
+          hasRules = false;
+        }
+        if (value == '*' || value.toLowerCase() == userAgent.toLowerCase()) {
+          applies = true;
+        }
       } else if (applies && (key == 'allow' || key == 'disallow')) {
         hasRules = true;
         if (value.isNotEmpty) rules.add((path: value, allow: key == 'allow'));
       }
     }
-    final path = page.path + (page.hasQuery ? '?${page.query}' : '');
+    final requestPath = page.path + (page.hasQuery ? '?' + page.query : '');
     rules.sort((a, b) {
       final lengthOrder = b.path.length.compareTo(a.path.length);
       if (lengthOrder != 0) return lengthOrder;
       return (b.allow ? 1 : 0).compareTo(a.allow ? 1 : 0);
     });
     for (final rule in rules) {
-      final anchored = rule.path.endsWith(r'
+      final dollar = String.fromCharCode(36);
+      final anchored = rule.path.endsWith(dollar);
+      final rawPattern = anchored ? rule.path.substring(0, rule.path.length - 1) : rule.path;
+      final pattern = RegExp.escape(rawPattern).replaceAll(r'\*', '.*');
+      final expression = RegExp('^$pattern' + (anchored ? dollar : ''));
+      if (expression.hasMatch(requestPath)) return rule.allow;
+    }
     return true;
   }
 
