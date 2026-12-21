@@ -42,7 +42,27 @@ class ProviderCatalogScraper {
   }
 
   static bool _isLocalHost(String host) {
-    final value = host.toLowerCase().replaceFirst(RegExp(r'\\.
+    final value = host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+    if (value == 'localhost' || value.endsWith('.localhost') ||
+        value.endsWith('.local') || value.endsWith('.internal')) return true;
+    final address = InternetAddress.tryParse(value);
+    return address != null && _isPrivateAddress(address);
+  }
+
+  static Future<bool> _hostIsPublic(String host) async {
+    if (_isLocalHost(host)) return false;
+    final literal = InternetAddress.tryParse(host);
+    if (literal != null) return !_isPrivateAddress(literal);
+    try {
+      final addresses = await InternetAddress.lookup(host)
+          .timeout(const Duration(seconds: 4));
+      return addresses.isNotEmpty && addresses.every((a) => !_isPrivateAddress(a));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Uri validatePage(String value) {
     final uri = Uri.tryParse(value.trim());
     if (uri == null ||
         !{'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
