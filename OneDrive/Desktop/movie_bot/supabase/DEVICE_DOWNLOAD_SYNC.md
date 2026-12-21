@@ -34,4 +34,4 @@ The device owns the actual transfer. Supabase is not an always-on worker and can
 
 ## Validation still required
 
-Run Flutter analysis and tests from `movie_app_android`, then test with an approved direct-media URL on a physical Android device. Verify offline operation, progress sync, pause/resume, cancellation, and account isolation before calling this complete.
+Run Flutter analysis and tests from `movie_app_android`, then test a direct HTTPS media URL on a physical Android device. Verify background notification behaviour, process restart/resume, offline operation, progress sync, pause/resume, cancellation, and account isolation before calling this complete.
