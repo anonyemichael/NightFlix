@@ -12,12 +12,9 @@ void main() {
         'progress': 42.5,
         'completed_bytes': 425,
         'total_bytes': 1000,
-        'remote_job_id': 'remote-1',
+        'source_host': 'media.example',
         'error_code': null,
         'error_message': null,
-        'created_at': '2026-12-18T10:00:00Z',
-        'updated_at': '2026-12-18T10:01:00Z',
-        'last_polled_at': '2026-12-18T10:01:00Z',
       });
 
       expect(job.id, 'job-1');
@@ -26,8 +23,7 @@ void main() {
       expect(job.progress, 42.5);
       expect(job.completedBytes, 425);
       expect(job.totalBytes, 1000);
-      expect(job.remoteJobId, 'remote-1');
-      expect(job.createdAt, DateTime.utc(2026, 12, 18, 10));
+      expect(job.sourceHost, 'media.example');
     });
 
     test('applies safe defaults and clamps progress', () {
@@ -44,7 +40,7 @@ void main() {
       expect(job.progress, 100);
       expect(job.completedBytes, 12);
       expect(job.totalBytes, 0);
-      expect(job.updatedAt, isNull);
+      expect(job.sourceHost, isNull);
     });
   });
 
