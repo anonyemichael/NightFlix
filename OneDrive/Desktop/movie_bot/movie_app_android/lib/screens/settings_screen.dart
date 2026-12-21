@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../backend/api.dart';
+import '../backend/omnisave_cloud_config.dart';
 import 'cloud_seedbox_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -36,7 +37,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _cacheDir = str(s['streamCacheDir']);
         _exportFolderConfigured = s['exportFolderConfigured'] == true;
         _tmdb = health['tmdbConfigured'] == true; _connected = health['status'] == 'ok';
-        _cloudConfigured = health['cloudJobsConfigured'] == true;
+        _cloudConfigured = OmniSaveCloudConfig.isReady;
         _loading = false; _dirty = false;
       });
     } catch (_) {
@@ -136,7 +137,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               : 'Using the Cinemeta catalogue. TMDB needs a server-side metadata proxy; no API key is embedded in Android.',
               style: const TextStyle(color: muted, fontSize: 13, height: 1.4)),
             const SizedBox(height: 10),
-            _statusRow('Cloud jobs', _cloudConfigured ? 'Configured' : 'Setup pending', _cloudConfigured),
+            _statusRow('Supabase sync', _cloudConfigured ? 'Connected' : 'Setup pending', _cloudConfigured),
             const Text('Supabase stores account-owned download history and synchronises device progress. Actual transfers run on the user's Android device; no Render worker or cloud media storage is required.',
               style: TextStyle(color: muted, fontSize: 12, height: 1.4)),
           ]),
