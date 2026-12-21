@@ -120,3 +120,5 @@ jobs:
             --title "NightFlix — Latest Android APK" \
             --notes "Latest automatically built NightFlix Android release-mode APK. This release asset is replaced whenever the Android build workflow succeeds."
           gh release upload "$RELEASE_TAG" NightFlix.apk --clobber
+
+# Rebuild after restoring server class structure.
