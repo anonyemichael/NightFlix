@@ -130,14 +130,10 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
       ..setBackgroundColor(Colors.black)
       // The page reports YouTube player errors (150/152/153 = embedding
       // blocked, 100 = removed, ...) so we can move on to the next trailer.
-      ..addJavaScriptChannel('TrailerBridge', onMessageReceived: (msg) {
-        if (msg.message == 'playing') {
-          if (mounted) setState(() { _loading = false; _error = null; });
-        } else if (msg.message.startsWith('error')) {
-          _tryNext();
-        }
-      })
       ..setNavigationDelegate(NavigationDelegate(
+        onPageFinished: (_) {
+          if (mounted) setState(() { _loading = false; _error = null; });
+        },
         onWebResourceError: (error) {
           if (error.isForMainFrame == true && mounted) {
             _tryNext();
@@ -163,8 +159,8 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
   void _load() {
     setState(() { _loading = true; _error = null; _failureHandled = false; });
     final id = widget.videoIds[_index];
-    // Use the IFrame Player API so we get onError callbacks. The base URL is
-    // the app's own https origin, which YouTube accepts as the embedder.
+    // A direct YouTube embed avoids loading the extra IFrame API script and
+    // waiting for its JavaScript bootstrap before the player can appear.
     _controller.loadHtmlString(
       '''
 <!doctype html>
@@ -174,33 +170,16 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
-    #player { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
   </style>
 </head>
 <body>
-  <div id="player"></div>
-  <script>
-    var tag = document.createElement('script');
-    tag.src = 'https://www.youtube.com/iframe_api';
-    tag.onerror = function () { TrailerBridge.postMessage('error:script'); };
-    document.head.appendChild(tag);
-    function onYouTubeIframeAPIReady() {
-      new YT.Player('player', {
-        videoId: '$id',
-        width: '100%', height: '100%',
-        host: 'https://www.youtube-nocookie.com',
-        playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1,
-                      origin: '$_embedOrigin' },
-        events: {
-          onReady: function (e) { e.target.playVideo(); },
-          onStateChange: function (e) {
-            if (e.data === 1 || e.data === 3) TrailerBridge.postMessage('playing');
-          },
-          onError: function (e) { TrailerBridge.postMessage('error:' + e.data); }
-        }
-      });
-    }
-  </script>
+  <iframe
+    src="https://www.youtube-nocookie.com/embed/$id?autoplay=1&playsinline=1&rel=0&modestbranding=1"
+    title="NightFlix trailer"
+    allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+    referrerpolicy="strict-origin-when-cross-origin"
+    allowfullscreen></iframe>
 </body>
 </html>
       ''',
