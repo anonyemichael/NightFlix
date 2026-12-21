@@ -68,19 +68,19 @@ jobs:
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter test
 
-      - name: Build installable debug APK
+      - name: Build installable release-mode APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: flutter build apk --debug --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
+        run: flutter build apk --release --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
 
       - name: Upload APK artifact
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: NightFlix-Android-APK
-          path: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-debug.apk
+          path: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -100,7 +100,7 @@ jobs:
         if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.latest.outputs.is_latest == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          APK_PATH: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-debug.apk
+          APK_PATH: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-release.apk
         shell: bash
         run: |
           set -euo pipefail
@@ -110,11 +110,11 @@ jobs:
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" \
               --title "NightFlix — Latest Android APK" \
-              --notes "Latest automatically built NightFlix Android debug APK. This release asset is replaced whenever the Android build workflow succeeds." \
+              --notes "Latest automatically built NightFlix Android release-mode APK. This release asset is replaced whenever the Android build workflow succeeds." \
               --prerelease
           fi
 
           gh release edit "$RELEASE_TAG" \
             --title "NightFlix — Latest Android APK" \
-            --notes "Latest automatically built NightFlix Android debug APK. This release asset is replaced whenever the Android build workflow succeeds."
+            --notes "Latest automatically built NightFlix Android release-mode APK. This release asset is replaced whenever the Android build workflow succeeds."
           gh release upload "$RELEASE_TAG" NightFlix.apk --clobber
