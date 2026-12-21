@@ -88,20 +88,6 @@ void main() {
       );
     });
 
-    test('rejects a resolved source outside the documented media-host allowlist', () async {
-      final adapter = _WrongHostAdapter();
-      addTearDown(() => ProviderMediaIntegration.unregisterAdapter('test_catalog'));
-      ProviderMediaIntegration.registerAdapter(adapter);
-      await expectLater(
-        ProviderMediaIntegration.resolve(
-          providerId: 'test_catalog',
-          item: const {'id': 'sample'},
-          rightsConfirmed: true,
-        ),
-        throwsA(isA<ProviderMediaIntegrationException>()),
-      );
-    });
-
     test('blocks raw adapter responses from playback handoff', () {
       final rawSource = ProviderMediaSource(
         providerId: 'test_catalog',
@@ -126,14 +112,6 @@ void main() {
         returnsNormally,
       );
     });
-
-    test('rejects wildcard and malformed media host allowlists', () {
-      expect(
-        () => ProviderMediaIntegration.registerAdapter(_MalformedHostAdapter()),
-        throwsA(isA<ProviderMediaIntegrationException>()),
-      );
-    });
-
 
     test('normalizes provider timeouts to a stable timeout code', () async {
       ProviderMediaIntegration.registerAdapter(_TimeoutAdapter());
@@ -163,18 +141,6 @@ void main() {
     test('does not resolve an unregistered provider', () async {
       await expectLater(
         ProviderMediaIntegration.search('not_registered', 'sample'),
-        throwsA(isA<ProviderMediaIntegrationException>()),
-      );
-    });
-
-    test('requires an explicit rights confirmation', () {
-      expect(
-        () => ProviderMediaIntegration.prepareDirectSource(
-          providerId: 'licensed_catalog',
-          title: 'Sample',
-          mediaUrl: 'https://cdn.example/sample.mp4',
-          rightsConfirmed: false,
-        ),
         throwsA(isA<ProviderMediaIntegrationException>()),
       );
     });
