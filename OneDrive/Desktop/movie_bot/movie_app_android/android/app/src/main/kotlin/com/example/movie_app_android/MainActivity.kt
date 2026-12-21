@@ -3,6 +3,7 @@ package com.example.movie_app_android
 import android.app.DownloadManager
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -48,6 +49,35 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         TorrentSandbox.start(applicationContext)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nightflix/player").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getBrightness" -> {
+                    val current = window.attributes.screenBrightness
+                    val brightness = if (current >= 0f) current else
+                        Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
+                    result.success(brightness.toDouble())
+                }
+                "setBrightness" -> {
+                    val value = (call.argument<Number>("value")?.toFloat() ?: 0.5f).coerceIn(0.02f, 1f)
+                    runOnUiThread {
+                        val attributes = window.attributes
+                        attributes.screenBrightness = value
+                        window.attributes = attributes
+                        result.success(true)
+                    }
+                }
+                "restoreBrightness" -> {
+                    runOnUiThread {
+                        val attributes = window.attributes
+                        attributes.screenBrightness = -1f
+                        window.attributes = attributes
+                        result.success(true)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         sandboxChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nightflix/sandbox")
         sandboxChannel!!.setMethodCallHandler { call, result ->

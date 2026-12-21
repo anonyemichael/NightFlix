@@ -318,6 +318,10 @@ query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
       episodes status averageScore popularity genres countryOfOrigin
       format season seasonYear startDate { year }
       coverImage { large extraLarge } bannerImage
+      relations { edges { relationType node {
+        id type format episodes title { romaji english native }
+        coverImage { large extraLarge }
+      } } }
     }
   }
 }''';
@@ -344,10 +348,18 @@ query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
         final title = m['title'] as Map? ?? {};
         final date = m['startDate'] as Map? ?? {};
         final score = m['averageScore'];
+        final relationEdges = ((m['relations'] as Map?)?['edges'] as List? ?? []).whereType<Map>().toList();
+        final prequelEdge = relationEdges.where((e) => e['relationType'] == 'PREQUEL' &&
+            (e['node'] as Map?)?['type'] == 'ANIME' &&
+            (e['node'] as Map?)?['format'] != 'MOVIE').cast<Map?>().firstWhere((e) => e != null, orElse: () => null);
+        final prequel = prequelEdge?['node'] as Map?;
+        final cardTitle = (prequel?['title'] as Map?) ?? title;
+        final cardCover = (prequel?['coverImage'] as Map?) ?? (m['coverImage'] as Map? ?? {});
+        final cardId = prequel?['id'] ?? m['id'];
         return <String, dynamic>{
-          'id': 'anilist:${m['id']}', 'anilistId': m['id'], 'type': 'anime',
-          'name': title['english'] ?? title['romaji'] ?? title['native'] ?? 'Untitled anime',
-          'poster': (m['coverImage'] as Map?)?['extraLarge'] ?? (m['coverImage'] as Map?)?['large'],
+          'id': 'anilist:$cardId', 'anilistId': cardId, 'type': 'anime',
+          'name': cardTitle['english'] ?? cardTitle['romaji'] ?? cardTitle['native'] ?? 'Untitled anime',
+          'poster': cardCover['extraLarge'] ?? cardCover['large'],
           'background': m['bannerImage'], 'description': m['description'] ?? '',
           'year': m['seasonYear'] ?? date['year'],
           'releaseInfo': m['seasonYear']?.toString() ?? date['year']?.toString() ?? '',
@@ -376,6 +388,9 @@ query ($id: Int) {
     staff(perPage: 8, sort: [RELEVANCE, ID]) { edges { role node { name { full } } } }
     tags { name rank }
     trailer { id site }
+    relations { edges { relationType node {
+      id type format episodes title { romaji english native }
+    } } }
     recommendations(perPage: 8, sort: [RATING_DESC]) { nodes { mediaRecommendation {
       id title { romaji english } coverImage { large } averageScore
     } } }
@@ -413,6 +428,21 @@ query ($id: Int) {
             }..removeWhere((k,v) => v == null || v == '');
           }).toList();
       final trailer = media['trailer'] as Map?;
+      final relationEdges = ((media['relations'] as Map?)?['edges'] as List? ?? []).whereType<Map>().toList();
+      final sequelNodes = relationEdges
+          .where((e) => e['relationType'] == 'SEQUEL' && (e['node'] as Map?)?['type'] == 'ANIME')
+          .map((e) => e['node'] as Map)
+          .where((node) => node['format'] != 'MOVIE')
+          .toList();
+      final animeSeasons = <Map<String, dynamic>>[
+        {'season': 1, 'animeId': id, 'name': title['english'] ?? title['romaji'] ?? 'Season 1',
+          'episodeCount': media['episodes'] ?? 0},
+        for (var i = 0; i < sequelNodes.length; i++)
+          {'season': i + 2, 'animeId': sequelNodes[i]['id'],
+            'name': ((sequelNodes[i]['title'] as Map?)?['english'] ??
+                (sequelNodes[i]['title'] as Map?)?['romaji'] ?? 'Season ${i + 2}'),
+            'episodeCount': sequelNodes[i]['episodes'] ?? 0},
+      ];
       final out = <String, dynamic>{
         'id': 'anilist:$id', 'anilistId': id, 'type': 'anime',
         'name': title['english'] ?? title['romaji'] ?? title['native'] ?? 'Anime',
@@ -424,6 +454,7 @@ query ($id: Int) {
         'popularity': media['popularity'], 'favourites': media['favourites'],
         'episodes': media['episodes'], 'status': media['status'], 'format': media['format'],
         'season': media['season'], 'seasonYear': media['seasonYear'],
+        'seasons': animeSeasons,
         'poster': cover['extraLarge'] ?? cover['large'], 'background': media['bannerImage'],
         'studios': studios, 'staff': staff, 'tags': media['tags'] ?? [],
         'trailer': trailer == null ? null : {'id': trailer['id'], 'site': trailer['site']},

@@ -609,6 +609,8 @@ class LocalBackend {
       final state = await Sandbox.status(gid);
       final localPath = state['path']?.toString() ?? '';
       if (state['finished'] == true && localPath.isNotEmpty && await File(localPath).exists()) {
+        // A completed download is a local file, not a network stream. Opening
+        // it directly lets libmpv seek instantly without loopback HTTP ranges.
         url = File(localPath).uri.toString();
       } else {
         url = '$origin/api/stream_file/@$gid';
@@ -635,7 +637,7 @@ class LocalBackend {
           final size = await f.length();
           return {
             'status': 'ready', 'progress': 100, 'bufferedBytes': size, 'totalBytes': size, 'speed': 'On device',
-            'seeds': 0, 'fileName': name, 'streamUrl': '$origin/api/stream_file/${Uri.encodeComponent(name)}',
+            'seeds': 0, 'fileName': name, 'streamUrl': f.uri.toString(),
           };
         }
       }

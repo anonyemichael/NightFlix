@@ -32,7 +32,7 @@ class NativePlayerPage extends StatefulWidget {
 class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBindingObserver {
   static const accent = Color(0xFF8B6CFF);
   late final Player _player = Player(configuration: const PlayerConfiguration(
-    bufferSize: 64 * 1024 * 1024,
+    bufferSize: 8 * 1024 * 1024,
     title: 'NightFlix',
   ));
   late VideoController _video = VideoController(_player);
@@ -48,6 +48,12 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   int? _sleepMinutes;
   Duration _lastSavedPosition = Duration.zero;
   bool _savingProgress = false;
+  double _screenBrightness = 0.5;
+  double _gestureStartValue = 0.5;
+  String? _gestureLabel;
+  bool _gestureControlsBrightness = true;
+  Timer? _gestureHintTimer;
+  static const MethodChannel _playerChannel = MethodChannel('nightflix/player');
   Completer<void>? _progressSaveDone;
   bool _playbackCompleted = false;
   bool _isDisposing = false;
@@ -74,6 +80,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadScreenBrightness());
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _subs.add(_player.stream.buffering.listen((b) {
@@ -392,6 +399,47 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     return hours > 0 ? '${two(hours)}:${two(minutes)}:${two(seconds)}' : '${two(minutes)}:${two(seconds)}';
   }
 
+  Future<void> _loadScreenBrightness() async {
+    try {
+      final value = await _playerChannel.invokeMethod<double>('getBrightness');
+      if (value != null && mounted) _screenBrightness = value.clamp(0.02, 1.0).toDouble();
+    } catch (_) {}
+  }
+
+  void _startVerticalGesture(DragStartDetails details) {
+    final box = context.findRenderObject() as RenderBox?;
+    final width = box?.size.width ?? MediaQuery.sizeOf(context).width;
+    _gestureControlsBrightness = details.localPosition.dx < width / 2;
+    _gestureStartValue = _gestureControlsBrightness
+        ? _screenBrightness
+        : (_player.state.volume / 100).clamp(0.0, 1.0).toDouble();
+    _gestureHintTimer?.cancel();
+  }
+
+  void _updateVerticalGesture(DragUpdateDetails details) {
+    final height = MediaQuery.sizeOf(context).height;
+    final delta = -details.delta.dy / (height * 0.72);
+    final value = (_gestureStartValue + delta).clamp(_gestureControlsBrightness ? 0.02 : 0.0, 1.0).toDouble();
+    if (_gestureControlsBrightness) {
+      _screenBrightness = value;
+      _playerChannel.invokeMethod<void>('setBrightness', {'value': value});
+    } else {
+      _player.setVolume(value * 100);
+    }
+    if (mounted) setState(() {
+      _gestureLabel = _gestureControlsBrightness
+          ? 'Brightness ${(value * 100).round()}%'
+          : 'Volume ${(value * 100).round()}%';
+    });
+  }
+
+  void _endVerticalGesture(DragEndDetails details) {
+    _gestureHintTimer?.cancel();
+    _gestureHintTimer = Timer(const Duration(milliseconds: 850), () {
+      if (mounted) setState(() => _gestureLabel = null);
+    });
+  }
+
   void _skip(int seconds) {
     if (!_canSeek || _error != null || _buffering) return;
     final target = _player.state.position + Duration(seconds: seconds);
@@ -435,6 +483,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       await _player.dispose();
     } catch (_) {}
     try {
+      await _playerChannel.invokeMethod<void>('restoreBrightness');
+    } catch (_) {}
+    try {
       await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     } catch (_) {}
@@ -446,6 +497,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     WidgetsBinding.instance.removeObserver(this);
     _startupTimer?.cancel();
     _sleepTimer?.cancel();
+    _gestureHintTimer?.cancel();
     _openAttempt++; // Ignore any pending open/retry completion callbacks.
     _disposePlayerSafely();
     super.dispose();
@@ -705,8 +757,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
         seekBarMargin: const EdgeInsets.fromLTRB(20, 0, 20, 26),
         seekOnDoubleTap: true,
         seekGesture: true,
-        volumeGesture: true,
-        brightnessGesture: true,
+        volumeGesture: false,
+        brightnessGesture: false,
         topButtonBarMargin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
         bottomButtonBarMargin: const EdgeInsets.fromLTRB(16, 0, 16, 18),
         topButtonBar: [
@@ -845,7 +897,12 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
                     ),
                   ),
                 ),
-                child: Video(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: _startVerticalGesture,
+                  onVerticalDragUpdate: _updateVerticalGesture,
+                  onVerticalDragEnd: _endVerticalGesture,
+                  child: Video(
                   controller: _video,
                   fit: _videoFit,
                   controls: MaterialVideoControls,
@@ -855,9 +912,23 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
                   textAlign: TextAlign.center,
                   padding: EdgeInsets.fromLTRB(28, 0, 28, 56),
                   ),
+                  ),
                 ),
               ),
             ),
+            if (_gestureLabel != null)
+              Positioned(
+                top: 0, bottom: 0,
+                left: _gestureControlsBrightness ? 0 : null,
+                right: _gestureControlsBrightness ? null : 0,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                    decoration: BoxDecoration(color: const Color(0xCC171A23), borderRadius: BorderRadius.circular(16)),
+                    child: Text(_gestureLabel!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ),
             // MaterialVideoControls already renders buffering feedback; avoid
             // stacking a second page-level spinner over it.
             if (_error != null)
