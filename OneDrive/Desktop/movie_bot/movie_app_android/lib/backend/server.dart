@@ -277,7 +277,7 @@ class LocalBackend {
           status: p['status']?.toString(),
         ));
       case 'GET /api/health':
-        return _json(req, {'status': 'ok', 'platform': 'android', 'tmdbConfigured': sources.tmdbConfigured});
+        return _json(req, {'status': 'ok', 'platform': 'android', 'tmdbConfigured': await sources.refreshTmdbStatus()});
       case 'GET /api/searchMovie':
         return _json(req, await _searchMovie(p));
       case 'GET /api/searchAnime':
