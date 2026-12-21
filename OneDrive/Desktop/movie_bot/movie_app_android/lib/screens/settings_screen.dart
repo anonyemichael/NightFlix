@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../backend/api.dart';
+import 'cloud_seedbox_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -175,6 +176,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             backgroundColor: bg,
             surfaceTintColor: Colors.transparent,
             title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22)),
+            actions: [IconButton(tooltip: 'Cloud Seedbox', icon: const Icon(Icons.cloud_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CloudSeedboxScreen())))],
           ),
           bottomNavigationBar: _loading || _error != null
               ? null
