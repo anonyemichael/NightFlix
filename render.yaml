@@ -5,7 +5,7 @@ services:
     plan: starter
     region: frankfurt
     rootDir: OneDrive/Desktop/movie_bot/nightflix_worker
-    buildCommand: npm ci
+    buildCommand: npm install --omit=dev
     startCommand: npm start
     autoDeploy: true
     envVars:
