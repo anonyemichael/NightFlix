@@ -33,6 +33,14 @@ class ProviderMetadataService {
       );
     }
     final uri = Uri.tryParse(raw);
+    if (uri == null || uri.host.isEmpty) {
+      throw const ProviderMetadataException(
+        'malformed_response',
+        'A valid provider URL is required.',
+        400,
+      );
+    }
+    final provider = ProviderRegistry.identifyHost(uri.host);
     if (provider['providerId'] == 'external') {
       throw const ProviderMetadataException(
         'unsupported',
@@ -114,13 +122,18 @@ class ProviderMetadataService {
     };
   }
 
-
   static Future<Map<String, dynamic>> fetch(String input) async {
     final uri = validateTarget(input);
-
+    final provider = ProviderRegistry.identifyHost(uri.host);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 8);
+    try {
       final request = await client.getUrl(uri);
-        );
-      }
+      request.headers.set(HttpHeaders.userAgentHeader, userAgent);
+      request.headers.set(HttpHeaders.acceptHeader, 'text/html');
+      final response =
+          await request.close().timeout(const Duration(seconds: 8));
+
       if (response.statusCode != 200) {
         final status = response.statusCode;
         await response.drain<void>();

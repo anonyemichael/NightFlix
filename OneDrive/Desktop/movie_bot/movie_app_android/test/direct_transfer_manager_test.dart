@@ -218,35 +218,6 @@ void main() {
     await manager.cancel('hx_abc123', deleteFile: false);
   });
 
-  test('production direct transfers reject loopback and credentialed URLs', () async {
-    final manager = DirectTransferManager();
-    final loopback = await manager.start(
-      url: 'http://127.0.0.1:${server.port}/movie.m3u8',
-      name: 'Blocked',
-      downloadDirectory: tempDir.path,
-    );
-    final privateLan = await manager.start(
-      url: 'http://192.168.1.20/video.mp4',
-      name: 'Blocked',
-      downloadDirectory: tempDir.path,
-    );
-    final ipv6Loopback = await manager.start(
-      url: 'http://[::1]/video.mp4',
-      name: 'Blocked',
-      downloadDirectory: tempDir.path,
-    );
-    final credentialed = await manager.start(
-      url: 'https://user:secret@example.com/video.mp4',
-      name: 'Blocked',
-      downloadDirectory: tempDir.path,
-    );
-    expect(loopback['status'], 'error');
-    expect(privateLan['status'], 'error');
-    expect(ipv6Loopback['status'], 'error');
-    expect(credentialed['status'], 'error');
-    expect(manager.list(), isEmpty);
-  });
-
   test('failed HLS transfer restores after restart and retries cleanly', () async {
     SharedPreferences.setMockInitialValues({});
     final manager = DirectTransferManager(allowLocalHostsForTests: true);

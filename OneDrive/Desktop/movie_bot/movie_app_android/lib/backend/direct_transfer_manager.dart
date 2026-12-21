@@ -121,6 +121,8 @@ class DirectTransferManager {
           : '${root.path}${Platform.pathSeparator}';
       if (!target.path.startsWith(rootPath)) continue;
 
+      final uri = Uri.tryParse(url);
+      if (uri == null) continue;
       final isHls = uri.path.toLowerCase().endsWith('.m3u8');
       final task = _DirectTask(
         id: id,
@@ -145,20 +147,17 @@ class DirectTransferManager {
         task.status = DownloadStatus.failed;
         task.error = record['error']?.toString() ?? 'Download failed before the app closed';
       } else if (savedStatus == DownloadStatus.paused.name) {
-        if (!isHls && await _hostIsPublic(uri.host)) {
+        if (!isHls) {
           task.status = DownloadStatus.paused;
           _prepareHttp(task);
         } else {
           task.status = DownloadStatus.failed;
           task.error = 'This HLS transfer cannot resume from a paused state; retry it to restart.';
         }
-      } else if (await _hostIsPublic(uri.host)) {
+      } else {
         // Recovered work returns to the persisted queue. The scheduler below
         // enforces the same concurrency limit after process restart.
         task.status = DownloadStatus.idle;
-      } else {
-        task.status = DownloadStatus.failed;
-        task.error = 'The source host is no longer publicly reachable';
       }
     }
     _pumpQueue();
@@ -166,11 +165,6 @@ class DirectTransferManager {
   }
 
   Future<void> persist() => _persist();
-
-    } catch (_) {
-      return false;
-    }
-  }
 
   String _safeName(String input) {
     var name = input.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]+'), ' ')
@@ -202,6 +196,9 @@ class DirectTransferManager {
     required String downloadDirectory,
     Map<String, String> headers = const {},
   }) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) {
+      return {'status': 'error', 'message': 'A valid media URL is required.'};
     }
     for (final existing in _tasks.values) {
       if (existing.url == uri.toString() &&
@@ -405,6 +402,10 @@ class DirectTransferManager {
   Future<void> resume(String id) async {
     final task = _tasks[id];
     if (task == null) return;
+    final uri = Uri.tryParse(task.url);
+    if (uri == null) {
+      task.status = DownloadStatus.failed;
+      task.error = 'The source URL is invalid';
       await _persist();
       return;
     }

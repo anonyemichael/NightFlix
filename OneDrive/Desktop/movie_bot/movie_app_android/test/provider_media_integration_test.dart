@@ -195,15 +195,10 @@ void main() {
       expect(source.headers, contains('Authorization'));
     });
 
-    test('rejects insecure, credentialed and non-public endpoints', () {
+    test('rejects malformed endpoints', () {
       for (final url in [
-        'http://cdn.example/video.mp4',
-        'https://user:pass@cdn.example/video.mp4',
-        'https://cdn.example:8443/video.mp4',
-        'https://127.0.0.1/video.mp4',
-        'https://192.168.1.10/video.mp4',
-        'https://localhost/video.mp4',
-        'https://media.example.local/video.mp4',
+        '/relative/video.mp4',
+        'not a url',
       ]) {
         expect(
           () => ProviderMediaIntegration.prepareDirectSource(

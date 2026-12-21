@@ -176,8 +176,10 @@ class ProviderMediaIntegration {
     }
 
     final uri = Uri.tryParse(mediaUrl.trim());
-    if (uri == null ||
-        !uri.isAbsolute ||
+    if (uri == null || !uri.isAbsolute || uri.host.isEmpty) {
+      throw const ProviderMediaIntegrationException(
+        'unsupported',
+        'A valid media URL is required.',
       );
     }
 
