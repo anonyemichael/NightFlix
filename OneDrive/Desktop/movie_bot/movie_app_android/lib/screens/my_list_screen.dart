@@ -50,7 +50,7 @@ class _MyListScreenState extends State<MyListScreen> {
   Widget build(BuildContext context) {
     final count = widget.saved.length;
     final visible = _visible;
-    return CustomScrollView(slivers: [
+    return CustomScrollView(physics: const BouncingScrollPhysics(), slivers: [
       SliverToBoxAdapter(
         child: PageHeader(
           title: 'My List',

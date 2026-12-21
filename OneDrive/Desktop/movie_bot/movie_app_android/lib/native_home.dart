@@ -10,7 +10,6 @@ import 'screens/downloads_screen.dart';
 import 'screens/explore_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/my_list_screen.dart';
-import 'screens/omnisave_screen.dart';
 import 'screens/settings_screen.dart';
 import 'theme.dart';
 
@@ -27,7 +26,7 @@ class NightFlixHome extends StatefulWidget {
 
 class _NightFlixHomeState extends State<NightFlixHome> {
   static const listKey = 'nightflix_my_list';
-  static const homeTab = 0, exploreTab = 1, animeTab = 2, listTab = 3, downloadsTab = 4, omnisaveTab = 5;
+  static const homeTab = 0, exploreTab = 1, animeTab = 2, listTab = 3, downloadsTab = 4;
 
   int _tab = homeTab;
   final Set<int> _visited = {homeTab};
@@ -132,8 +131,6 @@ class _NightFlixHomeState extends State<NightFlixHome> {
           onToggleSave: _toggleSaved,
           onExplore: () => _select(exploreTab),
         );
-      case omnisaveTab:
-        return const OmniSaveScreen();
       case downloadsTab:
         return DownloadsScreen(
           request: apiRequest,
@@ -158,7 +155,7 @@ class _NightFlixHomeState extends State<NightFlixHome> {
           extendBody: false,
           body: IndexedStack(
             index: _tab,
-            children: [for (var i = 0; i < 6; i++) _screen(i)],
+            children: [for (var i = 0; i < 5; i++) _screen(i)],
           ),
           bottomNavigationBar: _NightFlixNavigationBar(
             selectedIndex: _tab,
@@ -187,20 +184,19 @@ class _NightFlixNavigationBar extends StatelessWidget {
     (label: 'Anime', icon: Icons.movie_filter_outlined, activeIcon: Icons.movie_filter_rounded),
     (label: 'My List', icon: Icons.bookmark_border_rounded, activeIcon: Icons.bookmark_rounded),
     (label: 'Downloads', icon: Icons.file_download_outlined, activeIcon: Icons.file_download_done_rounded),
-    (label: 'OmniSave', icon: Icons.link_outlined, activeIcon: Icons.link_rounded),
   ];
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(12, 7, 12, 8),
+      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       child: Container(
-        height: 68,
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+        height: 76,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         decoration: BoxDecoration(
           color: const Color(0xFF171A23),
-          borderRadius: BorderRadius.circular(23),
+          borderRadius: BorderRadius.circular(25),
           border: Border.all(color: Colors.white.withValues(alpha: .075)),
           boxShadow: [
             BoxShadow(
@@ -268,7 +264,7 @@ class _NavigationItem extends StatelessWidget {
                   children: [
                     Icon(
                       selected ? item.activeIcon : item.icon,
-                      size: selected ? 25 : 23,
+                      size: selected ? 26 : 24,
                       color: selected ? activeColor : const Color(0xFF9298A7),
                     ),
                     if (count > 0)
@@ -296,14 +292,14 @@ class _NavigationItem extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 5),
                 AnimatedDefaultTextStyle(
                   duration: const Duration(milliseconds: 180),
                   style: TextStyle(
                     color: selected ? Colors.white : const Color(0xFF9298A7),
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    letterSpacing: .15,
+                    letterSpacing: .1,
                   ),
                   child: Text(item.label, maxLines: 1),
                 ),

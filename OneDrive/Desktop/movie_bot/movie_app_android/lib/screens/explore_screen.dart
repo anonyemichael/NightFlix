@@ -425,6 +425,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     return CustomScrollView(
       controller: _scroll,
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverToBoxAdapter(

@@ -192,7 +192,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       backgroundColor: panel,
       onRefresh: _refresh,
       child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
         slivers: [
           SliverToBoxAdapter(
             child: PageHeader(

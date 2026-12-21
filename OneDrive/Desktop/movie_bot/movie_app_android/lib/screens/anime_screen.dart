@@ -17,6 +17,180 @@ class AnimeScreen extends StatefulWidget {
   State<AnimeScreen> createState() => _AnimeScreenState();
 }
 
+
+/// Anime-only featured slider. It uses the Anime catalog and never mixes in
+/// movie or series content.
+class _AnimeHero extends StatefulWidget {
+  final List<Map<String, dynamic>> items;
+  final ItemCallback onOpen;
+  final VoidCallback onSearch;
+  final VoidCallback onFilter;
+
+  const _AnimeHero({required this.items, required this.onOpen, required this.onSearch, required this.onFilter});
+
+  @override
+  State<_AnimeHero> createState() => _AnimeHeroState();
+}
+
+class _AnimeHeroState extends State<_AnimeHero> {
+  late final PageController _page = PageController();
+  Timer? _timer;
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (!mounted || !_page.hasClients || widget.items.length < 2) return;
+      final next = (_index + 1) % widget.items.length;
+      _page.animateToPage(next, duration: const Duration(milliseconds: 550), curve: Curves.easeInOutCubic);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _page.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final height = (MediaQuery.sizeOf(context).height * .55).clamp(360.0, 470.0).toDouble();
+    return SizedBox(
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          PageView.builder(
+            controller: _page,
+            itemCount: widget.items.length,
+            onPageChanged: (value) => setState(() => _index = value),
+            itemBuilder: (context, index) {
+              final item = widget.items[index];
+              final backdrop = str(item['background']);
+              final art = backdrop.isNotEmpty ? backdrop : str(item['poster']);
+              final rating = ratingOf(item);
+              final description = str(item['description']).replaceAll(RegExp(r'<[^>]*>'), '').trim();
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  NfImage(art, alignment: backdrop.isNotEmpty ? Alignment.center : Alignment.topCenter, cacheWidth: 1100),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x99000000), Color(0x00000000), Color(0xDD08090D), bg],
+                        stops: [0, .28, .72, 1],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 20,
+                    right: 20,
+                    bottom: 44,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(color: const Color(0xFF8B6CFF), borderRadius: BorderRadius.circular(8)),
+                            child: const Text('FEATURED ANIME', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                          ),
+                          if (rating.isNotEmpty) ...[
+                            const SizedBox(width: 10),
+                            const Icon(Icons.star_rounded, color: gold, size: 17),
+                            const SizedBox(width: 3),
+                            Text(rating, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                          ],
+                        ]),
+                        const SizedBox(height: 10),
+                        Text(
+                          str(item['name']).isEmpty ? 'Discover anime' : str(item['name']),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 30, height: 1.05, fontWeight: FontWeight.w900),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          [yearOf(item), typeLabel(item)].where((v) => v.isNotEmpty).join('  •  '),
+                          style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                        if (description.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(description, maxLines: 2, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.35)),
+                        ],
+                        const SizedBox(height: 14),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FilledButton.icon(
+                            onPressed: () => widget.onOpen(item),
+                            style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: const Text('Explore anime'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          Positioned(
+            top: top + 12,
+            left: 20,
+            right: 12,
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('ANIME', style: TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                    Text('Your next obsession starts here', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  ]),
+                ),
+                IconButton(
+                  tooltip: 'Search anime',
+                  onPressed: widget.onSearch,
+                  icon: const Icon(Icons.search_rounded, color: Colors.white),
+                ),
+                IconButton(
+                  tooltip: 'Filter anime',
+                  onPressed: widget.onFilter,
+                  icon: const Icon(Icons.tune_rounded, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            bottom: 17,
+            left: 0,
+            right: 0,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(widget.items.length, (i) => AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                width: i == _index ? 24 : 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: i == _index ? const Color(0xFF9B7BFF) : Colors.white38,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              )),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AnimeScreenState extends State<AnimeScreen> {
   static const sections = ['Trending', 'Popular', 'Seasonal', 'Airing', 'Upcoming'];
   static const seasons = ['WINTER', 'SPRING', 'SUMMER', 'FALL'];
@@ -186,15 +360,20 @@ class _AnimeScreenState extends State<AnimeScreen> {
   @override
   Widget build(BuildContext context) {
     final ranked = _section == 'Trending' && _query.text.trim().isEmpty;
+    final showHero = !_searching && _query.text.trim().isEmpty && _section == 'Trending' && !_loading && _items.isNotEmpty;
     return CustomScrollView(
       controller: _scroll,
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
-        SliverToBoxAdapter(
-          child: PageHeader(
-            title: 'Anime',
-            subtitle: 'Seasonal hits, classics and what is next',
-            actions: [
+        if (showHero)
+          SliverToBoxAdapter(child: _AnimeHero(items: _items.take(6).toList(), onOpen: widget.onOpen, onSearch: _toggleSearch, onFilter: _openFormatSheet))
+        else
+          SliverToBoxAdapter(
+            child: PageHeader(
+              title: 'Anime',
+              subtitle: 'Seasonal hits, classics and what is next',
+              actions: [
               IconButton(
                 tooltip: _searching ? 'Close search' : 'Search anime',
                 onPressed: _toggleSearch,
