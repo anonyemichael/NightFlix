@@ -110,15 +110,9 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         _loaded = true;
         _offline = false;
       });
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_snapshotKey, jsonEncode({
-          'downloads': _items,
-          'stats': _stats,
-        }));
-      } catch (_) {
-        // The live download list remains usable if snapshot storage is full.
-      }
+      // Persist the snapshot without holding the polling lock. Disk storage
+      // must not delay the next refresh after the network response has arrived.
+      unawaited(_saveSnapshot());
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -128,6 +122,18 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       }
     } finally {
       _refreshInFlight = false;
+    }
+  }
+
+  Future<void> _saveSnapshot() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_snapshotKey, jsonEncode({
+        'downloads': _items,
+        'stats': _stats,
+      }));
+    } catch (_) {
+      // The live download list remains usable if snapshot storage is full.
     }
   }
 
