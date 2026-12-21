@@ -26,11 +26,6 @@ class _FakeAdapter implements ProviderMediaAdapter {
       );
 }
 
-class _MalformedHostAdapter extends _FakeAdapter {
-  @override
-  Set<String> get allowedMediaHosts => {'*.example.com'};
-}
-
 class _WrongHostAdapter implements ProviderMediaAdapter {
   @override
   String get providerId => 'test_catalog';
