@@ -1,130 +1,259 @@
-# NightFlix (with Integrated High-Speed Movie & Anime Engine)
+# NightFlix
 
-NightFlix is an end-to-end streaming, discovery, and downloading platform for Movies, Anime, and TV Series. It combines a React web dashboard, an Electron desktop client, a Flutter mobile app, a FastAPI backend, and a custom Dart high-throughput download and torrent engine.
+<p align="center">
+  <strong>A media discovery, playback, and download platform for movies, TV series, and anime.</strong>
+  <br />
+  Built around a Flutter Android app, a native video player, and a modular download engine.
+</p>
 
-> **Hosting (2026-11-14):** The backend + download engine run on a dedicated Oracle Always-Free VPS **84.8.152.134** (SSH alias **`nightflex`**, user `ubuntu`, key `~/.ssh/nightflex.key`). It formerly shared the `152.67.157.192` box with the FXAlexG trading bot; that box is now trading-only.
+<p align="center">
+  <img src="https://img.shields.io/badge/Flutter-02569B?logo=flutter&logoColor=white" alt="Flutter" />
+  <img src="https://img.shields.io/badge/Dart-0175C2?logo=dart&logoColor=white" alt="Dart" />
+  <img src="https://img.shields.io/badge/Android-App-3DDC84?logo=android&logoColor=white" alt="Android" />
+  <img src="https://img.shields.io/badge/Backend-Python%20%7C%20FastAPI-3776AB?logo=python&logoColor=white" alt="Python and FastAPI" />
+  <img src="https://img.shields.io/badge/Status-Active%20Development-blue" alt="Active development" />
+</p>
 
----
-
-## 🏗️ Architecture & Component Integration
-
-```mermaid
-flowchart TD
-    User["User Interface (Web / Electron Desktop / Android App / Terminal)"] --> API["FastAPI Backend (web/backend/api.py)"]
-    API --> EngineBridge["Engine Bridge (senpwai_integration.py)"]
-    API --> AudioTranscode["FFmpeg Audio Transcoder (EAC3/DTS -> AAC)"]
-    API --> TorrentStream["Aria2 & WebTorrent Streaming Engine"]
-    EngineBridge --> DartEngine["Dart Movie & Anime Engine (movie_download_engine)"]
-
-    subgraph MultiSource ["Multi-Source Resolvers"]
-        DartEngine --> OmniSave["OmniSave (videodownloader.site)"]
-        DartEngine --> Nyaa["Nyaa Anime RSS Swarm"]
-        DartEngine --> AniList["AniList GraphQL Discovery"]
-        DartEngine --> Archive["Internet Archive (archive.org)"]
-        DartEngine --> NASA["NASA Motion Picture Archive"]
-        DartEngine --> Wikimedia["Wikimedia Commons"]
-        DartEngine --> TVMaze["TVMaze Metadata & IMDb"]
-    end
-
-    subgraph DownloadCore ["High-Speed Download Pipelines"]
-        DartEngine --> RangeHTTP["32-Connection HTTP Range Engine (29 MB/s)"]
-        DartEngine --> BitTorrent["Automated P2P BitTorrent Client"]
-        DartEngine --> HLSEngine["HLS / M3U8 Stream Downloader & Segment Merger"]
-        RangeHTTP --> SparseDisk["OffsetFileWriter (Sparse Storage & Pre-Allocation)"]
-        BitTorrent --> SparseDisk
-        HLSEngine --> SparseDisk
-    end
-```
+<p align="center">
+  <a href="https://github.com/anonyemichael/NightFlix/releases/tag/nightflix-latest">Download latest Android APK</a>
+  ·
+  <a href="https://github.com/anonyemichael/NightFlix/actions">Build workflows</a>
+  ·
+  <a href="https://github.com/anonyemichael/NightFlix/issues">Report an issue</a>
+</p>
 
 ---
 
-## ✨ Key Platform Features
+## Overview
 
-| Component | Capabilities |
+**NightFlix** brings media discovery, playback, and offline downloads into one project. The Android application is built with Flutter and uses a native playback layer for local and online video. The repository also contains supporting download-engine code, a Python API, and web/desktop application components.
+
+The project is being developed iteratively. Some integrations and platform components are still under development, so this README distinguishes implemented functionality from work that is not yet available.
+
+## Features
+
+### Discover
+
+- Search and browse movie and TV metadata.
+- Anime discovery through AniList.
+- Movie and series information powered by TMDB integration.
+- Organize and explore media from the app's discovery experience.
+
+### Watch
+
+- Native video playback powered by **media_kit / libmpv**.
+- Playback progress and resume support.
+- Playback speed controls and sleep timer.
+- Subtitle and audio-track controls supported by the player.
+- Fullscreen viewing with on-screen controls.
+- Brightness and volume gestures in the player, including fullscreen landscape layouts.
+
+### Download and manage
+
+- In-app downloads manager.
+- Pause, resume, retry, and remove download actions.
+- Local download tracking and completed-file playback.
+- Download progress and transfer management.
+- Android folder selection and export support through the Storage Access Framework.
+- A separate Dart download-engine package with parallel HTTP range downloads and checkpoint-based resume support.
+
+### OmniSave
+
+- Save supported media links for later.
+- Local saved-link storage.
+- Optional account-based cloud synchronization using a dedicated Supabase project.
+- User-scoped cloud records protected by Supabase Row Level Security.
+- Provider metadata preview for configured providers where page access is permitted.
+
+> **Provider integration note:** Some providers are currently metadata/external-link only. Provider catalog search, playback handoff, and downloads are not enabled unless an authorised adapter is available. NightFlix does not claim that every external provider is a supported playback or download source.
+
+## Technology
+
+| Area | Technology |
 |---|---|
-| 🌐 **Web & Desktop UI** | Modern glassmorphism React/Vite dashboard, Electron desktop client with system tray, custom video player with subtitle support and playback resumption. |
-| 📥 **Downloads Manager** | Dedicated Downloads page (`DownloadsPage.jsx`) with pause/resume, multi-threaded range chunking, and local library indexing. |
-| 📱 **Android App** | Flutter WebView wrapper with offline asset bundling, background torrent sandbox (`SandboxService.kt`), and native `media_kit`/libmpv player for advanced Dolby/DTS audio decoding. |
-| 🔊 **Audio Transcoder** | On-the-fly FFmpeg pipeline that automatically transcodes unsupported browser codecs (EAC3, AC3, DTS) into clean stereo AAC streams. |
-| ⚡ **Dart Download Engine** | Multi-source resolution across 7+ providers, 32-connection HTTP range requests, HLS stream extraction, and built-in P2P BitTorrent wire protocol. |
-| 🖥️ **Terminal Dashboard** | ANSI-powered CLI interface (`movie_bot.py`) for low-overhead terminal browsing and streaming. |
+| Android application | Flutter, Dart |
+| Native video playback | media_kit, libmpv |
+| Media metadata | TMDB integration, AniList GraphQL |
+| Local preferences | shared_preferences |
+| Cloud saved-link sync | Supabase Auth, PostgreSQL, Row Level Security |
+| Android platform integration | Kotlin, Android Storage Access Framework |
+| Download engine | Dart, parallel HTTP range requests, resumable checkpoints |
+| Desktop/API components | Python, FastAPI |
+| Web/desktop interface | React, Vite, Electron |
 
----
+## Architecture
 
-## 🚀 Quick Start
+NightFlix is organized into a few main components:
 
-### 1. Launch NightFlix Full-Stack (Web + API)
-Double-click `start_nightflix.bat` or run:
-```powershell
-.\start_nightflix.bat
-```
-This boots up:
-- The FastAPI Backend on `http://localhost:8000`
-- The React / Vite Frontend on `http://localhost:5173`
+- **Flutter Android app** — user interface, discovery, downloads, OmniSave, and playback.
+- **Native player** — handles video playback through media_kit/libmpv.
+- **Download engine** — reusable Dart package for download tasks and transfer logic.
+- **Python backend** — FastAPI services used by the desktop/web side of the repository.
+- **Web and desktop client** — React/Vite interface with Electron support.
 
----
+The Android app and desktop components are not yet a completely identical feature set. Some capabilities and integrations are platform-specific.
 
-### 2. Desktop Installation & Launch
-To install NightFlix to your Desktop and Start Menu:
-```powershell
-cd OneDrive\Desktop\movie_bot
-.\Install_NightFlix.bat
-```
-Or launch the packaged Electron app directly:
-```powershell
-cd OneDrive\Desktop\movie_bot
-.\Launch_NightFlix.bat
-```
-
----
-
-### 3. Run the Integrated Dart Engine Directly
-```powershell
-cd movie_download_engine
-
-# Search across all sources:
-dart run bin/movie_downloader.dart search "Jujutsu Kaisen"
-
-# Download with automated stream/torrent fallback:
-dart run bin/movie_downloader.dart download "Dune" --res 1080 --conns 8
-
-# Download an HLS streaming video (.m3u8):
-dart run bin/movie_downloader.dart stream "https://example.com/video.m3u8" --out movie.mp4
-
-# Download any BitTorrent file:
-dart run bin/movie_downloader.dart torrent "https://nyaa.si/download/2177350.torrent" --conns 8
-```
-
----
-
-### 4. Deploying Backend to Oracle VPS (`nightflex`)
-To deploy updates to the production VPS (`84.8.152.134`):
-```powershell
-cd OneDrive\Desktop\movie_bot
-.\deploy_to_stayhub.ps1
-```
-
----
-
-## 📁 Repository Structure
+## Repository structure
 
 ```text
 NightFlix/
-├── movie_download_engine/              # High-throughput Dart Movie/Anime/Torrent engine
-│   ├── bin/movie_downloader.dart       # CLI & JSON API interface
-│   ├── lib/anime/                      # AniList GraphQL, Anitomy parser, Nyaa RSS
-│   ├── lib/torrent/                    # Bencode, SHA-1 info_hash, UDP/HTTP trackers, peer wire
-│   ├── lib/engine/                     # 32-conn Range engine, HLS downloader, web stream sniffer
-│   ├── lib/sources/                    # OmniSave, Archive, TVMaze, NASA, Wikimedia
-│   └── test/                           # Bencode, Anime, Search, HLS unit/integration tests
-├── OneDrive/Desktop/movie_bot/
-│   ├── movie_app_android/             # Flutter Android app (libmpv native player + WebView)
-│   ├── web/backend/                    # FastAPI server (api.py & senpwai_integration.py)
-│   ├── web/frontend/                   # React/Vite + Electron web & desktop application
-│   ├── movie_bot.py                    # Terminal dashboard interface
-│   ├── Install_NightFlix.bat           # Desktop installer script
-│   ├── Launch_NightFlix.bat            # Electron desktop launcher
-│   └── deploy_to_stayhub.ps1           # Oracle VPS automated deployment
-├── start_nightflix.bat                 # One-click launcher for frontend + backend
-└── .gitignore                          # Root ignore rules for media, caches, and build artifacts
+├── .github/
+│   └── workflows/                    # Android build and quality workflows
+├── docs/                              # Project documentation
+├── movie_download_engine/             # Standalone Dart download-engine package
+│   ├── bin/                            # Command-line entry points
+│   ├── lib/                            # Download engine implementation
+│   └── test/                           # Engine tests
+├── supabase/                           # Supabase schema and migrations
+├── OneDrive/
+│   └── Desktop/
+│       └── movie_bot/
+│           ├── movie_app_android/      # Flutter Android application
+│           │   ├── lib/
+│           │   │   ├── backend/        # Local API, metadata and sync services
+│           │   │   ├── player/         # Native player implementation
+│           │   │   ├── screens/        # App screens
+│           │   │   └── widgets/        # Reusable UI components
+│           │   ├── android/             # Android native project
+│           │   ├── assets/              # App assets
+│           │   └── test/                # Flutter tests
+│           ├── web/                     # Backend and web client
+│           ├── movie_bot.py             # Terminal application
+│           └── requirements.txt         # Python dependencies
+├── NIGHTFLIX_IMPLEMENTATION_AUDIT.md   # Implementation notes and known limitations
+└── README.md
 ```
+
+## Getting started
+
+### Requirements
+
+For Android development:
+
+- Flutter SDK compatible with the Dart SDK constraint in the app's `pubspec.yaml`.
+- Android Studio or Android SDK command-line tools.
+- A physical Android device or Android emulator.
+- Git.
+
+For the supporting components, install the relevant Dart and Python tooling as needed.
+
+### Run the Android app
+
+Clone the repository:
+
+```bash
+git clone https://github.com/anonyemichael/NightFlix.git
+cd NightFlix
+```
+
+Move into the Flutter application directory:
+
+```bash
+cd OneDrive/Desktop/movie_bot/movie_app_android
+```
+
+Install dependencies and run:
+
+```bash
+flutter pub get
+flutter run
+```
+
+The Flutter app uses a local path dependency for the download-engine package. Keep the repository's directory structure intact when running the project.
+
+### Build an Android APK
+
+From the Flutter application directory:
+
+```bash
+flutter build apk --release
+```
+
+The generated APK is normally written to:
+
+```text
+build/app/outputs/flutter-apk/app-release.apk
+```
+
+### Download a ready-built APK
+
+You can also get the latest CI-built Android APK from the project's GitHub Release:
+
+**[Download NightFlix for Android](https://github.com/anonyemichael/NightFlix/releases/download/nightflix-latest/NightFlix.apk)**
+
+Release builds are provided for testing and installation. Check the release notes for the build details.
+
+## Configuration
+
+NightFlix uses external services for selected metadata and cloud features.
+
+- **TMDB** — movie and TV metadata/search integration.
+- **AniList** — anime discovery.
+- **Supabase** — optional OmniSave authentication and cloud synchronization.
+
+Use client-safe credentials only in client applications. Never commit service-role keys, private API secrets, signing credentials, or other sensitive configuration to the repository.
+
+The Android OmniSave cloud-sync implementation expects the dedicated NightFlix Supabase project and authenticated user sessions. Row Level Security must remain enabled so users can access only their own saved records.
+
+See [NIGHTFLIX_OMNISAVE_SUPABASE_SETUP.md](NIGHTFLIX_OMNISAVE_SUPABASE_SETUP.md) for the cloud schema and configuration notes.
+
+## Testing and quality checks
+
+The repository includes automated checks for the Android application and supporting modules.
+
+Typical Flutter checks:
+
+```bash
+flutter analyze
+flutter test
+```
+
+The GitHub Actions workflows also run the configured Android checks and build the installable APK. See the [Actions page](https://github.com/anonyemichael/NightFlix/actions) for current workflow results.
+
+Automated checks do not replace testing on a physical device. Playback, file access, background behavior, and device-specific interactions should be verified on the target Android version and hardware.
+
+## Current development notes
+
+NightFlix is actively evolving. Areas that may still require additional implementation or device-level verification include:
+
+- Consistent behavior across Android and desktop clients.
+- Cross-device saved-link synchronization and offline/retry scenarios.
+- Device-specific storage-provider behavior when exporting downloads.
+- Live compatibility with external provider pages and their access policies.
+- Broader playback and download testing across different media files and network conditions.
+
+For the latest implementation details, consult the [implementation audit](NIGHTFLIX_IMPLEMENTATION_AUDIT.md).
+
+## Contributing
+
+Contributions, bug reports, and practical suggestions are welcome.
+
+1. Fork the repository.
+2. Create a focused branch: `git checkout -b feature/your-change`.
+3. Make the change and add or update tests where appropriate.
+4. Run the relevant checks.
+5. Open a pull request with a clear summary and test notes.
+
+Please avoid committing API secrets, user data, downloaded media, generated build files, or machine-specific configuration.
+
+## Issues and feedback
+
+Found a bug or have an idea?
+
+- [Open an issue](https://github.com/anonyemichael/NightFlix/issues)
+- [Browse the source code](https://github.com/anonyemichael/NightFlix)
+
+## Author
+
+**Anonye Michael Ayinterima**  
+Computer Engineering student and developer.
+
+- GitHub: [@anonyemichael](https://github.com/anonyemichael)
+- LinkedIn: [Anonye Michael](https://www.linkedin.com/in/anonye-michael-39112437b)
+
+---
+
+<p align="center">
+  <strong>NightFlix</strong><br />
+  Discover. Watch. Save for later.
+</p>
