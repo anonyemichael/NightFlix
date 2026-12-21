@@ -11,6 +11,9 @@ import 'sources.dart';
 import 'provider_registry.dart';
 import 'provider_metadata.dart';
 import 'provider_catalog_scraper.dart';
+import 'cloud_seedbox_client.dart';
+import 'omnisave_cloud_config.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef PlayCallback = void Function(String url, String title);
 
@@ -23,7 +26,9 @@ class LocalBackend {
   static const origin = 'http://127.0.0.1:$port';
 
   final Sources sources = Sources();
-  final DirectTransferManager directTransfers = DirectTransferManager();
+  late final DirectTransferManager directTransfers;
+  final Map<String, String> _cloudJobIds = {};
+  final Set<String> _cloudSyncInFlight = {};
   final PlayCallback onPlayNative;
   HttpServer? _server;
   Timer? _janitor;
@@ -33,7 +38,57 @@ class LocalBackend {
   DateTime? _libraryCacheAt;
   Future<List<File>>? _libraryScan;
 
-  LocalBackend({required this.onPlayNative});
+  LocalBackend({required this.onPlayNative}) {
+    directTransfers = DirectTransferManager(onTaskChanged: _syncDirectTransfer);
+  }
+
+  Future<void> _syncDirectTransfer(Map<String, dynamic> event) async {
+    if (!OmniSaveCloudConfig.isReady || Supabase.instance.client.auth.currentUser == null) return;
+    final localId = event['localId']?.toString() ?? '';
+    if (localId.isEmpty || !_cloudSyncInFlight.add(localId)) return;
+    try {
+      final client = CloudSeedboxClient(Supabase.instance.client);
+      var cloudId = _cloudJobIds[localId];
+      final rawStatus = event['status']?.toString() ?? 'queued';
+      final status = switch (rawStatus) {
+        'complete' => 'completed',
+        'error' => 'failed',
+        'paused' => 'paused',
+        'cancelled' => 'cancelled',
+        'downloading' || 'connecting' || 'retrying' => 'downloading',
+        _ => 'queued',
+      };
+      if (cloudId == null && status != 'cancelled') {
+        final sourceUrl = event['sourceUrl']?.toString() ?? '';
+        if (sourceUrl.isEmpty) return;
+        final created = await client.createJob(
+          sourceUrl: sourceUrl,
+          title: event['title']?.toString() ?? 'NightFlix download',
+        );
+        cloudId = created.id;
+        _cloudJobIds[localId] = cloudId;
+      }
+      if (cloudId == null) return;
+      if (status == 'cancelled') {
+        await client.cancelJob(cloudId);
+        _cloudJobIds.remove(localId);
+        return;
+      }
+      if (status == 'queued') return;
+      await client.updateProgress(
+        id: cloudId,
+        status: status,
+        completedBytes: (event['completedBytes'] as num?)?.toInt() ?? 0,
+        totalBytes: (event['totalBytes'] as num?)?.toInt() ?? 0,
+        errorCode: status == 'failed' ? 'device_transfer_failed' : null,
+        errorMessage: status == 'failed' ? event['error']?.toString() : null,
+      );
+    } catch (_) {
+      // Supabase sync is best-effort; local downloads continue offline.
+    } finally {
+      _cloudSyncInFlight.remove(localId);
+    }
+  }
 
   Future<void> start() async {
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port, shared: true);
