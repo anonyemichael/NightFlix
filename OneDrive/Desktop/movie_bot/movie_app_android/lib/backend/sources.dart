@@ -4,8 +4,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'omnisave_cloud_config.dart';
 
 const _trackers = [
   'udp://tracker.opentrackr.org:1337/announce',
@@ -119,7 +117,7 @@ class Sources {
           'language': 'en-US',
           'page': '$page',
         });
-        final results = (data['results'] as List? ?? []).whereType<Map>();
+        final results = (data['results'] as List? ?? []).whereType<Map>().where((item) => item['adult'] != true);
         final metas = results.map((raw) {
           final item = Map<String, dynamic>.from(raw);
           final id = item['id'];
@@ -162,55 +160,29 @@ class Sources {
   }
 
 
-  // TMDB credentials stay inside the Supabase Edge Function. The Android
-  // binary contains only the Supabase publishable key, never a TMDB secret.
-  bool _tmdbConfigured = false;
+  // Supplied at build time from the GitHub Actions TMDB_API_KEY secret.
+  // The key is embedded in the APK and can be extracted by a determined user.
+  static const String _tmdbApiKey = String.fromEnvironment('TMDB_API_KEY');
+  bool _tmdbConfigured = _tmdbApiKey.isNotEmpty;
   DateTime? _tmdbStatusCheckedAt;
   bool get tmdbConfigured => _tmdbConfigured;
 
   Future<bool> refreshTmdbStatus({bool force = false}) async {
-    final checkedAt = _tmdbStatusCheckedAt;
-    if (!force && checkedAt != null &&
-        DateTime.now().difference(checkedAt) < const Duration(minutes: 2)) {
-      return _tmdbConfigured;
-    }
-    if (!OmniSaveCloudConfig.isReady) {
-      _tmdbConfigured = false;
-      _tmdbStatusCheckedAt = DateTime.now();
-      return false;
-    }
-    try {
-      final response = await Supabase.instance.client.functions.invoke(
-        'nightflix-metadata',
-        body: {'path': 'health', 'query': <String, String>{}},
-      );
-      final data = response.data;
-      _tmdbConfigured = response.status == 200 &&
-          data is Map && data['configured'] == true;
-    } catch (_) {
-      _tmdbConfigured = false;
-    }
+    _tmdbConfigured = _tmdbApiKey.isNotEmpty;
     _tmdbStatusCheckedAt = DateTime.now();
     return _tmdbConfigured;
   }
 
   Future<dynamic> _tmdbJson(String path, [Map<String, String> query = const {}]) async {
     if (!await refreshTmdbStatus()) {
-      throw StateError('TMDB metadata is not configured on Supabase.');
+      throw StateError('TMDB_API_KEY was not supplied when this app was built.');
     }
-    final response = await Supabase.instance.client.functions.invoke(
-      'nightflix-metadata',
-      body: {'path': path, 'query': query},
+    final uri = Uri.https(
+      'api.themoviedb.org',
+      '/3/$path',
+      {'api_key': _tmdbApiKey, ...query},
     );
-    if (response.status < 200 || response.status >= 300) {
-      throw HttpException('TMDB metadata request failed (${response.status})');
-    }
-    final data = response.data;
-    if (data is! Map) throw const FormatException('Invalid TMDB metadata response');
-    if (data['error'] != null) {
-      throw HttpException('TMDB metadata: ${data['error']}');
-    }
-    return Map<String, dynamic>.from(data);
+    return getJson(uri.toString(), timeout: const Duration(seconds: 12));
   }
 
   static const String _tmdbImageBase = 'https://image.tmdb.org/t/p/';
@@ -226,7 +198,7 @@ class Sources {
     final safeWindow = window == 'day' ? 'day' : 'week';
     try {
       final data = await _tmdbJson('trending/$safeKind/$safeWindow', {'page': '${page.clamp(1, 500)}'});
-      final results = (data['results'] as List? ?? []).whereType<Map>();
+      final results = (data['results'] as List? ?? []).whereType<Map>().where((item) => item['adult'] != true);
       final metas = results.map((raw) {
         final item = Map<String, dynamic>.from(raw);
         final type = (item['media_type'] ?? safeKind) == 'tv' ? 'series' : 'movie';
@@ -259,6 +231,7 @@ class Sources {
       final data = Map<String, dynamic>.from(await _tmdbJson('$type/$id', {
         'append_to_response': 'credits,videos,recommendations,external_ids',
       }) as Map);
+      if (data['adult'] == true) return {};
       final credits = data['credits'] as Map? ?? {};
       final crew = (credits['crew'] as List? ?? []).whereType<Map>();
       final directors = crew.where((x) => x['job'] == 'Director').map((x) => x['name'].toString()).toList();
