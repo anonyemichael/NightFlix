@@ -30,6 +30,24 @@ class _DirectTask {
 /// user/provider-supplied URLs. It deliberately does not discover media sources.
 class DirectTransferManager {
   final Map<String, _DirectTask> _tasks = {};
+  final Future<void> Function(Map<String, dynamic> event)? onTaskChanged;
+
+  Future<void> _notify(_DirectTask task) async {
+    final callback = onTaskChanged;
+    if (callback == null) return;
+    final item = list().where((entry) => entry['gid'] == task.id).firstOrNull;
+    if (item == null) return;
+    try {
+      await callback({
+        ...item,
+        'sourceUrl': task.url,
+        'title': task.name,
+        'localId': task.id,
+      });
+    } catch (_) {
+      // Cloud history is best-effort; it must never interrupt a local transfer.
+    }
+  }
   final bool allowLocalHostsForTests;
   final int maxConcurrentTransfers;
   final int maxRetries;
@@ -38,6 +56,7 @@ class DirectTransferManager {
   bool _pumpingQueue = false;
 
   DirectTransferManager({
+    this.onTaskChanged,
     this.allowLocalHostsForTests = false,
     int maxConcurrentTransfers = 2,
     this.maxRetries = 2,
@@ -265,6 +284,7 @@ class DirectTransferManager {
     );
     _tasks[id] = task;
     await _persist();
+    unawaited(_notify(task));
 
     _pumpQueue();
     return {
@@ -289,6 +309,7 @@ class DirectTransferManager {
       task.httpProgress = progress;
       task.status = progress.status;
       task.error = progress.errorMessage;
+      unawaited(_notify(task));
     });
   }
 
@@ -336,6 +357,7 @@ class DirectTransferManager {
     try {
       await task.httpEngine!.start(job);
       task.status = job.status;
+      await _notify(task);
       if (task.status == DownloadStatus.completed) {
         final exists = await task.target.exists();
         final size = exists ? await task.target.length() : 0;
@@ -343,6 +365,7 @@ class DirectTransferManager {
           task.status = DownloadStatus.failed;
           task.error = 'The completed file failed its size validation.';
         }
+        await _notify(task);
       }
     } catch (error) {
       if (!_tasks.containsKey(task.id)) return;
@@ -360,6 +383,7 @@ class DirectTransferManager {
       } else {
         task.error = error.toString();
         task.status = DownloadStatus.failed;
+        await _notify(task);
       }
     }
   }
@@ -379,6 +403,7 @@ class DirectTransferManager {
     engine.progressStream.listen((progress) {
       task.hlsProgress = progress;
       task.status = progress.status;
+      unawaited(_notify(task));
     });
     task.running = engine.download(m3u8Url: task.url, targetFile: task.target)
         .then((_) async {
@@ -390,10 +415,12 @@ class DirectTransferManager {
           } else {
             task.status = DownloadStatus.completed;
           }
+          await _notify(task);
         })
         .catchError((Object e) {
           task.error = e.toString();
           task.status = DownloadStatus.failed;
+          unawaited(_notify(task));
         })
         .whenComplete(_persist);
   }
@@ -414,12 +441,14 @@ class DirectTransferManager {
     if (task.status == DownloadStatus.idle) {
       task.status = DownloadStatus.paused;
       await _persist();
+      await _notify(task);
       return;
     }
     if (task.httpEngine == null) return; // HLS is restart-only, not pausable.
     task.httpEngine!.pause();
     task.status = DownloadStatus.paused;
     await _persist();
+    await _notify(task);
   }
 
   Future<void> resume(String id) async {
@@ -437,6 +466,7 @@ class DirectTransferManager {
       task.status = DownloadStatus.idle;
       _pumpQueue();
       await _persist();
+      await _notify(task);
       return;
     }
     if (uri.path.toLowerCase().endsWith('.m3u8')) {
@@ -454,12 +484,14 @@ class DirectTransferManager {
     if (task.httpEngine == null || task.job == null) _prepareHttp(task);
     task.status = DownloadStatus.idle;
     _pumpQueue();
+    await _notify(task);
   }
 
   Future<void> cancel(String id, {bool deleteFile = false}) async {
     final task = _tasks.remove(id);
     if (task == null) return;
     await _persist();
+    try { await onTaskChanged?.call({'localId': id, 'status': 'cancelled', 'title': task.name, 'sourceUrl': task.url, 'completedBytes': 0, 'totalBytes': 0}); } catch (_) {}
     task.httpEngine?.cancel();
     task.hlsEngine?.cancel();
     task.hlsEngine?.dispose();
