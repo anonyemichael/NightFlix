@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../backend/api.dart';
 
@@ -34,20 +34,6 @@ class TrailerPreview extends StatelessWidget {
     return RegExp(r'^[A-Za-z0-9_-]{6,}$').hasMatch(value) ? value : null;
   }
 
-  Future<void> _open(BuildContext context, String id) async {
-    // Open the official YouTube watch page in the device's browser/app.
-    // Embedded WebViews can fail with YouTube Error 153 when no valid
-    // embed Referer is supplied, and a modal can leave the app player
-    // visible underneath it.
-    final uri = Uri.https('www.youtube.com', '/watch', {'v': id});
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the trailer. Please try again.')),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final id = _videoId;
@@ -59,15 +45,21 @@ class TrailerPreview extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => _open(context, id),
+          onTap: () => showDialog<void>(
+            context: context,
+            barrierColor: Colors.black,
+            builder: (_) => _InAppTrailerDialog(videoId: id),
+          ),
           child: Row(children: [
             SizedBox(
               width: 132,
               height: 76,
               child: Stack(fit: StackFit.expand, children: [
-                Image.network('https://img.youtube.com/vi/$id/hqdefault.jpg',
+                Image.network(
+                  'https://img.youtube.com/vi/$id/hqdefault.jpg',
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF242838))),
+                  errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF242838)),
+                ),
                 const Center(child: Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 42)),
               ]),
             ),
@@ -80,6 +72,100 @@ class TrailerPreview extends StatelessWidget {
             ),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+class _InAppTrailerDialog extends StatefulWidget {
+  final String videoId;
+  const _InAppTrailerDialog({required this.videoId});
+
+  @override
+  State<_InAppTrailerDialog> createState() => _InAppTrailerDialogState();
+}
+
+class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
+  late final WebViewController _controller;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.black)
+      ..setNavigationDelegate(NavigationDelegate(
+        onPageStarted: (_) {
+          if (mounted) setState(() { _loading = true; _error = null; });
+        },
+        onPageFinished: (_) {
+          if (mounted) setState(() => _loading = false);
+        },
+        onWebResourceError: (error) {
+          if (error.isForMainFrame == true && mounted) {
+            setState(() { _loading = false; _error = 'The trailer could not be loaded. Check your connection and try again.'; });
+          }
+        },
+        onNavigationRequest: (request) {
+          final uri = Uri.tryParse(request.url);
+          if (uri == null) return NavigationDecision.prevent;
+          final host = uri.host.toLowerCase();
+          if (host == 'www.youtube.com' || host == 'youtube.com' ||
+              host == 'www.youtube-nocookie.com' || host == 'youtube-nocookie.com' ||
+              host.endsWith('.ytimg.com') || host.endsWith('.googlevideo.com') ||
+              host.endsWith('.youtube.com') || host.endsWith('.youtube-nocookie.com')) {
+            return NavigationDecision.navigate;
+          }
+          return NavigationDecision.prevent;
+        },
+      ))
+      ..loadRequest(
+        Uri.https('www.youtube-nocookie.com', '/embed/${widget.videoId}', {
+          'autoplay': '1', 'playsinline': '1', 'rel': '0', 'modestbranding': '1',
+        }),
+        headers: const {'Referer': 'https://www.youtube.com/'},
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: SafeArea(
+        child: Stack(children: [
+          Positioned.fill(child: WebViewWidget(controller: _controller)),
+          Positioned(
+            top: 8, left: 8,
+            child: IconButton.filledTonal(
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close_rounded),
+              tooltip: 'Close trailer',
+            ),
+          ),
+          if (_loading && _error == null)
+            const Center(child: CircularProgressIndicator(color: Color(0xFF9B7BFF))),
+          if (_error != null)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.wifi_off_rounded, color: Colors.white70, size: 36),
+                  const SizedBox(height: 12),
+                  Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () {
+                      setState(() { _loading = true; _error = null; });
+                      _controller.reload();
+                    },
+                    child: const Text('Retry'),
+                  ),
+                ]),
+              ),
+            ),
+        ]),
       ),
     );
   }
