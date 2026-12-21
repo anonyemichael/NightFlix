@@ -367,10 +367,6 @@ class LocalBackend {
         }
         return _json(req, await Sandbox.exportFile(path, item['name']?.toString() ?? ''));
 
-        final path = p['path']?.toString() ?? '';
-        final name = p['name']?.toString() ?? '';
-        if (path.isEmpty) return _json(req, {'status': 'error', 'message': 'A completed download path is required.'}, status: 400);
-        return _json(req, await Sandbox.exportFile(path, name));
       case 'POST /api/cancel_stream':
         return _json(req, await _cancelStream('${p['streamId'] ?? ''}'));
       case 'POST /api/prepare_stream':
