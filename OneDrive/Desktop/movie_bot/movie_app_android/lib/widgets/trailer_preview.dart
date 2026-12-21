@@ -8,10 +8,11 @@ import '../backend/api.dart';
 /// instead of pretending to be youtube.com.
 const _embedOrigin = 'https://com.nightflix.app';
 
-Future<void> _openOnYouTube(String id) => launchUrl(
-      Uri.parse('https://www.youtube.com/watch?v=$id'),
-      mode: LaunchMode.externalApplication,
-    );
+Future<bool> _openOnYouTube(String id) async {
+  final uri = Uri.https('www.youtube.com', '/watch', {'v': id});
+  if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return true;
+  return launchUrl(uri, mode: LaunchMode.platformDefault);
+}
 
 class TrailerPreview extends StatelessWidget {
   final dynamic trailer;
@@ -119,6 +120,7 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
   int _index = 0;
   bool _loading = true;
   String? _error;
+  bool _failureHandled = false;
 
   @override
   void initState() {
@@ -138,7 +140,7 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
       ..setNavigationDelegate(NavigationDelegate(
         onWebResourceError: (error) {
           if (error.isForMainFrame == true && mounted) {
-            setState(() { _loading = false; _error = 'The trailer could not be loaded. Check your connection and try again.'; });
+            _tryNext();
           }
         },
         onNavigationRequest: (request) {
@@ -159,7 +161,7 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
   }
 
   void _load() {
-    setState(() { _loading = true; _error = null; });
+    setState(() { _loading = true; _error = null; _failureHandled = false; });
     final id = widget.videoIds[_index];
     // Use the IFrame Player API so we get onError callbacks. The base URL is
     // the app's own https origin, which YouTube accepts as the embedder.
@@ -209,15 +211,38 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
   /// Current trailer can't be embedded: try the next one, and when none are
   /// left hand over to the YouTube app so the trailer always plays.
   Future<void> _tryNext() async {
-    if (!mounted) return;
+    if (!mounted || _failureHandled) return;
+    _failureHandled = true;
     if (_index + 1 < widget.videoIds.length) {
       _index++;
       _load();
       return;
     }
-    final first = widget.videoIds.first;
-    if (mounted) Navigator.of(context).pop();
-    await _openOnYouTube(first);
+
+    // All supplied trailers failed to embed. Hand off the last attempted
+    // video to the official YouTube app, then the browser if needed.
+    final failedId = widget.videoIds[_index];
+    try {
+      final opened = await _openOnYouTube(failedId);
+      if (!mounted) return;
+      if (opened) {
+        Navigator.of(context).pop();
+      } else {
+        setState(() {
+          _loading = false;
+          _error = 'This trailer cannot play inside NightFlix or open in YouTube right now.';
+          _failureHandled = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'This trailer could not be opened. Please try again.';
+          _failureHandled = false;
+        });
+      }
+    }
   }
 
   @override
