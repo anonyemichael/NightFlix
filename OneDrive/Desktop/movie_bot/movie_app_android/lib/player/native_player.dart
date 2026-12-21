@@ -89,6 +89,16 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     }));
     _subs.add(_player.stream.error.listen((e) {
       if (_isDisposing) return;
+      // Some providers emit a late/benign codec warning even though mpv has
+      // already started decoding and playback is progressing. Never cover a
+      // working picture with a fatal-looking error banner.
+      if (_player.state.playing) {
+        _startupTimer?.cancel();
+        if (mounted && (_buffering || _error != null)) {
+          setState(() { _buffering = false; _error = null; });
+        }
+        return;
+      }
       if (_isCodecFailure(e) && !_softwareFallbackAttempted) {
         _retryWithSoftwareDecoder();
         return;
@@ -207,6 +217,12 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     } catch (e) {
       _startupTimer?.cancel();
       if (!mounted || attempt != _openAttempt) return;
+      // A stream may report a non-fatal warning after it has begun playing.
+      // Playback state wins over that warning.
+      if (_player.state.playing) {
+        setState(() { _buffering = false; _error = null; });
+        return;
+      }
       final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
       if (_isCodecFailure(detail) && !_softwareFallbackAttempted) {
         await _retryWithSoftwareDecoder();
@@ -361,9 +377,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
         state == AppLifecycleState.detached) {
       _saveProgress(_player.state.position);
     }
-    if (state == AppLifecycleState.paused && _player.state.playing) {
-      _player.pause();
-    }
+    // Do not pause playback when the app moves to the background.
+    // The native player remains alive so audio can continue while the user
+    // switches apps or locks the screen. Explicit pause remains user-controlled.
   }
 
   Future<void> _disposePlayerSafely() async {
