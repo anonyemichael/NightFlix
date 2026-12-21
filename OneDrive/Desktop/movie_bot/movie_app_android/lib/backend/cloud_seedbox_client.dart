@@ -96,7 +96,8 @@ class CloudSeedboxJob {
 }
 
 class CloudSeedboxException implements Exception {
-  final String code,? message;
+  final String code;
+  final String? message;
   final int statusCode;
   const CloudSeedboxException(this.code, this.message, this.statusCode);
   @override
