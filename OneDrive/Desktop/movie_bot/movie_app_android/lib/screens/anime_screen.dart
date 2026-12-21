@@ -48,6 +48,18 @@ class _AnimeHeroState extends State<_AnimeHero> {
   }
 
   @override
+  void didUpdateWidget(covariant _AnimeHero oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.items.length != widget.items.length && widget.items.isNotEmpty) {
+      final nextIndex = _index.clamp(0, widget.items.length - 1);
+      if (nextIndex != _index) _index = nextIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _page.hasClients) _page.jumpToPage(_index);
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
     _page.dispose();

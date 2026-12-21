@@ -16,6 +16,7 @@ enum SourceMode { watch, download }
 class TitleMediaActions extends StatefulWidget {
   final String title;
   final String imdbId;
+  final String mediaType;
   final MediaRequest request;
   final void Function(String, String) onPlay;
   final int? season;
@@ -27,6 +28,7 @@ class TitleMediaActions extends StatefulWidget {
     super.key,
     required this.title,
     required this.imdbId,
+    this.mediaType = 'movie',
     required this.request,
     required this.onPlay,
     this.season,
@@ -63,7 +65,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
                 'S${widget.season.toString().padLeft(2, '0')}E${widget.episode.toString().padLeft(2, '0')}',
             ].join(' '))}'
           : widget.episode == null
-              ? '/searchMovie?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}&type=movie'
+              ? '/searchMovie?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}&type=${Uri.encodeQueryComponent(widget.mediaType)}'
               : '/episodeSources?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}'
                   '&season=${widget.season}&episode=${widget.episode}';
       final result = await widget.request(path).timeout(const Duration(seconds: 25));
@@ -310,18 +312,17 @@ class _SourceSheetState extends State<_SourceSheet> {
   String _quality = 'Preferred';
   String _audio = 'All';
 
-  static const _qualities = ['Preferred', '1080p', '720p', '420p', '320p', 'Other'];
+  static const _qualities = ['Preferred', '2160p/4K', '1080p', '720p', '480p', '420p', '360p', '320p', 'Other'];
 
   static String _qualityOf(Map<String, dynamic> source) {
-    // Providers are inconsistent: some send quality separately, others only
-    // include it in the release name or filename.
     final raw = '${str(source['quality'])} ${str(source['name'] ?? source['title'])}'
         .toLowerCase()
-        .replaceAll(RegExp(r'[_ .-]+'), ' ');
-    for (final resolution in ['1080', '720', '420', '320']) {
-      if (RegExp(r'\b' + resolution + r'p?\b').hasMatch(raw.replaceAll(' ', ''))) {
-        return '${resolution}p';
-      }
+        .replaceAll(RegExp(r'[_ .-]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (RegExp(r'\b(2160p?|4k|uhd)\b').hasMatch(raw)) return '2160p';
+    for (final resolution in ['1080', '720', '480', '420', '360', '320']) {
+      if (RegExp(r'\b' + resolution + r'p?\b').hasMatch(raw)) return '${resolution}p';
     }
     return 'Other';
   }
@@ -364,20 +365,23 @@ class _SourceSheetState extends State<_SourceSheet> {
     for (final source in sources) {
       final key = '${_qualityOf(source)}:${_audioBucket(source)}';
       final previous = best[key];
+      final sourceSeeds = int.tryParse(str(source['seeds'])) ?? 0;
+      final previousSeeds = previous == null ? -1 : (int.tryParse(str(previous['seeds'])) ?? 0);
       if (previous == null ||
-          _sizeBytes(source) < _sizeBytes(previous) ||
-          (_sizeBytes(source) == _sizeBytes(previous) &&
-              (int.tryParse(str(source['seeds'])) ?? 0) >
-                  (int.tryParse(str(previous['seeds'])) ?? 0))) {
+          sourceSeeds > previousSeeds ||
+          (sourceSeeds == previousSeeds && _sizeBytes(source) < _sizeBytes(previous))) {
         best[key] = source;
       }
     }
     return best.values.toList()
       ..sort((a, b) {
-        const order = {'1080p': 0, '720p': 1, '420p': 2, '320p': 3, 'Other': 4};
+        const order = {'2160p': 0, '1080p': 1, '720p': 2, '480p': 3, '420p': 4, '360p': 5, '320p': 6, 'Other': 7};
         final qualityOrder = (order[_qualityOf(a)] ?? 4)
             .compareTo(order[_qualityOf(b)] ?? 4);
         if (qualityOrder != 0) return qualityOrder;
+        final seedOrder = (int.tryParse(str(b['seeds'])) ?? 0)
+            .compareTo(int.tryParse(str(a['seeds'])) ?? 0);
+        if (seedOrder != 0) return seedOrder;
         return _sizeBytes(a).compareTo(_sizeBytes(b));
       });
   }
@@ -401,8 +405,10 @@ class _SourceSheetState extends State<_SourceSheet> {
     final filtered = _bestSources(widget.sources.where((source) {
       final quality = _qualityOf(source);
       final qualityMatches = _quality == 'Preferred'
-          ? const {'1080p', '720p', '420p', '320p'}.contains(quality)
-          : (_quality == 'Other' ? quality == 'Other' : quality == _quality);
+          ? const {'2160p', '1080p', '720p', '480p', '420p', '360p', '320p'}.contains(quality)
+          : _quality == '2160p/4K'
+              ? quality == '2160p'
+              : (_quality == 'Other' ? quality == 'Other' : quality == _quality);
       final audio = _audioOf(source);
       final audioMatches = _audio == 'All' ||
           (_audio == 'Sub' && (audio == 'Sub' || audio == 'Dual')) ||

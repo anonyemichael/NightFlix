@@ -39,6 +39,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
   int? _selectedSeason;
   final Map<int, List<Map<String, dynamic>>> _tmdbEpisodes = {};
   final Set<int> _selectedEpisodes = {};
+  int _seasonLoadGeneration = 0;
 
   @override
   void initState() {
@@ -92,11 +93,13 @@ class _DetailsScreenState extends State<DetailsScreen> {
         _meta = {...widget.item, ...result}..removeWhere((k, v) => v == null);
         _loading = false;
       });
-      final seasons = asMaps(result['seasons']);
+      final seasons = asMaps(result['seasons'])
+        ..sort((a, b) => (int.tryParse(str(a['season'])) ?? 0)
+            .compareTo(int.tryParse(str(b['season'])) ?? 0));
       if (seasons.isNotEmpty) {
         final first = int.tryParse(str(seasons.first['season']));
-        if (first != null) {
-          _selectedSeason = first;
+        if (first != null && mounted) {
+          setState(() => _selectedSeason = first);
           await _loadSeason(first);
         }
       }
@@ -113,18 +116,32 @@ class _DetailsScreenState extends State<DetailsScreen> {
 
   Future<void> _loadSeason(int season) async {
     final id = int.tryParse(str(_meta?['tmdbId'] ?? widget.item['tmdbId']));
-    if (id == null || _tmdbEpisodes.containsKey(season)) return;
-    setState(() => _loadingEpisodes = true);
+    if (id == null || id < 1) return;
+    final cached = _tmdbEpisodes[season];
+    if (cached != null && cached.isNotEmpty) return;
+    final generation = ++_seasonLoadGeneration;
+    if (mounted) setState(() => _loadingEpisodes = true);
     try {
-      final result = await widget.request('/tmdb/season/$id/$season');
-      if (mounted) {
+      final result = await widget.request('/tmdb/season/$id/$season')
+          .timeout(const Duration(seconds: 18));
+      final episodes = asMaps(result['episodes'])
+        ..sort((a, b) => (int.tryParse(str(a['episode'])) ?? 0)
+            .compareTo(int.tryParse(str(b['episode'])) ?? 0));
+      if (!mounted || generation != _seasonLoadGeneration) return;
+      setState(() {
+        if (episodes.isNotEmpty) _tmdbEpisodes[season] = episodes;
+        _loadingEpisodes = false;
+        _notice = episodes.isEmpty
+            ? 'Episode information for this season is temporarily unavailable. Select it again to retry.'
+            : null;
+      });
+    } catch (_) {
+      if (mounted && generation == _seasonLoadGeneration) {
         setState(() {
-          _tmdbEpisodes[season] = asMaps(result['episodes']);
           _loadingEpisodes = false;
+          _notice = 'Could not load this season. Check your connection and try again.';
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _loadingEpisodes = false);
     }
   }
 
@@ -245,7 +262,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
 
     final seasonNumbers = (seasons.isNotEmpty
             ? seasons.map((s) => int.tryParse(str(s['season'])) ?? 0)
-            : rawEpisodes.map((e) => int.tryParse(str(e['season'])) ?? 1))
+            : rawEpisodes.map((e) => int.tryParse(str(e['season'])) ?? -1))
         .where((s) => s >= 0)
         .toSet()
         .toList();
@@ -257,7 +274,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
         : animeHasEpisodes
             ? animeEpisodeItems
             : (_tmdbEpisodes[currentSeason] ?? <Map<String, dynamic>>[]);
-    final seasonEpisodes = episodePool.where((e) => (int.tryParse(str(e['season'])) ?? 1) == currentSeason).toList();
+    final seasonEpisodes = episodePool.where((e) => (int.tryParse(str(e['season'])) ?? -1) == currentSeason).toList();
     final canBulk = _selectedEpisodes.isNotEmpty && (_isAnime || _imdbId.isNotEmpty);
     final showEpisodes = seasonNumbers.isNotEmpty || rawEpisodes.isNotEmpty || animeHasEpisodes;
 
@@ -328,7 +345,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
               TrailerPreview(trailer: m['trailer']),
               const SizedBox(height: 18),
               if ((!isSeries || seasonNumbers.isEmpty) && !animeHasEpisodes) ...[
-                TitleMediaActions(title: title, imdbId: _imdbId, animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
+                TitleMediaActions(title: title, imdbId: _imdbId, mediaType: isSeries ? 'series' : 'movie', animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
                 if (_imdbId.isEmpty && !_isAnime)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),

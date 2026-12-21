@@ -80,6 +80,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       if (!b) _startupTimer?.cancel();
       if (mounted) setState(() => _buffering = b);
     }));
+    // Playback is authoritative: clear startup state even if a source misses
+    // its buffering-end event.
+    _subs.add(_player.stream.playing.listen((playing) {
+      if (_isDisposing || !playing) return;
+      _startupTimer?.cancel();
+      if (mounted && _buffering) setState(() => _buffering = false);
+    }));
     _subs.add(_player.stream.error.listen((e) {
       if (_isDisposing) return;
       if (_isCodecFailure(e) && !_softwareFallbackAttempted) {
@@ -802,11 +809,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
                 ),
               ),
             ),
-            if (_buffering && _error == null)
-              const IgnorePointer(
-                child: Center(child: SizedBox(width: 52, height: 52,
-                  child: CircularProgressIndicator(color: accent, strokeWidth: 4))),
-              ),
+            // MaterialVideoControls already renders buffering feedback; avoid
+            // stacking a second page-level spinner over it.
             if (_error != null)
               Positioned.fill(
                 child: ColoredBox(
