@@ -262,11 +262,11 @@ class LocalBackend {
         }
         try {
           final limit = int.tryParse('${p['limit']}') ?? 40;
-          return _json(req, await ProviderCatalogScraper.scrape(url, limit: limit));
+          return await _json(req, await ProviderCatalogScraper.scrape(url, limit: limit));
         } on HttpException catch (e) {
-          return _json(req, {'status': 'error', 'message': e.message}, status: 400);
+          return await _json(req, {'status': 'error', 'message': e.message}, status: 400);
         } catch (_) {
-          return _json(req, {'status': 'error', 'message': 'Provider catalogue is temporarily unavailable.'}, status: 502);
+          return await _json(req, {'status': 'error', 'message': 'Provider catalogue is temporarily unavailable.'}, status: 502);
         }
       case 'GET /api/provider/metadata':
         final url = p['url']?.toString() ?? '';
@@ -274,11 +274,11 @@ class LocalBackend {
           return _json(req, {'status': 'error', 'message': 'A provider page URL is required.'}, status: 400);
         }
         try {
-          return _json(req, await ProviderMetadataService.fetch(url));
+          return await _json(req, await ProviderMetadataService.fetch(url));
         } on ProviderMetadataException catch (e) {
-          return _json(req, {'status': 'error', 'code': e.code, 'message': e.message}, status: e.statusCode);
+          return await _json(req, {'status': 'error', 'code': e.code, 'message': e.message}, status: e.statusCode);
         } catch (_) {
-          return _json(req, {'status': 'error', 'message': 'Provider metadata is temporarily unavailable.'}, status: 502);
+          return await _json(req, {'status': 'error', 'message': 'Provider metadata is temporarily unavailable.'}, status: 502);
         }
       case 'GET /api/catalog':
         final kind = p['kind'] == 'series' ? 'series' : 'movie';
