@@ -36,4 +36,8 @@ class Sandbox {
       ((await _ch.invokeMethod<List>('httpList')) ?? []).map(_map).toList();
   static Future<void> httpRemove(int id) => _ch.invokeMethod('httpRemove', {'id': id});
   static Future<void> openDownloads() => _ch.invokeMethod('openDownloads');
+  static Future<Map<String, dynamic>> chooseExportFolder() async =>
+      _map(await _ch.invokeMethod('chooseExportFolder'));
+  static Future<Map<String, dynamic>> exportFile(String path, String name) async =>
+      _map(await _ch.invokeMethod('exportFile', {'path': path, 'name': name}));
 }

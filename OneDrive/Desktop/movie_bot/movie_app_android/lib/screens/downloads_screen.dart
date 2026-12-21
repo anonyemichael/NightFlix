@@ -35,19 +35,23 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   String _filter = 'all';
   bool _loaded = false;
   bool _offline = false;
+  bool _refreshInFlight = false;
+
+  bool get _shouldPoll => widget.enabled && widget.active;
 
   @override
   void initState() {
     super.initState();
-    if (widget.enabled && widget.active) _startPolling();
+    if (_shouldPoll) _startPolling();
   }
 
   @override
   void didUpdateWidget(covariant DownloadsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.enabled && widget.active && !oldWidget.active) {
+    final wasPolling = oldWidget.enabled && oldWidget.active;
+    if (_shouldPoll && !wasPolling) {
       _startPolling();
-    } else if (!widget.active && oldWidget.active) {
+    } else if (!_shouldPoll && wasPolling) {
       _timer?.cancel();
       _timer = null;
     }
@@ -66,6 +70,10 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   }
 
   Future<void> _refresh() async {
+    // A slow request must not overlap the next polling tick and allow an older
+    // response to overwrite newer download state.
+    if (_refreshInFlight) return;
+    _refreshInFlight = true;
     try {
       final result = await widget.request('/downloads');
       if (!mounted) return;
@@ -82,6 +90,8 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           _offline = true;
         });
       }
+    } finally {
+      _refreshInFlight = false;
     }
   }
 
@@ -90,7 +100,14 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       await widget.request(path, body: body);
       await _refresh();
     } catch (_) {
-      if (mounted) showNfSnack(context, 'That action could not be completed. Please try again.');
+      if (mounted) {
+        showNfSnack(
+          context,
+          path == '/downloads/export'
+              ? 'Export failed. Choose an export folder in Settings and try again.'
+              : 'That action could not be completed. Please try again.',
+        );
+      }
     }
   }
 
@@ -363,7 +380,8 @@ class _DownloadCard extends StatelessWidget {
     final complete = status == 'complete';
     final failed = status == 'error';
     final paused = status == 'paused';
-    final running = status == 'downloading' || status == 'connecting' || status == 'queued';
+    final retrying = status == 'retrying';
+    final running = status == 'downloading' || status == 'connecting' || status == 'queued' || retrying;
     final canWatchNow = !complete && item['canPlayWhileDownloading'] == true;
 
     final Color tint = complete ? success : failed ? redSoft : paused ? gold : const Color(0xFFAA91FF);
@@ -373,9 +391,11 @@ class _DownloadCard extends StatelessWidget {
             ? 'Failed'
             : paused
                 ? 'Paused'
-                : status == 'queued'
-                    ? 'Queued'
-                    : status == 'connecting'
+                : retrying
+                    ? 'Retrying'
+                    : status == 'queued'
+                        ? 'Queued'
+                        : status == 'connecting'
                         ? 'Connecting'
                         : 'Downloading';
 
@@ -456,9 +476,12 @@ class _DownloadCard extends StatelessWidget {
               if (value == 'remove') onRemove(item, deleteFile: false);
               if (value == 'delete') onRemove(item, deleteFile: true);
               if (value == 'retry') onAction('/downloads/retry', {'gid': gid});
+              if (value == 'export') onAction('/downloads/export', {'gid': gid, 'name': item['name']});
             },
             itemBuilder: (_) => [
               if (failed) const PopupMenuItem(value: 'retry', child: Text('Retry')),
+              if (complete && ['file', 'direct', 'torrent'].contains(item['kind']))
+                const PopupMenuItem(value: 'export', child: Text('Export to folder')),
               const PopupMenuItem(value: 'remove', child: Text('Remove from list')),
               const PopupMenuItem(value: 'delete', child: Text('Delete file too')),
             ],

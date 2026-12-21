@@ -107,7 +107,7 @@ class Sources {
     // Use TMDB for title search when configured. Search results use the same
     // tmdb:<kind>:<id> format as trending, so the existing detail screen can
     // load full metadata without a second lookup provider.
-    if (cleanQuery.isNotEmpty && tmdbConfigured) {
+    if (cleanQuery.isNotEmpty && await refreshTmdbStatus()) {
       try {
         final endpoint = safeKind == 'series' ? 'tv' : 'movie';
         final page = (skip ~/ 20) + 1;
@@ -117,7 +117,7 @@ class Sources {
           'language': 'en-US',
           'page': '$page',
         });
-        final results = (data['results'] as List? ?? []).whereType<Map>();
+        final results = (data['results'] as List? ?? []).whereType<Map>().where((item) => item['adult'] != true);
         final metas = results.map((raw) {
           final item = Map<String, dynamic>.from(raw);
           final id = item['id'];
@@ -160,18 +160,30 @@ class Sources {
   }
 
 
-  // TMDB provides catalogue metadata and editorial charts only.
-  // The key is injected by GitHub Actions; no credential is committed.
+  // Supplied at build time from the GitHub Actions TMDB_API_KEY secret.
+  // The key is embedded in the APK and can be extracted by a determined user.
   static const String _tmdbApiKey = String.fromEnvironment('TMDB_API_KEY');
-  bool get tmdbConfigured => _tmdbApiKey.trim().isNotEmpty;
-  static const String _tmdbImageBase = 'https://image.tmdb.org/t/p/';
+  bool _tmdbConfigured = _tmdbApiKey.isNotEmpty;
+  bool get tmdbConfigured => _tmdbConfigured;
+
+  Future<bool> refreshTmdbStatus({bool force = false}) async {
+    _tmdbConfigured = _tmdbApiKey.isNotEmpty;
+    return _tmdbConfigured;
+  }
 
   Future<dynamic> _tmdbJson(String path, [Map<String, String> query = const {}]) async {
-    if (!tmdbConfigured) throw StateError('TMDB_API_KEY is not configured');
-    final params = <String, String>{...query, 'api_key': _tmdbApiKey};
-    final uri = Uri.https('api.themoviedb.org', '/3/$path', params);
-    return getJson(uri.toString());
+    if (!await refreshTmdbStatus()) {
+      throw StateError('TMDB_API_KEY was not supplied when this app was built.');
+    }
+    final uri = Uri.https(
+      'api.themoviedb.org',
+      '/3/$path',
+      {'api_key': _tmdbApiKey, ...query},
+    );
+    return getJson(uri.toString(), timeout: const Duration(seconds: 12));
   }
+
+  static const String _tmdbImageBase = 'https://image.tmdb.org/t/p/';
 
   String _tmdbImage(Object? path, [String size = 'w500']) {
     final value = path?.toString() ?? '';
@@ -179,12 +191,12 @@ class Sources {
   }
 
   Future<Map<String, dynamic>> tmdbTrending({String kind = 'movie', String window = 'week', int page = 1}) async {
-    if (!tmdbConfigured) return {'configured': false, 'metas': <Map<String, dynamic>>[]};
+    if (!await refreshTmdbStatus()) return {'configured': false, 'metas': <Map<String, dynamic>>[]};
     final safeKind = const {'movie', 'tv', 'all'}.contains(kind) ? kind : 'movie';
     final safeWindow = window == 'day' ? 'day' : 'week';
     try {
       final data = await _tmdbJson('trending/$safeKind/$safeWindow', {'page': '${page.clamp(1, 500)}'});
-      final results = (data['results'] as List? ?? []).whereType<Map>();
+      final results = (data['results'] as List? ?? []).whereType<Map>().where((item) => item['adult'] != true);
       final metas = results.map((raw) {
         final item = Map<String, dynamic>.from(raw);
         final type = (item['media_type'] ?? safeKind) == 'tv' ? 'series' : 'movie';
@@ -210,13 +222,14 @@ class Sources {
   }
 
   Future<Map<String, dynamic>> tmdbMeta(String kind, int id) async {
-    if (!tmdbConfigured || id < 1) return {};
+    if (!await refreshTmdbStatus() || id < 1) return {};
     final isSeries = kind == 'series' || kind == 'tv';
     final type = isSeries ? 'tv' : 'movie';
     try {
       final data = Map<String, dynamic>.from(await _tmdbJson('$type/$id', {
         'append_to_response': 'credits,videos,recommendations,external_ids',
       }) as Map);
+      if (data['adult'] == true) return {};
       final credits = data['credits'] as Map? ?? {};
       final crew = (credits['crew'] as List? ?? []).whereType<Map>();
       final directors = crew.where((x) => x['job'] == 'Director').map((x) => x['name'].toString()).toList();
@@ -266,7 +279,7 @@ class Sources {
   }
 
   Future<Map<String, dynamic>> tmdbSeason(int id, int seasonNumber) async {
-    if (!tmdbConfigured || id < 1 || seasonNumber < 0) return {};
+    if (!await refreshTmdbStatus() || id < 1 || seasonNumber < 0) return {};
     try {
       final data = Map<String, dynamic>.from(await _tmdbJson('tv/$id/season/$seasonNumber') as Map);
       final episodes = (data['episodes'] as List? ?? []).whereType<Map>().map((e) => {

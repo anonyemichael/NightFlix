@@ -5,6 +5,7 @@ enum DownloadStatus {
   probing,
   downloading,
   paused,
+  retrying,
   completed,
   failed,
 }

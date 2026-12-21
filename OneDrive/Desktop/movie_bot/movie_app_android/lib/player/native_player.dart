@@ -8,16 +8,19 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'playback_progress_queue.dart';
+
 class NativePlayerPage extends StatefulWidget {
   final String url;
   final String title;
   final String? subtitle;
+  final String? progressId;
 
-  const NativePlayerPage({super.key, required this.url, required this.title, this.subtitle});
+  const NativePlayerPage({super.key, required this.url, required this.title, this.subtitle, this.progressId});
 
-  static Future<void> open(BuildContext context, {required String url, required String title, String? subtitle}) {
+  static Future<void> open(BuildContext context, {required String url, required String title, String? subtitle, String? progressId}) {
     return Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => NativePlayerPage(url: url, title: title, subtitle: subtitle),
+      builder: (_) => NativePlayerPage(url: url, title: title, subtitle: subtitle, progressId: progressId),
     ));
   }
 
@@ -25,69 +28,85 @@ class NativePlayerPage extends StatefulWidget {
   State<NativePlayerPage> createState() => _NativePlayerPageState();
 }
 
-class _NativePlayerPageState extends State<NativePlayerPage> {
+class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBindingObserver {
   static const accent = Color(0xFF8B6CFF);
   late final Player _player = Player(configuration: const PlayerConfiguration(
     bufferSize: 64 * 1024 * 1024,
     title: 'NightFlix',
   ));
-  late final VideoController _video = VideoController(_player);
+  late VideoController _video = VideoController(_player);
   final List<StreamSubscription> _subs = [];
   bool _buffering = true;
   String? _error;
   double _speed = 1.0;
   BoxFit _videoFit = BoxFit.contain;
   int _openAttempt = 0;
-  bool _decoderRetryAttempted = false;
+  bool _softwareFallbackAttempted = false;
   Timer? _startupTimer;
   Timer? _sleepTimer;
   int? _sleepMinutes;
   Duration _lastSavedPosition = Duration.zero;
   bool _savingProgress = false;
+  Completer<void>? _progressSaveDone;
+  bool _playbackCompleted = false;
+  bool _isDisposing = false;
+  bool _disposeStarted = false;
+  AppLifecycleState? _lastLifecycleState;
+  final PlaybackProgressQueue _pendingSavePosition = PlaybackProgressQueue();
 
   bool get _canSeek => _player.state.duration > Duration.zero;
 
   String _formatPlayerError(String raw) {
-    final message = raw.trim();
-    final lower = message.toLowerCase();
+    // Native player errors can contain signed URLs, query tokens, or request
+    // headers. Never surface raw transport errors in the UI.
+    final lower = raw.toLowerCase();
     if (lower.contains('codec') || lower.contains('decoder')) {
-      return 'This source uses an audio or video format the player could not decode. Try another source or quality. Details: ' + message;
+      return 'This source uses a format the player could not decode. Try another quality or source.';
     }
-    if (lower.contains('http') || lower.contains('network') || lower.contains('connection')) {
-      return 'The stream connection failed. Check the network or try another source. Details: ' + message;
+    if (lower.contains('http') || lower.contains('network') || lower.contains('connection') ||
+        lower.contains('timeout') || lower.contains('socket')) {
+      return 'The stream connection failed. Check the network or try another source.';
     }
-    return message.isEmpty ? 'The player could not open this media. Try another source.' : message;
+    return 'The player could not open this media. Try another source.';
   }
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _subs.add(_player.stream.buffering.listen((b) {
+      if (_isDisposing) return;
       if (!b) _startupTimer?.cancel();
       if (mounted) setState(() => _buffering = b);
     }));
     _subs.add(_player.stream.error.listen((e) {
-      if (_isCodecFailure(e) && !_decoderRetryAttempted) {
-        _retryAfterDecoderError(e);
+      if (_isDisposing) return;
+      if (_isCodecFailure(e) && !_softwareFallbackAttempted) {
+        _retryWithSoftwareDecoder();
         return;
       }
       _startupTimer?.cancel();
       if (mounted) setState(() { _buffering = false; _error = _formatPlayerError(e); });
     }));
     _subs.add(_player.stream.position.listen((position) {
-      if (position.inSeconds - _lastSavedPosition.inSeconds >= 10) {
+      if (_isDisposing) return;
+      final delta = position.inSeconds - _lastSavedPosition.inSeconds;
+      if (delta >= 10 || delta <= -10) {
         _lastSavedPosition = position;
         _saveProgress(position);
       }
     }));
     _subs.add(_player.stream.completed.listen((completed) {
-      if (completed) _clearProgress();
+      if (_isDisposing) return;
+      if (completed) _clearProgress(completed: true);
     }));
     _subs.add(_player.stream.tracks.listen((_) {
+      if (_isDisposing) return;
       if (mounted) setState(() {});
     }));
     _subs.add(_player.stream.track.listen((_) {
+      if (_isDisposing) return;
       if (mounted) setState(() {});
     }));
     _open();
@@ -98,9 +117,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     return value.contains('codec') || value.contains('decoder');
   }
 
-  Future<void> _retryAfterDecoderError(String originalError) async {
-    if (!mounted || _decoderRetryAttempted) return;
-    _decoderRetryAttempted = true;
+  Future<void> _retryWithSoftwareDecoder() async {
+    if (!mounted || _isDisposing || _softwareFallbackAttempted) return;
+    _softwareFallbackAttempted = true;
     final attempt = ++_openAttempt;
     _startupTimer?.cancel();
     setState(() {
@@ -111,12 +130,29 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       if (!mounted || attempt != _openAttempt || !_buffering) return;
       setState(() {
         _buffering = false;
-        _error = 'This source could not be decoded after retrying the player. Try another quality or source.';
+        _error = 'This source could not be decoded, even after switching to software decoding. Try another quality or source.';
       });
     });
     try {
-      // Retry opening once after resetting the player. media_kit's public
-      // Player API does not expose mpv's setProperty method here.
+      // Retry with FFmpeg software decoding only when Android's hardware
+      // decoder cannot initialise this stream. Hardware decoding stays default.
+      // Recreate the video output with media_kit's supported configuration
+      // API. Player itself does not expose mpv's setProperty method.
+      try {
+        final oldOutput = await _video.platform.future;
+        oldOutput.dispose();
+      } catch (_) {
+        // The first video output may not have finished initializing.
+      }
+      _video = VideoController(
+        _player,
+        configuration: const VideoControllerConfiguration(
+          hwdec: 'no',
+          enableHardwareAcceleration: false,
+        ),
+      );
+      if (mounted) setState(() {});
+      await _video.platform.future;
       await _player.stop();
       await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
       if (!mounted || attempt != _openAttempt) return;
@@ -125,16 +161,18 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     } catch (e) {
       _startupTimer?.cancel();
       if (!mounted || attempt != _openAttempt) return;
-      final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
       setState(() {
         _buffering = false;
-        _error = 'Automatic decoding retry failed. ${detail.isEmpty ? originalError : detail}';
+        _error = 'Automatic decoding failed. Software decoding was also attempted. Try another quality or source.';
       });
     }
   }
 
   Future<void> _open() async {
-    _decoderRetryAttempted = false;
+    if (_isDisposing) return;
+    _softwareFallbackAttempted = false;
+    _playbackCompleted = false;
+    _pendingSavePosition.clear();
     final attempt = ++_openAttempt;
     if (!mounted) return;
     _startupTimer?.cancel();
@@ -163,8 +201,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
       _startupTimer?.cancel();
       if (!mounted || attempt != _openAttempt) return;
       final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '').trim();
-      if (_isCodecFailure(detail) && !_decoderRetryAttempted) {
-        await _retryAfterDecoderError(detail);
+      if (_isCodecFailure(detail) && !_softwareFallbackAttempted) {
+        await _retryWithSoftwareDecoder();
         return;
       }
       setState(() {
@@ -183,40 +221,87 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
     return hash;
   }
 
-  String get _progressKey {
+  String get _legacyProgressKey {
     final safeTitle = widget.title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
     return 'nightflix_progress_${safeTitle}_${_stableUrlHash(widget.url).toRadixString(36)}';
   }
 
+  String get _progressKey {
+    final explicit = widget.progressId?.trim();
+    final normalizedTitle = widget.title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final identity = explicit?.isNotEmpty == true
+        ? explicit!
+        : normalizedTitle.isNotEmpty
+            ? normalizedTitle
+            : widget.url;
+    return 'nightflix_progress_v2_${_stableUrlHash(identity).toRadixString(36)}';
+  }
+
   Future<void> _saveProgress(Duration position) async {
-    if (_savingProgress || position < const Duration(seconds: 15)) return;
+    if (_isDisposing && !_disposeStarted) return;
+    if (_playbackCompleted || position < const Duration(seconds: 15)) return;
+    if (_savingProgress) {
+      _pendingSavePosition.record(position);
+      return;
+    }
     _savingProgress = true;
+    final saveDone = Completer<void>();
+    _progressSaveDone = saveDone;
+    var nextPosition = position;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(_progressKey, position.inSeconds);
+      while (!_playbackCompleted) {
+        await prefs.setInt(_progressKey, nextPosition.inSeconds);
+        final pending = _pendingSavePosition.takeLatest();
+        if (pending == null || pending == nextPosition) break;
+        // The newest playback position wins, including backward seeks.
+        nextPosition = pending;
+      }
     } catch (_) {
       // Playback must continue even if progress storage is unavailable.
     } finally {
       _savingProgress = false;
+      if (identical(_progressSaveDone, saveDone)) _progressSaveDone = null;
+      if (!saveDone.isCompleted) saveDone.complete();
     }
   }
 
-  Future<void> _clearProgress() async {
+  Future<void> _clearProgress({bool completed = false}) async {
+    // Block new writes and wait for any in-flight preference write before
+    // deleting the resume point. Otherwise a late save could resurrect it.
+    _playbackCompleted = true;
+    _pendingSavePosition.clear();
     try {
+      await _progressSaveDone?.future;
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_progressKey);
+      await prefs.remove(_legacyProgressKey);
       _lastSavedPosition = Duration.zero;
-    } catch (_) {}
+    } catch (_) {
+      // Resume-state cleanup must never interrupt playback.
+    } finally {
+      if (!completed) _playbackCompleted = false;
+    }
   }
 
   Future<void> _offerResume() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final seconds = prefs.getInt(_progressKey) ?? 0;
+      var seconds = prefs.getInt(_progressKey);
+      if (seconds == null) {
+        seconds = prefs.getInt(_legacyProgressKey);
+        if (seconds != null) {
+          await prefs.setInt(_progressKey, seconds);
+          await prefs.remove(_legacyProgressKey);
+        }
+      }
+      seconds ??= 0;
       if (!mounted || seconds < 30) return;
       final saved = Duration(seconds: seconds);
       final duration = _player.state.duration;
       if (duration > Duration.zero && saved >= duration - const Duration(seconds: 30)) {
+        // Discard a stale near-complete resume point, but keep saving progress
+        // for the fresh playback session.
         await _clearProgress();
         return;
       }
@@ -260,15 +345,53 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_isDisposing || state == _lastLifecycleState) return;
+    _lastLifecycleState = state;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _saveProgress(_player.state.position);
+    }
+    if (state == AppLifecycleState.paused && _player.state.playing) {
+      _player.pause();
+    }
+  }
+
+  Future<void> _disposePlayerSafely() async {
+    if (_disposeStarted) return;
+    _disposeStarted = true;
+    try {
+      // Finish the final position write before disposing the native player.
+      // _saveProgress sets its completer synchronously when a write begins.
+      await _saveProgress(_player.state.position);
+      await _progressSaveDone?.future;
+    } catch (_) {
+      // Native player cleanup must continue even if local storage fails.
+    }
+    for (final subscription in _subs) {
+      try {
+        await subscription.cancel();
+      } catch (_) {}
+    }
+    try {
+      await _player.dispose();
+    } catch (_) {}
+    try {
+      await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } catch (_) {}
+  }
+
+  @override
   void dispose() {
+    _isDisposing = true;
+    WidgetsBinding.instance.removeObserver(this);
     _startupTimer?.cancel();
     _sleepTimer?.cancel();
-    for (final s in _subs) {
-      s.cancel();
-    }
-    _player.dispose();
-    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    _openAttempt++; // Ignore any pending open/retry completion callbacks.
+    _disposePlayerSafely();
     super.dispose();
   }
 
@@ -292,12 +415,6 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 14, 18, 24), children: [
           const Text('VIDEO TRACK', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
           const SizedBox(height: 10),
-          if (tracks.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 18),
-              child: Text('No selectable video tracks were reported by this source.',
-                style: TextStyle(color: Colors.white70)),
-            ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.auto_awesome, color: Colors.white70),
@@ -383,12 +500,6 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
           child: ListView(shrinkWrap: true, children: [
             const Text('SUBTITLES', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
             const SizedBox(height: 12),
-            if (tracks.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 12),
-                child: Text('No embedded subtitles found. You can still load an authorized subtitle file by URL.',
-                  style: TextStyle(color: Colors.white70, height: 1.4)),
-              ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.closed_caption_disabled, color: Colors.white70),
@@ -423,7 +534,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.link, color: Colors.white70),
               title: const Text('Load subtitle from URL', style: TextStyle(color: Colors.white)),
-              subtitle: const Text('For a subtitle file you are authorised to use', style: TextStyle(color: Colors.white54, fontSize: 11)),
+              subtitle: const Text('Load an external subtitle file from a URL', style: TextStyle(color: Colors.white54, fontSize: 11)),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _loadExternalSubtitle();
@@ -664,58 +775,6 @@ class _NativePlayerPageState extends State<NativePlayerPage> {
             Positioned.fill(
               child: Theme(
                 data: ThemeData.dark().copyWith(
-                  scaffoldBackgroundColor: const Color(0xFF08090D),
-                  colorScheme: const ColorScheme.dark(
-                    primary: Color(0xFF9B7BFF),
-                    secondary: Color(0xFFB9A5FF),
-                    surface: Color(0xFF171A23),
-                  ),
-                  dialogTheme: DialogThemeData(
-                    backgroundColor: const Color(0xFF171A23),
-                    surfaceTintColor: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(22),
-                      side: const BorderSide(color: Color(0x2A9B7BFF)),
-                    ),
-                    titleTextStyle: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
-                    contentTextStyle: const TextStyle(color: Color(0xFFD2D0DC), fontSize: 14),
-                  ),
-                  bottomSheetTheme: const BottomSheetThemeData(
-                    backgroundColor: Color(0xFF13161E),
-                    modalBackgroundColor: Color(0xFF13161E),
-                    surfaceTintColor: Colors.transparent,
-                    showDragHandle: true,
-                    dragHandleColor: Color(0xFF9B7BFF),
-                    modalElevation: 20,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-                      side: BorderSide(color: Color(0x229B7BFF)),
-                    ),
-                  ),
-                  snackBarTheme: SnackBarThemeData(
-                    backgroundColor: const Color(0xFF202331),
-                    contentTextStyle: const TextStyle(color: Colors.white),
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  listTileTheme: const ListTileThemeData(
-                    iconColor: Color(0xFFB9A5FF),
-                    textColor: Colors.white,
-                    minVerticalPadding: 10,
-                  ),
-                  inputDecorationTheme: InputDecorationTheme(
-                    filled: true,
-                    fillColor: const Color(0xFF0E1017),
-                    hintStyle: const TextStyle(color: Color(0xFF85899A)),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0x333B3F50)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF9B7BFF), width: 1.5),
-                    ),
-                  ),
                   iconTheme: const IconThemeData(color: Colors.white, size: 25),
                   iconButtonTheme: IconButtonThemeData(
                     style: IconButton.styleFrom(

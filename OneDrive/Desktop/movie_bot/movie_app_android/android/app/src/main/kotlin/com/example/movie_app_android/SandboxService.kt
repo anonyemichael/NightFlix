@@ -18,10 +18,11 @@ import android.os.Looper
  * background, and shows their progress. Stops itself once nothing is left.
  */
 class SandboxService : Service() {
+    private var keepAliveForDirectTransfers = false
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
-            if (!TorrentSandbox.hasActiveDownloads()) {
+            if (!TorrentSandbox.hasActiveDownloads() && !keepAliveForDirectTransfers) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return
@@ -35,6 +36,10 @@ class SandboxService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         TorrentSandbox.start(applicationContext)
+        keepAliveForDirectTransfers = intent?.getBooleanExtra(EXTRA_DIRECT_TRANSFERS, false)
+            ?: getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(EXTRA_DIRECT_TRANSFERS, false)
+        getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+            .putBoolean(EXTRA_DIRECT_TRANSFERS, keepAliveForDirectTransfers).apply()
         createChannel()
         val n = build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -65,13 +70,18 @@ class SandboxService : Service() {
         val active = TorrentSandbox.list().filter { it["mode"] == "download" && it["finished"] != true }
         val speed = TorrentSandbox.totalSpeed()
         val pct = active.mapNotNull { (it["progress"] as? Double) }.average().takeIf { !it.isNaN() } ?: 0.0
-        val title = when (active.size) {
-            0 -> "Downloads finished"
-            1 -> active[0]["name"]?.toString() ?: "Downloading"
+        val title = when {
+            active.isEmpty() && keepAliveForDirectTransfers -> "NightFlix download running"
+            active.isEmpty() -> "Downloads finished"
+            active.size == 1 -> active[0]["name"]?.toString() ?: "Downloading"
             else -> "Downloading ${active.size} items"
         }
-        val text = if (TorrentSandbox.wifiOnly && (TorrentSandbox.settings()["onMetered"] == true))
-            "Paused: waiting for Wi-Fi" else "${(pct * 100).toInt()}% • ${formatSpeed(speed)}"
+        val text = when {
+            active.isEmpty() && keepAliveForDirectTransfers -> "Transfer running on this device"
+            TorrentSandbox.wifiOnly && (TorrentSandbox.settings()["onMetered"] == true) ->
+                "Paused: waiting for Wi-Fi"
+            else -> "${(pct * 100).toInt()}% • ${formatSpeed(speed)}"
+        }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL)
@@ -95,9 +105,12 @@ class SandboxService : Service() {
     companion object {
         private const val CHANNEL = "nightflix_downloads"
         private const val NOTIFICATION_ID = 4107
+        private const val PREFERENCES = "nightflix_download_service"
+        private const val EXTRA_DIRECT_TRANSFERS = "direct_transfers_active"
 
-        fun ensureRunning(context: Context) {
+        fun ensureRunning(context: Context, directTransfersActive: Boolean = false) {
             val i = Intent(context, SandboxService::class.java)
+                .putExtra(EXTRA_DIRECT_TRANSFERS, directTransfersActive)
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i) else context.startService(i)
             } catch (e: Exception) {

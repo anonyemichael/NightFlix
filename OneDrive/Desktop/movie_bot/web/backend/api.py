@@ -29,6 +29,12 @@ if _backend_dir not in sys.path:
 
 from datetime import datetime, timezone
 
+from provider_registry import router as provider_registry_router
+from provider_metadata import fetch_provider_metadata, ProviderMetadataError
+from provider_catalog import fetch_provider_catalogue
+from saved_links_store import SavedLinksStore, is_local_client_host
+from security_utils import sslctx
+
 try:
     from senpwai_integration import get_senpwai_direct_links
 except ImportError:
@@ -36,6 +42,26 @@ except ImportError:
 
 
 app = FastAPI()
+app.include_router(provider_registry_router)
+
+
+
+
+@app.get("/api/providers/catalogue")
+async def provider_catalogue_endpoint(request: Request, url: str, limit: int = 40):
+    _require_local_saved_links_client(request)
+    try:
+        return await run_in_threadpool(fetch_provider_catalogue, url, limit)
+    except ProviderMetadataError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
+
+@app.get("/api/providers/metadata")
+async def provider_metadata_endpoint(request: Request, url: str):
+    _require_local_saved_links_client(request)
+    try:
+        return await run_in_threadpool(fetch_provider_metadata, url)
+    except ProviderMetadataError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
 
 # Only NightFlix itself may drive the API: the Vite/web UI on a local port, and
 # the packaged Electron app (file:// pages send Origin "null"). With "*", any web
@@ -69,12 +95,6 @@ async def _block_foreign_writes(request: Request, call_next):
         API_ORIGIN = f"http://127.0.0.1:{port}"
     return await call_next(request)
 app.add_middleware(GZipMiddleware, minimum_size=2048)
-
-def sslctx():
-    c = ssl.create_default_context()
-    c.check_hostname = False
-    c.verify_mode = ssl.CERT_NONE
-    return c
 
 
 BASE_DIR = Path(os.path.dirname(os.path.abspath(__file__))).parent.parent
@@ -120,6 +140,7 @@ TRACKERS_URL = "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers
 TRACKERS_MAX_AGE = 24 * 3600
 BT_LISTEN_PORT = 51413
 os.makedirs(ARIA2_STATE_DIR, exist_ok=True)
+SAVED_LINKS_STORE = SavedLinksStore(ARIA2_STATE_DIR / "saved_links.json")
 if not ARIA2_SESSION.exists():
     ARIA2_SESSION.touch()
 
@@ -2575,7 +2596,7 @@ async def direct_download(magnet: str = None, name: str = None, url: str = None,
 # ─────────────────────────────────────────────────────────────────────
 # New VPS 84.8.152.134 (nightflex). NOTE: this is a Cloudflare *quick* tunnel — the URL changes on every
 # restart of nightflix-tunnel, so set CLOUD_SEEDBOX_URL in the env to the live URL (a named tunnel would fix this).
-CLOUD_SEEDBOX_URL = os.environ.get("CLOUD_SEEDBOX_URL", "https://teachers-participants-disclaimer-incurred.trycloudflare.com")
+CLOUD_SEEDBOX_URL = os.environ.get("CLOUD_SEEDBOX_URL", "").strip().rstrip("/")
 
 CLOUD_TIMEOUT = 4.0       # hard wall-clock budget per call
 CLOUD_RETRY_AFTER = 300   # skip the seedbox this long after it fails
@@ -2670,16 +2691,19 @@ def _query_cloud_seedbox(magnet: str, title: str, action: str = "watch"):
 @app.get("/api/cloud_seedbox/status")
 def cloud_seedbox_status():
     global _cloud_down_until
+    # Quick-tunnel hostnames change after a tunnel restart. Require the current URL.
+    if not CLOUD_SEEDBOX_URL:
+        return {"status": "not_configured"}
     if time.time() < _cloud_down_until:
-        return {"status": "offline", "error": "recently unreachable", "url": CLOUD_SEEDBOX_URL}
+        return {"status": "offline", "error": "recently unreachable"}
     try:
         req = urllib.request.Request(f"{CLOUD_SEEDBOX_URL}/", headers={"User-Agent": "NightFlix/1.0"})
         with urllib.request.urlopen(req, timeout=3.0) as resp:
             data = json.loads(resp.read().decode())
-            return {"status": "connected", "url": CLOUD_SEEDBOX_URL, "vps_data": data}
+            return {"status": "connected", "vps_data": data}
     except Exception as e:
         _cloud_down_until = time.time() + CLOUD_RETRY_AFTER
-        return {"status": "offline", "error": str(e), "url": CLOUD_SEEDBOX_URL}
+        return {"status": "offline", "error": "Seedbox health check failed"}
 
 @app.get("/api/prepare_stream")
 def prepare_stream(magnet: str = None, name: str = None, url: str = None, action: str = "watch", fileIdx: int = None):
@@ -3315,6 +3339,63 @@ def fetch_omnisave_options(title: str, season: int = 1, episode: int = 1, year=N
     except Exception as e:
         print(f"OmniSave search/download error: {e}")
         return None
+
+def _require_local_saved_links_client(request: Request):
+    # This store is device-local, not an authenticated cloud account store.
+    # Refuse remote callers so a hosted backend cannot expose one shared JSON file
+    # to every NightFlix user.
+    client_host = request.client.host if request.client else ""
+    if not is_local_client_host(client_host):
+        raise HTTPException(status_code=403, detail="Saved links are available only on this device.")
+
+
+@app.get("/api/saved-links")
+def list_saved_links(request: Request):
+    _require_local_saved_links_client(request)
+    return {"status": "success", "links": SAVED_LINKS_STORE.list()}
+
+
+@app.post("/api/saved-links")
+async def create_saved_link(request: Request):
+    _require_local_saved_links_client(request)
+    try:
+        payload = await request.json()
+        link = SAVED_LINKS_STORE.create(payload)
+        return JSONResponse({"status": "success", "link": link}, status_code=201)
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail="Saved links storage is unavailable.") from exc
+
+
+@app.patch("/api/saved-links/{link_id}")
+async def update_saved_link(link_id: str, request: Request):
+    _require_local_saved_links_client(request)
+    try:
+        payload = await request.json()
+        link = SAVED_LINKS_STORE.update(link_id, payload)
+        return {"status": "success", "link": link}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Saved link not found.")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail="Saved links storage is unavailable.") from exc
+
+
+@app.delete("/api/saved-links/{link_id}")
+def delete_saved_link(link_id: str, request: Request):
+    _require_local_saved_links_client(request)
+    try:
+        SAVED_LINKS_STORE.delete(link_id)
+        return {"status": "success", "deleted": True}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Saved link not found.")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail="Saved links storage is unavailable.") from exc
+
 
 @app.get("/api/omnisave/options")
 def omnisave_options_endpoint(title: str, season: int = 1, episode: int = 1, year: str = None,

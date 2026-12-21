@@ -2,6 +2,7 @@ package com.example.movie_app_android
 
 import android.app.DownloadManager
 import android.content.Intent
+import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -10,6 +11,9 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     // libtorrent calls can block briefly; keep them off the UI thread
     private val worker = Executors.newSingleThreadExecutor()
+    private var sandboxChannel: MethodChannel? = null
+    private var pendingFolderResult: MethodChannel.Result? = null
+    private val chooseFolderRequest = 7314
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -20,15 +24,54 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    @Deprecated("Deprecated in Android API  Activity Result migration can follow separately")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != chooseFolderRequest) return
+        val pending = pendingFolderResult
+        pendingFolderResult = null
+        if (resultCode != RESULT_OK || data?.data == null) {
+            pending?.success(mapOf("status" to "cancelled"))
+            return
+        }
+        val uri: Uri = data.data!!
+        try {
+            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            contentResolver.takePersistableUriPermission(uri, flags)
+            TorrentSandbox.setExportTreeUri(uri.toString())
+            pending?.success(mapOf("status" to "success", "configured" to true))
+        } catch (e: Exception) {
+            pending?.error("folder_permission", e.message, null)
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         TorrentSandbox.start(applicationContext)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nightflix/sandbox").setMethodCallHandler { call, result ->
+        sandboxChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nightflix/sandbox")
+        sandboxChannel!!.setMethodCallHandler { call, result ->
+            if (call.method == "chooseExportFolder") {
+                runOnUiThread {
+                    if (pendingFolderResult != null) {
+                        result.error("busy", "A folder selection is already open", null)
+                    } else {
+                        pendingFolderResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                        )
+                        startActivityForResult(intent, chooseFolderRequest)
+                    }
+                }
+                return@setMethodCallHandler
+            }
             worker.execute {
                 try {
                     val a = { k: String -> call.argument<Any>(k) }
                     val value: Any? = when (call.method) {
+                        "startDirectDownloadService" -> { SandboxService.ensureRunning(applicationContext, true); true }
+                        "stopDirectDownloadService" -> { SandboxService.ensureRunning(applicationContext, false); true }
                         "add" -> TorrentSandbox.add(a("magnet") as String, a("mode") as String,
                             (a("fileIdx") as? Number)?.toInt(), a("name") as? String)
                         "status" -> TorrentSandbox.status(a("hash") as String)
@@ -56,6 +99,7 @@ class MainActivity : FlutterActivity() {
                                 (a("headers") as? Map<String, String>) ?: emptyMap())
                         }
                         "httpList" -> TorrentSandbox.httpList()
+                        "exportFile" -> TorrentSandbox.exportFile(a("path") as String, a("name") as? String ?: "")
                         "httpRemove" -> { TorrentSandbox.httpRemove((a("id") as Number).toLong()); true }
                         "openDownloads" -> {
                             runOnUiThread {

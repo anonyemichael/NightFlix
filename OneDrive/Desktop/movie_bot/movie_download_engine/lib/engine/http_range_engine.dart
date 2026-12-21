@@ -314,6 +314,31 @@ class HttpRangeDownloadEngine {
         ),
       );
 
+      // A server may advertise byte ranges during the probe and then ignore
+      // Range on a later request (for example after a CDN edge switch). Writing
+      // a 200 full-body response at a non-zero offset silently corrupts output.
+      if (res.statusCode != HttpStatus.partialContent) {
+        throw StateError('The server stopped honoring byte-range requests. Retry the download.');
+      }
+      final contentRange = res.headers.value(HttpHeaders.contentRangeHeader);
+      final rangeMatch = contentRange == null
+          ? null
+          : RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(contentRange.trim());
+      if (rangeMatch == null) {
+        throw StateError('The server returned an invalid Content-Range header.');
+      }
+      final responseStart = int.parse(rangeMatch.group(1)!);
+      final responseEnd = int.parse(rangeMatch.group(2)!);
+      final responseTotal = int.parse(rangeMatch.group(3)!);
+      if (responseStart != currentStart ||
+          responseEnd < responseStart ||
+          responseEnd > rangeEnd ||
+          responseTotal != job.totalBytes) {
+        throw StateError('The server returned a mismatched byte range; refusing to write corrupt data.');
+      }
+
+      final expectedResponseBytes = responseEnd - responseStart + 1;
+      var receivedResponseBytes = 0;
       final stream = res.data?.stream;
       if (stream == null) {
         throw StateError('Empty response stream for part ${part.partIndex}');
@@ -326,6 +351,10 @@ class HttpRangeDownloadEngine {
           break;
         }
 
+        if (receivedResponseBytes + chunk.length > expectedResponseBytes) {
+          throw StateError('The server sent more bytes than its Content-Range declared.');
+        }
+        receivedResponseBytes += chunk.length;
         final bytesToWrite = chunk.length > part.remaining ? part.remaining : chunk.length;
         if (bytesToWrite > 0) {
           final slice = chunk.length == bytesToWrite ? chunk : chunk.sublist(0, bytesToWrite);
@@ -358,6 +387,10 @@ class HttpRangeDownloadEngine {
         if (part.isComplete) {
           break;
         }
+      }
+
+      if (!_isPaused && !_isCancelled && receivedResponseBytes != expectedResponseBytes) {
+        throw StateError('The server sent fewer bytes than its Content-Range declared.');
       }
 
       // Flush any residual bytes remaining in the buffer
