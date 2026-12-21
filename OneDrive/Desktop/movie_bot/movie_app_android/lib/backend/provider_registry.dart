@@ -22,7 +22,6 @@ class ProviderRegistry {
       'capabilities': ['save_link', 'open_external', 'page_metadata', 'catalogue_browse'],
       'plannedCapabilities': ['catalog_search', 'source_selection', 'playback_handoff', 'authorized_download'],
       'integrationStatus': 'catalogue_metadata',
-      'extendedCapabilitiesRequireAuthorization': true,
       'healthCheckEnabled': false,
     },
     {
@@ -30,9 +29,8 @@ class ProviderRegistry {
       'displayName': 'External link',
       'hosts': <String>[],
       'documentationUrl': null,
-      'capabilities': ['save_link', 'open_external'],
-      'integrationStatus': 'external_only',
-      'requiresAuthorization': false,
+      'capabilities': ['save_link', 'open_external', 'page_metadata', 'catalogue_browse'],
+      'integrationStatus': 'catalogue_metadata',
       'healthCheckEnabled': false,
     },
   ];
