@@ -116,7 +116,7 @@ void main() {
         providerId: 'licensed_catalog',
         title: 'Approved sample',
         mediaUrl: 'https://cdn.example/sample.mp4',
-        rightsConfirmed: true,
+        rightsConfirmed: false,
       );
       expect(
         () => ProviderMediaIntegration.validateHandoff(validatedSource),
