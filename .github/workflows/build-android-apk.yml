@@ -1,4 +1,5 @@
 name: Build NightFlix Android APK
+# Rebuild marker: offline playback and downloads snapshot merged.
 
 on:
   workflow_dispatch:
