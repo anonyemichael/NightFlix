@@ -350,7 +350,8 @@ query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
         final score = m['averageScore'];
         final relationEdges = ((m['relations'] as Map?)?['edges'] as List? ?? []).whereType<Map>().toList();
         final prequelEdge = relationEdges.where((e) => e['relationType'] == 'PREQUEL' &&
-            (e['node'] as Map?)?['type'] == 'ANIME').cast<Map?>().firstWhere((e) => e != null, orElse: () => null);
+            (e['node'] as Map?)?['type'] == 'ANIME' &&
+            (e['node'] as Map?)?['format'] != 'MOVIE').cast<Map?>().firstWhere((e) => e != null, orElse: () => null);
         final prequel = prequelEdge?['node'] as Map?;
         final cardTitle = (prequel?['title'] as Map?) ?? title;
         final cardCover = (prequel?['coverImage'] as Map?) ?? (m['coverImage'] as Map? ?? {});
