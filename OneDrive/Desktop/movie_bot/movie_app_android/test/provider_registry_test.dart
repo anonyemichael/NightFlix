@@ -25,8 +25,11 @@ void main() {
       }
     });
 
-    test('does not enable metadata for unknown external links', () {
-      expect(ProviderRegistry.capabilityEnabled('external', 'page_metadata'), isFalse);
+    test('enables public metadata and catalogue browsing for external links', () {
+      expect(ProviderRegistry.capabilityEnabled('external', 'page_metadata'), isTrue);
+      expect(ProviderRegistry.capabilityEnabled('external', 'catalogue_browse'), isTrue);
+      expect(ProviderRegistry.capabilityEnabled('external', 'playback_handoff'), isFalse);
+      expect(ProviderRegistry.capabilityEnabled('external', 'authorized_download'), isFalse);
     });
 
     test('returns isolated registry values and stable API response', () {
