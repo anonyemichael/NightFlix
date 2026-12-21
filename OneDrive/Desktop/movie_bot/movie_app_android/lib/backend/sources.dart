@@ -215,10 +215,6 @@ class Sources {
 
   static const String _tmdbImageBase = 'https://image.tmdb.org/t/p/';
 
-  Future<dynamic> _tmdbJson(String path, [Map<String, String> query = const {}]) async {
-    throw StateError('TMDB server-side metadata proxy is not configured');
-  }
-
   String _tmdbImage(Object? path, [String size = 'w500']) {
     final value = path?.toString() ?? '';
     return value.isEmpty ? '' : '$_tmdbImageBase$size$value';
