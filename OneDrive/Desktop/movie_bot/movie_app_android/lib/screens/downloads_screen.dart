@@ -139,7 +139,15 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
 
   Future<void> _act(String path, Map<String, dynamic> body) async {
     try {
-      await widget.request(path, body: body);
+      final result = await widget.request(path, body: body);
+      if (result['status'] == 'error' || result['detail'] != null) {
+        if (mounted) showNfSnack(context, str(result['message']).isNotEmpty
+            ? str(result['message']) : 'The download action failed.');
+        return;
+      }
+      if (path == '/downloads/export' && mounted) {
+        showNfSnack(context, 'Video exported to your selected folder.');
+      }
       await _refresh();
     } catch (_) {
       if (mounted) {
