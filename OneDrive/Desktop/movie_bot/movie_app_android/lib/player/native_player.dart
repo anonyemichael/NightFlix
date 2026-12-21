@@ -82,7 +82,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadScreenBrightness());
-    SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    // Keep both portrait and landscape available; gestures adapt to the current viewport.
+    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _subs.add(_player.stream.buffering.listen((b) {
       if (_isDisposing) return;
