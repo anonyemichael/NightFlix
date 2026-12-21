@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../backend/api.dart';
 
@@ -35,34 +35,17 @@ class TrailerPreview extends StatelessWidget {
   }
 
   Future<void> _open(BuildContext context, String id) async {
-    final controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFF08090D))
-      ..loadRequest(Uri.parse('https://www.youtube-nocookie.com/embed/$id?autoplay=1&rel=0'));
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: const Color(0xFF13161E),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              const Expanded(child: Text('OFFICIAL TRAILER',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900))),
-              IconButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                icon: const Icon(Icons.close, color: Colors.white70),
-              ),
-            ]),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: AspectRatio(aspectRatio: 16 / 9, child: WebViewWidget(controller: controller)),
-            ),
-          ]),
-        ),
-      ),
-    );
+    // Open the official YouTube watch page in the device's browser/app.
+    // Embedded WebViews can fail with YouTube Error 153 when no valid
+    // embed Referer is supplied, and a modal can leave the app player
+    // visible underneath it.
+    final uri = Uri.https('www.youtube.com', '/watch', {'v': id});
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the trailer. Please try again.')),
+      );
+    }
   }
 
   @override
