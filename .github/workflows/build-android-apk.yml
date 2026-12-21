@@ -85,11 +85,13 @@ jobs:
             exit 1
           fi
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/nightflix-release.jks
+          # This CI keystore is PKCS12; use the store password for its key entry.
+          keytool -list -storetype PKCS12 -keystore android/app/nightflix-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           cat > android/key.properties <<EOF
           storeFile=nightflix-release.jks
           storePassword=$STORE_PASSWORD
           keyAlias=$KEY_ALIAS
-          keyPassword=$KEY_PASSWORD
+          keyPassword=$STORE_PASSWORD
           EOF
 
       - name: Build installable release-mode APK
