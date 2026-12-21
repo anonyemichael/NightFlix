@@ -403,8 +403,10 @@ class _SourceSheetState extends State<_SourceSheet> {
     final filtered = _bestSources(widget.sources.where((source) {
       final quality = _qualityOf(source);
       final qualityMatches = _quality == 'Preferred'
-          ? const {'1080p', '720p', '420p', '320p'}.contains(quality)
-          : (_quality == 'Other' ? quality == 'Other' : quality == _quality);
+          ? const {'2160p', '1080p', '720p', '480p', '420p', '360p', '320p'}.contains(quality)
+          : _quality == '2160p/4K'
+              ? quality == '2160p'
+              : (_quality == 'Other' ? quality == 'Other' : quality == _quality);
       final audio = _audioOf(source);
       final audioMatches = _audio == 'All' ||
           (_audio == 'Sub' && (audio == 'Sub' || audio == 'Dual')) ||
