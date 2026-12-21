@@ -70,13 +70,18 @@ class SandboxService : Service() {
         val active = TorrentSandbox.list().filter { it["mode"] == "download" && it["finished"] != true }
         val speed = TorrentSandbox.totalSpeed()
         val pct = active.mapNotNull { (it["progress"] as? Double) }.average().takeIf { !it.isNaN() } ?: 0.0
-        val title = when (active.size) {
-            0 -> "Downloads finished"
-            1 -> active[0]["name"]?.toString() ?: "Downloading"
+        val title = when {
+            active.isEmpty() && keepAliveForDirectTransfers -> "NightFlix download running"
+            active.isEmpty() -> "Downloads finished"
+            active.size == 1 -> active[0]["name"]?.toString() ?: "Downloading"
             else -> "Downloading ${active.size} items"
         }
-        val text = if (TorrentSandbox.wifiOnly && (TorrentSandbox.settings()["onMetered"] == true))
-            "Paused: waiting for Wi-Fi" else "${(pct * 100).toInt()}% • ${formatSpeed(speed)}"
+        val text = when {
+            active.isEmpty() && keepAliveForDirectTransfers -> "Transfer running on this device"
+            TorrentSandbox.wifiOnly && (TorrentSandbox.settings()["onMetered"] == true) ->
+                "Paused: waiting for Wi-Fi"
+            else -> "${(pct * 100).toInt()}% • ${formatSpeed(speed)}"
+        }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL)
