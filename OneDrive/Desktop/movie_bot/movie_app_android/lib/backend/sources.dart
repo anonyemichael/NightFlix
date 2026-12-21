@@ -164,12 +164,10 @@ class Sources {
   // The key is embedded in the APK and can be extracted by a determined user.
   static const String _tmdbApiKey = String.fromEnvironment('TMDB_API_KEY');
   bool _tmdbConfigured = _tmdbApiKey.isNotEmpty;
-  DateTime? _tmdbStatusCheckedAt;
   bool get tmdbConfigured => _tmdbConfigured;
 
   Future<bool> refreshTmdbStatus({bool force = false}) async {
     _tmdbConfigured = _tmdbApiKey.isNotEmpty;
-    _tmdbStatusCheckedAt = DateTime.now();
     return _tmdbConfigured;
   }
 
