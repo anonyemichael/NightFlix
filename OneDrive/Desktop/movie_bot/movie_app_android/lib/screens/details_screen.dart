@@ -342,7 +342,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(spacing: 8, runSpacing: 8, children: facts),
-              TrailerPreview(trailer: m['trailer']),
+              TrailerPreview(trailer: m['trailer'], alternates: m['trailers']),
               const SizedBox(height: 18),
               if ((!isSeries || seasonNumbers.isEmpty) && !animeHasEpisodes) ...[
                 TitleMediaActions(title: title, imdbId: _imdbId, mediaType: isSeries ? 'series' : 'movie', animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
