@@ -345,7 +345,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
               TrailerPreview(trailer: m['trailer']),
               const SizedBox(height: 18),
               if ((!isSeries || seasonNumbers.isEmpty) && !animeHasEpisodes) ...[
-                TitleMediaActions(title: title, imdbId: _imdbId, animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
+                TitleMediaActions(title: title, imdbId: _imdbId, mediaType: isSeries ? 'series' : 'movie', animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
                 if (_imdbId.isEmpty && !_isAnime)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
