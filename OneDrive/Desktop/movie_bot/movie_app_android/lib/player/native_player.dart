@@ -411,7 +411,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     // Use the actual fullscreen viewport dimensions. In landscape, width is
     // the long edge and height is the short edge, so the left/right zones
     // remain correct after the player rotates.
-    final size = MediaQuery.sizeOf(context).size;
+    final size = MediaQuery.sizeOf(context);
     _gestureControlsBrightness = details.globalPosition.dx < size.width / 2;
     _gestureStartGlobalY = details.globalPosition.dy;
     _gestureStartValue = _gestureControlsBrightness
