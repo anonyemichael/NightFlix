@@ -487,6 +487,7 @@ class LocalBackend {
       'downloads': items,
       'stats': {
         'downloadSpeed': speed,
+        'platform': 'android',
         'active': items.where((d) => d['status'] == 'downloading' || d['status'] == 'connecting').length,
         'engineOnline': true,
         'downloadDir': root,
