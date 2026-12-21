@@ -18,12 +18,24 @@ void main() {
       expect(result.containsKey('downloadUrl'), isFalse);
     });
 
-    test('rejects external hosts, insecure URLs and credentialed URLs', () {
+    test('accepts public external HTTP and HTTPS hosts', () {
+      expect(
+        ProviderMetadataService.validateTarget('https://example.com/item').host,
+        'example.com',
+      );
+      expect(
+        ProviderMetadataService.validateTarget('http://hianime123.me/item').scheme,
+        'http',
+      );
+    });
+
+    test('rejects credentialed, private and non-standard-port URLs', () {
       for (final value in [
-        'https://example.com/item',
-        'http://hianime123.me/item',
         'https://user:pass@hianime123.me/item',
         'https://hianime123.me:8443/item',
+        'http://localhost/item',
+        'https://127.0.0.1/item',
+        'https://192.168.1.10/item',
       ]) {
         expect(
           () => ProviderMetadataService.validateTarget(value),
