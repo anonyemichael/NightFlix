@@ -16,6 +16,7 @@ enum SourceMode { watch, download }
 class TitleMediaActions extends StatefulWidget {
   final String title;
   final String imdbId;
+  final String mediaType;
   final MediaRequest request;
   final void Function(String, String) onPlay;
   final int? season;
@@ -27,6 +28,7 @@ class TitleMediaActions extends StatefulWidget {
     super.key,
     required this.title,
     required this.imdbId,
+    this.mediaType = 'movie',
     required this.request,
     required this.onPlay,
     this.season,
@@ -63,7 +65,7 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
                 'S${widget.season.toString().padLeft(2, '0')}E${widget.episode.toString().padLeft(2, '0')}',
             ].join(' '))}'
           : widget.episode == null
-              ? '/searchMovie?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}&type=movie'
+              ? '/searchMovie?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}&type=${Uri.encodeQueryComponent(widget.mediaType)}'
               : '/episodeSources?imdb_id=${Uri.encodeQueryComponent(widget.imdbId)}'
                   '&season=${widget.season}&episode=${widget.episode}';
       final result = await widget.request(path).timeout(const Duration(seconds: 25));
