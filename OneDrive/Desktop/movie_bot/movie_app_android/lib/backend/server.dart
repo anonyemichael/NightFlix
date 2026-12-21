@@ -605,7 +605,7 @@ class LocalBackend {
       }
     } else if (gid.startsWith('file_')) {
       for (final f in await _library()) {
-        if (_fileId(f.path) == gid) url = '$origin/api/stream_file/${Uri.encodeComponent(f.uri.pathSegments.last)}';
+        if (_fileId(f.path) == gid) url = f.uri.toString();
       }
     } else if (RegExp(r'^[a-f0-9]{40}(-|$)').hasMatch(gid)) {
       // Completed torrents play directly from local storage; incomplete torrents
