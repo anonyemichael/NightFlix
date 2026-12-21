@@ -35,7 +35,10 @@ class DirectTransferManager {
   Future<void> _notify(_DirectTask task) async {
     final callback = onTaskChanged;
     if (callback == null) return;
-    final item = list().where((entry) => entry['gid'] == task.id).firstOrNull;
+    Map<String, dynamic>? item;
+    for (final entry in list()) {
+      if (entry['gid'] == task.id) { item = entry; break; }
+    }
     if (item == null) return;
     try {
       await callback({
