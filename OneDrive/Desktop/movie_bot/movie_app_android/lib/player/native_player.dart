@@ -139,7 +139,31 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
 
   bool _isCodecFailure(String raw) {
     final value = raw.toLowerCase();
-    return value.contains('codec') || value.contains('decoder');
+    // Providers and demuxers do not always label decode failures as
+    // "codec" or "decoder". Include common FFmpeg/libmpv demux, stream,
+    // audio/video output and corrupt-container diagnostics so the player
+    // can try its bundled software decoding path before giving up.
+    const decodeFailureHints = [
+      'codec',
+      'decoder',
+      'no decodable',
+      'no decoder',
+      'unsupported format',
+      'unsupported codec',
+      'failed to open codec',
+      'could not find codec',
+      'error while decoding',
+      'invalid data found',
+      'could not find codec parameters',
+      'moov atom not found',
+      'failed to initialize video output',
+      'failed to initialize audio output',
+      'video output',
+      'audio output',
+      'demux',
+      'could not open codec',
+    ];
+    return decodeFailureHints.any(value.contains);
   }
 
   Future<void> _retryWithSoftwareDecoder() async {
