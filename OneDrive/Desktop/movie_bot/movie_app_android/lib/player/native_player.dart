@@ -50,6 +50,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   bool _savingProgress = false;
   double _screenBrightness = 0.5;
   double _gestureStartValue = 0.5;
+  double _gestureStartGlobalY = 0.0;
   String? _gestureLabel;
   bool _gestureControlsBrightness = true;
   Timer? _gestureHintTimer;
@@ -407,9 +408,12 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   }
 
   void _startVerticalGesture(DragStartDetails details) {
-    final box = context.findRenderObject() as RenderBox?;
-    final width = box?.size.width ?? MediaQuery.sizeOf(context).width;
-    _gestureControlsBrightness = details.localPosition.dx < width / 2;
+    // Use the actual fullscreen viewport dimensions. In landscape, width is
+    // the long edge and height is the short edge, so the left/right zones
+    // remain correct after the player rotates.
+    final size = MediaQuery.sizeOf(context);
+    _gestureControlsBrightness = details.globalPosition.dx < size.width / 2;
+    _gestureStartGlobalY = details.globalPosition.dy;
     _gestureStartValue = _gestureControlsBrightness
         ? _screenBrightness
         : (_player.state.volume / 100).clamp(0.0, 1.0).toDouble();
@@ -418,7 +422,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
 
   void _updateVerticalGesture(DragUpdateDetails details) {
     final height = MediaQuery.sizeOf(context).height;
-    final delta = -details.delta.dy / (height * 0.72);
+    // Calculate from the full drag distance, not the last pointer delta.
+    // This makes brightness/volume change smoothly over the whole swipe.
+    final delta = -(details.globalPosition.dy - _gestureStartGlobalY) / (height * 0.72);
     final value = (_gestureStartValue + delta).clamp(_gestureControlsBrightness ? 0.02 : 0.0, 1.0).toDouble();
     if (_gestureControlsBrightness) {
       _screenBrightness = value;
