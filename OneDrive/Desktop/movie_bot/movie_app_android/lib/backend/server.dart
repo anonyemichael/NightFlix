@@ -109,7 +109,7 @@ class LocalBackend {
         errorMessage: status == 'failed' ? event['error']?.toString() : null,
       );
     } on CloudSeedboxException catch (error) {
-      if (error.code == 'source_not_authorized') _cloudSyncRejected.add(localId);
+      if (error.code == 'invalid_source_url' || error.code == 'source_not_authorized') _cloudSyncRejected.add(localId);
       // A host must be explicitly allowlisted before it can sync to Supabase.
     } catch (_) {
       // Supabase sync is best-effort; local downloads continue offline.
@@ -125,6 +125,11 @@ class LocalBackend {
       try {
         final settings = await Sandbox.settings();
         await directTransfers.restore(downloadDirectory: '${settings['downloadDir']}');
+        final restoredActive = directTransfers.list().any((item) =>
+          const {'downloading', 'connecting', 'retrying'}.contains(item['status']));
+        if (restoredActive) {
+          await const MethodChannel('nightflix/sandbox').invokeMethod('startDirectDownloadService');
+        }
       } catch (_) {
         // The local API must still run if optional transfer restoration fails.
       }
