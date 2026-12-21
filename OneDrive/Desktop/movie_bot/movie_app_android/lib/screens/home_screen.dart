@@ -195,7 +195,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onRefresh: _loadInitial,
         child: CustomScrollView(
           controller: _scroll,
-          physics: const AlwaysScrollableScrollPhysics(),
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           slivers: [
             SliverToBoxAdapter(
               child: _loading
