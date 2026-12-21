@@ -91,7 +91,7 @@ class CinematicSplash extends StatefulWidget {
 class _CinematicSplashState extends State<CinematicSplash> with TickerProviderStateMixin {
   late final AnimationController _timeline = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 5200),
+    duration: const Duration(milliseconds: 2800),
   );
   late final AnimationController _fade = AnimationController(
     vsync: this,
@@ -132,7 +132,10 @@ class _CinematicSplashState extends State<CinematicSplash> with TickerProviderSt
     String? error;
     final backendStart = () async {
       try {
-        await backend.start();
+        await backend.start().timeout(
+          const Duration(seconds: 25),
+          onTimeout: () => throw TimeoutException('NightFlix startup timed out.'),
+        );
         if (mounted) setState(() => status = 'CURATING YOUR NIGHT');
       } catch (e) {
         error = e.toString();
