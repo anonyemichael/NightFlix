@@ -3,33 +3,28 @@
 ## Implemented
 
 - [x] Preserve AniList-backed anime catalogue, seasonal browsing, filters and pagination.
-- [x] Preserve Cinemeta fallback for movie and series discovery when the premium metadata provider is unavailable.
-- [x] Add a dedicated Supabase Edge Function for TMDB metadata requests.
-- [x] Keep the TMDB API key server-side in the `TMDB_API_KEY` Edge Function secret; never compile it into the Android APK.
-- [x] Restrict the proxy to supported read-only catalogue, search, title-detail and TV-season endpoints.
-- [x] Restrict query parameters, page bounds and adult-content search to `include_adult=false`.
-- [x] Filter adult-marked titles from provider result lists and block adult-marked detail records.
-- [x] Validate the public Supabase publishable key at the proxy boundary.
-- [x] Connect Flutter TMDB trending, title search, details and season requests to the Supabase function.
-- [x] Add a cached metadata-provider health check and report real provider readiness in the app health endpoint.
-- [x] Preserve existing Cinemeta/AniList fallbacks when Supabase or TMDB is unavailable.
+- [x] Preserve Cinemeta fallback for movie and series discovery when TMDB is unavailable.
+- [x] Call TMDB v3 directly from Flutter for trending, search, title details and TV seasons.
+- [x] Inject the TMDB key into the Android build from the GitHub Actions `TMDB_API_KEY` secret using `--dart-define`; the key is not committed to source control.
+- [x] Remove the Flutter dependency on the Supabase metadata Edge Function and remove the obsolete Supabase-secret sync workflow.
+- [x] Keep adult search disabled and filter adult-marked records from result lists; block adult-marked title details.
+- [x] Preserve existing Cinemeta/AniList fallbacks when TMDB is unavailable.
 
-## Supabase deployment
+## Build configuration
 
-- Function: `nightflix-metadata`
-- Project: `omohksrscdnxhdloalbg`
-- Deployed version: 3
-- JWT gateway verification: disabled; the function validates the project's public publishable key itself. This endpoint only exposes read-only public catalogue metadata and does not access user data.
-- Required Edge Function secret: `TMDB_API_KEY`
+- GitHub Actions secret: `TMDB_API_KEY`
+- Flutter compile-time setting: `TMDB_API_KEY`
+- Android build: `flutter build apk --debug --dart-define=TMDB_API_KEY="$TMDB_API_KEY"`
 
-Add `TMDB_API_KEY` under Supabase Dashboard → Edge Functions → Secrets for the NightFlix project. The app will report TMDB as unavailable and continue using Cinemeta/AniList until this secret exists.
+The TMDB key is embedded in the compiled app. This is convenient for a client-only integration, but it is not secret once the APK is distributed and can be extracted. Restrict and monitor the key in TMDB settings. Do not commit the key to the repository.
+
+The previously deployed `nightflix-metadata` Supabase Edge Function is no longer called by the Flutter metadata client.
 
 ## Verification
 
-- [x] Edge Function deployed and active.
-- [x] Flutter app connected to the Edge Function.
-- [x] Provider readiness is checked instead of hard-coded false.
-- [ ] Confirm `TMDB_API_KEY` is configured in Supabase and health returns `configured: true`.
+- [x] Flutter metadata client changed to direct TMDB v3 requests.
+- [x] Android build workflow reads the existing GitHub Actions secret and injects it at build time.
+- [x] Obsolete Supabase secret-sync workflow removed.
 - [ ] Flutter analysis and tests pass on the updated branch.
 - [ ] Android APK build passes on the updated branch.
 - [ ] Validate movie search, series search, trending, detail metadata and TV season data on a physical device.
