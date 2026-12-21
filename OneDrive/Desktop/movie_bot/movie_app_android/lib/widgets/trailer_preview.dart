@@ -1,16 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../backend/api.dart';
 
+/// Identifies this app to YouTube as the embedder (Android package name),
+/// instead of pretending to be youtube.com.
+const _embedOrigin = 'https://com.nightflix.app';
+
+Future<void> _openOnYouTube(String id) => launchUrl(
+      Uri.parse('https://www.youtube.com/watch?v=$id'),
+      mode: LaunchMode.externalApplication,
+    );
+
 class TrailerPreview extends StatelessWidget {
   final dynamic trailer;
-  const TrailerPreview({super.key, required this.trailer});
 
-  String? get _videoId {
+  /// Extra trailer/teaser ids (or urls) to try if the first can't be embedded.
+  final dynamic alternates;
+  const TrailerPreview({super.key, required this.trailer, this.alternates});
+
+  static String? _parseId(dynamic trailer) {
     String value;
     if (trailer is Map) {
-      final item = Map<String, dynamic>.from(trailer as Map);
+      final item = Map<String, dynamic>.from(trailer);
       final site = str(item['site']).toLowerCase();
       if (site.isNotEmpty && site != 'youtube') return null;
       value = str(item['id'] ?? item['key'] ?? item['source']).trim();
@@ -34,10 +47,26 @@ class TrailerPreview extends StatelessWidget {
     return RegExp(r'^[A-Za-z0-9_-]{6,}$').hasMatch(value) ? value : null;
   }
 
+  List<String> get _videoIds {
+    final ids = <String>[];
+    void add(dynamic t) {
+      final id = _parseId(t);
+      if (id != null && !ids.contains(id)) ids.add(id);
+    }
+
+    add(trailer);
+    if (alternates is List) {
+      for (final t in alternates as List) {
+        add(t);
+      }
+    }
+    return ids;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final id = _videoId;
-    if (id == null) return const SizedBox.shrink();
+    final ids = _videoIds;
+    if (ids.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 18),
       child: Material(
@@ -48,7 +77,7 @@ class TrailerPreview extends StatelessWidget {
           onTap: () => showDialog<void>(
             context: context,
             barrierColor: Colors.black,
-            builder: (_) => _InAppTrailerDialog(videoId: id),
+            builder: (_) => _InAppTrailerDialog(videoIds: ids),
           ),
           child: Row(children: [
             SizedBox(
@@ -56,7 +85,7 @@ class TrailerPreview extends StatelessWidget {
               height: 76,
               child: Stack(fit: StackFit.expand, children: [
                 Image.network(
-                  'https://img.youtube.com/vi/$id/hqdefault.jpg',
+                  'https://img.youtube.com/vi/${ids.first}/hqdefault.jpg',
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF242838)),
                 ),
@@ -78,8 +107,8 @@ class TrailerPreview extends StatelessWidget {
 }
 
 class _InAppTrailerDialog extends StatefulWidget {
-  final String videoId;
-  const _InAppTrailerDialog({required this.videoId});
+  final List<String> videoIds;
+  const _InAppTrailerDialog({required this.videoIds});
 
   @override
   State<_InAppTrailerDialog> createState() => _InAppTrailerDialogState();
@@ -87,6 +116,7 @@ class _InAppTrailerDialog extends StatefulWidget {
 
 class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
   late final WebViewController _controller;
+  int _index = 0;
   bool _loading = true;
   String? _error;
 
@@ -96,13 +126,16 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
+      // The page reports YouTube player errors (150/152/153 = embedding
+      // blocked, 100 = removed, ...) so we can move on to the next trailer.
+      ..addJavaScriptChannel('TrailerBridge', onMessageReceived: (msg) {
+        if (msg.message == 'playing') {
+          if (mounted) setState(() { _loading = false; _error = null; });
+        } else if (msg.message.startsWith('error')) {
+          _tryNext();
+        }
+      })
       ..setNavigationDelegate(NavigationDelegate(
-        onPageStarted: (_) {
-          if (mounted) setState(() { _loading = true; _error = null; });
-        },
-        onPageFinished: (_) {
-          if (mounted) setState(() => _loading = false);
-        },
         onWebResourceError: (error) {
           if (error.isForMainFrame == true && mounted) {
             setState(() { _loading = false; _error = 'The trailer could not be loaded. Check your connection and try again.'; });
@@ -112,21 +145,26 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
           final uri = Uri.tryParse(request.url);
           if (uri == null) return NavigationDecision.prevent;
           final host = uri.host.toLowerCase();
-          if (host == 'www.youtube.com' || host == 'youtube.com' ||
-              host == 'www.youtube-nocookie.com' || host == 'youtube-nocookie.com' ||
+          if (host == 'youtube.com' || host == 'youtube-nocookie.com' ||
+              host.endsWith('.youtube.com') || host.endsWith('.youtube-nocookie.com') ||
               host.endsWith('.ytimg.com') || host.endsWith('.googlevideo.com') ||
-              host.endsWith('.youtube.com') || host.endsWith('.youtube-nocookie.com')) {
+              host.endsWith('.google.com') || host.endsWith('.gstatic.com') ||
+              host == 'com.nightflix.app') {
             return NavigationDecision.navigate;
           }
           return NavigationDecision.prevent;
         },
-      ))
-      // YouTube now validates the embedder identity for in-app WebViews.
-      // Loading the player document with a real YouTube base URL gives the
-      // iframe a stable origin/referrer; a Referer header on loadRequest alone
-      // does not reliably propagate to the nested player requests.
-      ..loadHtmlString(
-        '''
+      ));
+    _load();
+  }
+
+  void _load() {
+    setState(() { _loading = true; _error = null; });
+    final id = widget.videoIds[_index];
+    // Use the IFrame Player API so we get onError callbacks. The base URL is
+    // the app's own https origin, which YouTube accepts as the embedder.
+    _controller.loadHtmlString(
+      '''
 <!doctype html>
 <html>
 <head>
@@ -134,22 +172,52 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
-    iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    #player { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
   </style>
 </head>
 <body>
-  <iframe
-    src="https://www.youtube.com/embed/${widget.videoId}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fwww.youtube.com"
-    title="NightFlix trailer"
-    referrerpolicy="strict-origin-when-cross-origin"
-    allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowfullscreen>
-  </iframe>
+  <div id="player"></div>
+  <script>
+    var tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.onerror = function () { TrailerBridge.postMessage('error:script'); };
+    document.head.appendChild(tag);
+    function onYouTubeIframeAPIReady() {
+      new YT.Player('player', {
+        videoId: '$id',
+        width: '100%', height: '100%',
+        host: 'https://www.youtube-nocookie.com',
+        playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1,
+                      origin: '$_embedOrigin' },
+        events: {
+          onReady: function (e) { e.target.playVideo(); },
+          onStateChange: function (e) {
+            if (e.data === 1 || e.data === 3) TrailerBridge.postMessage('playing');
+          },
+          onError: function (e) { TrailerBridge.postMessage('error:' + e.data); }
+        }
+      });
+    }
+  </script>
 </body>
 </html>
-        ''',
-        baseUrl: 'https://www.youtube.com/',
-      );
+      ''',
+      baseUrl: '$_embedOrigin/',
+    );
+  }
+
+  /// Current trailer can't be embedded: try the next one, and when none are
+  /// left hand over to the YouTube app so the trailer always plays.
+  Future<void> _tryNext() async {
+    if (!mounted) return;
+    if (_index + 1 < widget.videoIds.length) {
+      _index++;
+      _load();
+      return;
+    }
+    final first = widget.videoIds.first;
+    if (mounted) Navigator.of(context).pop();
+    await _openOnYouTube(first);
   }
 
   @override
@@ -178,12 +246,10 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
                   const SizedBox(height: 12),
                   Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
                   const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () {
-                      setState(() { _loading = true; _error = null; });
-                      _controller.reload();
-                    },
-                    child: const Text('Retry'),
+                  FilledButton(onPressed: _load, child: const Text('Retry')),
+                  TextButton(
+                    onPressed: () => _openOnYouTube(widget.videoIds[_index]),
+                    child: const Text('Watch on YouTube'),
                   ),
                 ]),
               ),

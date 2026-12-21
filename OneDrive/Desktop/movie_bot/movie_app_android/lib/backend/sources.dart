@@ -236,10 +236,17 @@ class Sources {
       final cast = (credits['cast'] as List? ?? []).whereType<Map>()
           .take(12).map((x) => x['name'].toString()).toList();
       final videos = (data['videos'] as Map? ?? {})['results'] as List? ?? [];
-      Map? trailer;
-      for (final v in videos.whereType<Map>()) {
-        if (v['site'] == 'YouTube' && v['type'] == 'Trailer') { trailer = v; break; }
-      }
+      // Keep every YouTube trailer/teaser (official first). Many studio
+      // uploads block embedding, so the player falls back to the next one.
+      final trailerVideos = videos.whereType<Map>()
+          .where((v) => v['site'] == 'YouTube' && (v['type'] == 'Trailer' || v['type'] == 'Teaser') && v['key'] != null)
+          .toList()
+        ..sort((a, b) {
+          int rank(Map v) => (v['type'] == 'Trailer' ? 0 : 2) + (v['official'] == true ? 0 : 1);
+          return rank(a).compareTo(rank(b));
+        });
+      final trailer = trailerVideos.isEmpty ? null : trailerVideos.first;
+      final trailerKeys = trailerVideos.map((v) => v['key'].toString()).toList();
       final recs = ((data['recommendations'] as Map? ?? {})['results'] as List? ?? [])
           .whereType<Map>().take(10).map((x) {
             final date = x['release_date'] ?? x['first_air_date'] ?? '';
@@ -269,6 +276,7 @@ class Sources {
         'poster': _tmdbImage(data['poster_path']),
         'background': _tmdbImage(data['backdrop_path'], 'w1280'),
         'logo': null, 'trailer': trailer == null ? null : {'site': 'YouTube', 'id': trailer['key']},
+        'trailers': trailerKeys,
         'seasons': seasons, 'recommendations': recs,
         'episodes': isSeries ? (data['number_of_episodes'] ?? 0) : null,
         'externalIds': data['external_ids'], 'source': 'TMDB',
@@ -462,6 +470,7 @@ query ($id: Int) {
       'background': m['background'],
       'logo': m['logo'],
       'trailer': trailers.isEmpty ? null : trailers.first,
+      'trailers': trailers,
       'episodes': ((m['videos'] as List?) ?? [])
           .where((v) => v['season'] != null)
           .map((v) => {
