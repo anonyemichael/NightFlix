@@ -4,6 +4,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'omnisave_cloud_config.dart';
 
 const _trackers = [
   'udp://tracker.opentrackr.org:1337/announce',
@@ -107,7 +109,7 @@ class Sources {
     // Use TMDB for title search when configured. Search results use the same
     // tmdb:<kind>:<id> format as trending, so the existing detail screen can
     // load full metadata without a second lookup provider.
-    if (cleanQuery.isNotEmpty && tmdbConfigured) {
+    if (cleanQuery.isNotEmpty && await refreshTmdbStatus()) {
       try {
         final endpoint = safeKind == 'series' ? 'tv' : 'movie';
         final page = (skip ~/ 20) + 1;
@@ -160,10 +162,57 @@ class Sources {
   }
 
 
-  // TMDB credentials must stay server-side. Android deliberately accepts no
-  // compile-time TMDB key; it falls back to Cinemeta until an authenticated
-  // metadata proxy is configured for this client.
-  bool get tmdbConfigured => false;
+  // TMDB credentials stay inside the Supabase Edge Function. The Android
+  // binary contains only the Supabase publishable key, never a TMDB secret.
+  bool _tmdbConfigured = false;
+  DateTime? _tmdbStatusCheckedAt;
+  bool get tmdbConfigured => _tmdbConfigured;
+
+  Future<bool> refreshTmdbStatus({bool force = false}) async {
+    final checkedAt = _tmdbStatusCheckedAt;
+    if (!force && checkedAt != null &&
+        DateTime.now().difference(checkedAt) < const Duration(minutes: 2)) {
+      return _tmdbConfigured;
+    }
+    if (!OmniSaveCloudConfig.isReady) {
+      _tmdbConfigured = false;
+      _tmdbStatusCheckedAt = DateTime.now();
+      return false;
+    }
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'nightflix-metadata',
+        body: {'path': 'health', 'query': <String, String>{}},
+      );
+      final data = response.data;
+      _tmdbConfigured = response.status == 200 &&
+          data is Map && data['configured'] == true;
+    } catch (_) {
+      _tmdbConfigured = false;
+    }
+    _tmdbStatusCheckedAt = DateTime.now();
+    return _tmdbConfigured;
+  }
+
+  Future<dynamic> _tmdbJson(String path, [Map<String, String> query = const {}]) async {
+    if (!await refreshTmdbStatus()) {
+      throw StateError('TMDB metadata is not configured on Supabase.');
+    }
+    final response = await Supabase.instance.client.functions.invoke(
+      'nightflix-metadata',
+      body: {'path': path, 'query': query},
+    );
+    if (response.status < 200 || response.status >= 300) {
+      throw HttpException('TMDB metadata request failed (${response.status})');
+    }
+    final data = response.data;
+    if (data is! Map) throw const FormatException('Invalid TMDB metadata response');
+    if (data['error'] != null) {
+      throw HttpException('TMDB metadata: ${data['error']}');
+    }
+    return Map<String, dynamic>.from(data);
+  }
+
   static const String _tmdbImageBase = 'https://image.tmdb.org/t/p/';
 
   Future<dynamic> _tmdbJson(String path, [Map<String, String> query = const {}]) async {
@@ -176,7 +225,7 @@ class Sources {
   }
 
   Future<Map<String, dynamic>> tmdbTrending({String kind = 'movie', String window = 'week', int page = 1}) async {
-    if (!tmdbConfigured) return {'configured': false, 'metas': <Map<String, dynamic>>[]};
+    if (!await refreshTmdbStatus()) return {'configured': false, 'metas': <Map<String, dynamic>>[]};
     final safeKind = const {'movie', 'tv', 'all'}.contains(kind) ? kind : 'movie';
     final safeWindow = window == 'day' ? 'day' : 'week';
     try {
@@ -207,7 +256,7 @@ class Sources {
   }
 
   Future<Map<String, dynamic>> tmdbMeta(String kind, int id) async {
-    if (!tmdbConfigured || id < 1) return {};
+    if (!await refreshTmdbStatus() || id < 1) return {};
     final isSeries = kind == 'series' || kind == 'tv';
     final type = isSeries ? 'tv' : 'movie';
     try {
@@ -263,7 +312,7 @@ class Sources {
   }
 
   Future<Map<String, dynamic>> tmdbSeason(int id, int seasonNumber) async {
-    if (!tmdbConfigured || id < 1 || seasonNumber < 0) return {};
+    if (!await refreshTmdbStatus() || id < 1 || seasonNumber < 0) return {};
     try {
       final data = Map<String, dynamic>.from(await _tmdbJson('tv/$id/season/$seasonNumber') as Map);
       final episodes = (data['episodes'] as List? ?? []).whereType<Map>().map((e) => {
