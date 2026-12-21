@@ -29,6 +29,7 @@ class LocalBackend {
   late final DirectTransferManager directTransfers;
   final Map<String, String> _cloudJobIds = {};
   final Set<String> _cloudSyncInFlight = {};
+  final Set<String> _cloudSyncRejected = {};
   final PlayCallback onPlayNative;
   HttpServer? _server;
   Timer? _janitor;
@@ -45,7 +46,7 @@ class LocalBackend {
   Future<void> _syncDirectTransfer(Map<String, dynamic> event) async {
     if (!OmniSaveCloudConfig.isReady || Supabase.instance.client.auth.currentUser == null) return;
     final localId = event['localId']?.toString() ?? '';
-    if (localId.isEmpty || !_cloudSyncInFlight.add(localId)) return;
+    if (localId.isEmpty || _cloudSyncRejected.contains(localId) || !_cloudSyncInFlight.add(localId)) return;
     try {
       final client = CloudSeedboxClient(Supabase.instance.client);
       var cloudId = _cloudJobIds[localId];
@@ -83,6 +84,9 @@ class LocalBackend {
         errorCode: status == 'failed' ? 'device_transfer_failed' : null,
         errorMessage: status == 'failed' ? event['error']?.toString() : null,
       );
+    } on CloudSeedboxException catch (error) {
+      if (error.code == 'source_not_authorized') _cloudSyncRejected.add(localId);
+      // A host must be explicitly allowlisted before it can sync to Supabase.
     } catch (_) {
       // Supabase sync is best-effort; local downloads continue offline.
     } finally {
