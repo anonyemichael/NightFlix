@@ -10,6 +10,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cloud_seedbox_client.dart';
 import 'omnisave_cloud_config.dart';
 import 'direct_transfer_manager.dart';
+import 'provider_catalog_scraper.dart';
+import 'provider_metadata.dart';
 import 'sandbox.dart';
 import 'sources.dart';
 
@@ -253,6 +255,31 @@ class LocalBackend {
     }
 
     switch ('${req.method} $path') {
+      case 'GET /api/provider/catalogue':
+        final url = p['url']?.toString() ?? '';
+        if (url.isEmpty) {
+          return _json(req, {'status': 'error', 'message': 'A provider page URL is required.'}, status: 400);
+        }
+        try {
+          final limit = int.tryParse('${p['limit']}') ?? 40;
+          return _json(req, await ProviderCatalogScraper.scrape(url, limit: limit));
+        } on HttpException catch (e) {
+          return _json(req, {'status': 'error', 'message': e.message}, status: 400);
+        } catch (_) {
+          return _json(req, {'status': 'error', 'message': 'Provider catalogue is temporarily unavailable.'}, status: 502);
+        }
+      case 'GET /api/provider/metadata':
+        final url = p['url']?.toString() ?? '';
+        if (url.isEmpty) {
+          return _json(req, {'status': 'error', 'message': 'A provider page URL is required.'}, status: 400);
+        }
+        try {
+          return _json(req, await ProviderMetadataService.fetch(url));
+        } on ProviderMetadataException catch (e) {
+          return _json(req, {'status': 'error', 'code': e.code, 'message': e.message}, status: e.statusCode);
+        } catch (_) {
+          return _json(req, {'status': 'error', 'message': 'Provider metadata is temporarily unavailable.'}, status: 502);
+        }
       case 'GET /api/catalog':
         final kind = p['kind'] == 'series' ? 'series' : 'movie';
         final skip = int.tryParse('${p['skip']}') ?? 0;
