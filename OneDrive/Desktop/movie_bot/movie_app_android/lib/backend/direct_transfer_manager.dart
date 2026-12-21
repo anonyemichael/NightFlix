@@ -120,9 +120,6 @@ class DirectTransferManager {
           ? root.path
           : '${root.path}${Platform.pathSeparator}';
       if (!target.path.startsWith(rootPath)) continue;
-      final uri = Uri.tryParse(url);
-      if (uri == null || !{'http', 'https'}.contains(uri.scheme) ||
-          uri.host.isEmpty || uri.userInfo.isNotEmpty) continue;
 
       final isHls = uri.path.toLowerCase().endsWith('.m3u8');
       final task = _DirectTask(
@@ -170,49 +167,6 @@ class DirectTransferManager {
 
   Future<void> persist() => _persist();
 
-  bool _isPrivateAddress(InternetAddress address) {
-    final b = address.rawAddress;
-    if (address.type == InternetAddressType.IPv4) {
-      return b[0] == 0 || b[0] == 10 || b[0] == 127 || b[0] >= 224 ||
-          (b[0] == 169 && b[1] == 254) ||
-          (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
-          (b[0] == 192 && b[1] == 168) ||
-          (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
-    }
-    final mappedV4 = b.take(10).every((value) => value == 0) && b[10] == 0xff && b[11] == 0xff;
-    if (mappedV4) {
-      final v = b.sublist(12);
-      return v[0] == 0 || v[0] == 10 || v[0] == 127 || v[0] >= 224 ||
-          (v[0] == 169 && v[1] == 254) ||
-          (v[0] == 172 && v[1] >= 16 && v[1] <= 31) ||
-          (v[0] == 192 && v[1] == 168) ||
-          (v[0] == 100 && v[1] >= 64 && v[1] <= 127);
-    }
-    final allZero = b.every((value) => value == 0);
-    final loopback = allZero && b.last == 1;
-    final uniqueLocal = b[0] == 0xfc || b[0] == 0xfd;
-    final linkLocal = b[0] == 0xfe && (b[1] & 0xc0) == 0x80;
-    final multicast = b[0] == 0xff;
-    final nonGlobal = (b[0] & 0xe0) != 0x20;
-    return loopback || uniqueLocal || linkLocal || multicast || allZero || nonGlobal;
-  }
-
-  bool _isLocalHost(String host) {
-    final value = host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
-    if (value == 'localhost' || value.endsWith('.localhost') ||
-        value.endsWith('.local') || value.endsWith('.internal')) return true;
-    final address = InternetAddress.tryParse(value);
-    return address != null && _isPrivateAddress(address);
-  }
-
-  Future<bool> _hostIsPublic(String host) async {
-    if (allowLocalHostsForTests) return true;
-    if (_isLocalHost(host)) return false;
-    final literal = InternetAddress.tryParse(host);
-    if (literal != null) return !_isPrivateAddress(literal);
-    try {
-      final addresses = await InternetAddress.lookup(host).timeout(const Duration(seconds: 3));
-      return addresses.isNotEmpty && addresses.every((address) => !_isPrivateAddress(address));
     } catch (_) {
       return false;
     }
@@ -248,12 +202,6 @@ class DirectTransferManager {
     required String downloadDirectory,
     Map<String, String> headers = const {},
   }) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null || !{'http', 'https'}.contains(uri.scheme.toLowerCase()) || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
-      return {'status': 'error', 'message': 'A public HTTP or HTTPS media URL is required.'};
-    }
-    if (!await _hostIsPublic(uri.host)) {
-      return {'status': 'error', 'message': 'Private or unreachable download hosts are not allowed.'};
     }
     for (final existing in _tasks.values) {
       if (existing.url == uri.toString() &&
@@ -457,10 +405,6 @@ class DirectTransferManager {
   Future<void> resume(String id) async {
     final task = _tasks[id];
     if (task == null) return;
-    final uri = Uri.tryParse(task.url);
-    if (uri == null || !await _hostIsPublic(uri.host)) {
-      task.status = DownloadStatus.failed;
-      task.error = 'The source host is no longer publicly reachable';
       await _persist();
       return;
     }

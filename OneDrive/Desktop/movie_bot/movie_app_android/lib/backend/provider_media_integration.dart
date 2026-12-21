@@ -178,14 +178,6 @@ class ProviderMediaIntegration {
     final uri = Uri.tryParse(mediaUrl.trim());
     if (uri == null ||
         !uri.isAbsolute ||
-        uri.scheme.toLowerCase() != 'https' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        (uri.hasPort && uri.port != 443) ||
-        _isLocalOrPrivateHost(uri.host)) {
-      throw const ProviderMediaIntegrationException(
-        'unsupported',
-        'Use a public, credential-free HTTPS media endpoint.',
       );
     }
 

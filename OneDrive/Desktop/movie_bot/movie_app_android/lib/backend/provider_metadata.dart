@@ -33,19 +33,6 @@ class ProviderMetadataService {
       );
     }
     final uri = Uri.tryParse(raw);
-    if (uri == null ||
-        !uri.hasAuthority ||
-        uri.host.isEmpty ||
-        uri.scheme.toLowerCase() != 'https' ||
-        uri.userInfo.isNotEmpty ||
-        (uri.hasPort && uri.port != 443)) {
-      throw const ProviderMetadataException(
-        'unsupported',
-        'Only credential-free HTTPS provider pages are supported.',
-        400,
-      );
-    }
-    final provider = ProviderRegistry.identifyHost(uri.host);
     if (provider['providerId'] == 'external') {
       throw const ProviderMetadataException(
         'unsupported',
@@ -127,110 +114,11 @@ class ProviderMetadataService {
     };
   }
 
-  static bool _robotsAllows(String robots, Uri page) {
-    final lines = robots.split(RegExp(r'\r?\n'));
-    final rules = <({String path, bool allow})>[];
-    var applies = false;
-    var hasRules = false;
-
-    for (final raw in lines) {
-      final line = raw.split('#').first.trim();
-      final colon = line.indexOf(':');
-      if (colon < 0) continue;
-      final key = line.substring(0, colon).trim().toLowerCase();
-      final value = line.substring(colon + 1).trim();
-
-      if (key == 'user-agent') {
-        if (hasRules) {
-          applies = false;
-          hasRules = false;
-        }
-        if (value == '*' || value.toLowerCase() == userAgent.toLowerCase()) {
-          applies = true;
-        }
-      } else if (applies && (key == 'allow' || key == 'disallow')) {
-        hasRules = true;
-        if (value.isNotEmpty) {
-          rules.add((path: value, allow: key == 'allow'));
-        }
-      }
-    }
-
-    final requestPath = page.path + (page.hasQuery ? '?' + page.query : '');
-    rules.sort((a, b) {
-      final lengthOrder = b.path.length.compareTo(a.path.length);
-      if (lengthOrder != 0) return lengthOrder;
-      return (b.allow ? 1 : 0).compareTo(a.allow ? 1 : 0);
-    });
-
-    for (final rule in rules) {
-      final dollar = String.fromCharCode(36);
-      final anchored = rule.path.endsWith(dollar);
-      final rawPattern = anchored
-          ? rule.path.substring(0, rule.path.length - 1)
-          : rule.path;
-      final pattern = RegExp.escape(rawPattern).replaceAll(r'\*', '.*');
-      final expression = RegExp('^' + pattern + (anchored ? dollar : ''));
-      if (expression.hasMatch(requestPath)) return rule.allow;
-    }
-    return true;
-  }
-
-  static bool robotsAllowsForTest(String robots, Uri page) =>
-      _robotsAllows(robots, page);
 
   static Future<Map<String, dynamic>> fetch(String input) async {
     final uri = validateTarget(input);
-    final provider = ProviderRegistry.identifyHost(uri.host);
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 8);
-
-    try {
-      final robotsUri =
-          uri.replace(path: '/robots.txt', query: null, fragment: null);
-      final robotsRequest = await client.getUrl(robotsUri);
-      robotsRequest.followRedirects = false;
-      robotsRequest.headers.set(HttpHeaders.userAgentHeader, userAgent);
-      final robotsResponse =
-          await robotsRequest.close().timeout(const Duration(seconds: 8));
-
-      if (robotsResponse.statusCode == 404) {
-        await robotsResponse.drain<void>();
-      } else if (robotsResponse.statusCode != 200) {
-        await robotsResponse.drain<void>();
-        throw const ProviderMetadataException(
-          'unauthorized',
-          'The provider robots policy could not be verified.',
-          403,
-        );
-      } else {
-        final robotsBytes = await _readBounded(
-          robotsResponse,
-          maxRobotsBytes,
-        );
-        final robots = utf8.decode(robotsBytes, allowMalformed: true);
-        if (!_robotsAllows(robots, uri)) {
-          throw const ProviderMetadataException(
-            'unauthorized',
-            'The provider robots policy does not permit this metadata request.',
-            403,
-          );
-        }
-      }
 
       final request = await client.getUrl(uri);
-      request.followRedirects = false;
-      request.headers.set(HttpHeaders.userAgentHeader, userAgent);
-      request.headers.set(HttpHeaders.acceptHeader, 'text/html');
-      final response =
-          await request.close().timeout(const Duration(seconds: 8));
-
-      if (response.isRedirect) {
-        await response.drain<void>();
-        throw const ProviderMetadataException(
-          'unsupported',
-          'Provider redirects are not followed by metadata lookup.',
-          400,
         );
       }
       if (response.statusCode != 200) {
