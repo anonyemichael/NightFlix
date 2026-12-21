@@ -28,10 +28,13 @@ void main() {
         'unknown.example',
       );
       expect(ProviderCatalogScraper.providerForHost('unknown.example'), 'external');
+      expect(
+        ProviderCatalogScraper.providerForHost('hianime123.me.attacker.example'),
+        'external',
+      );
       for (final value in [
         'https://user@hianime123.me/',
         'https://hianime123.me:444/',
-        'https://hianime123.me.attacker.example/',
       ]) {
         expect(
           () => ProviderCatalogScraper.validatePage(value),
