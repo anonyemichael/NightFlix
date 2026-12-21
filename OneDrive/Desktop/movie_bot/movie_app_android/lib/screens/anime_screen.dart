@@ -23,8 +23,10 @@ class AnimeScreen extends StatefulWidget {
 class _AnimeHero extends StatefulWidget {
   final List<Map<String, dynamic>> items;
   final ItemCallback onOpen;
+  final VoidCallback onSearch;
+  final VoidCallback onFilter;
 
-  const _AnimeHero({required this.items, required this.onOpen});
+  const _AnimeHero({required this.items, required this.onOpen, required this.onSearch, required this.onFilter});
 
   @override
   State<_AnimeHero> createState() => _AnimeHeroState();
@@ -154,8 +156,13 @@ class _AnimeHeroState extends State<_AnimeHero> {
                 ),
                 IconButton(
                   tooltip: 'Search anime',
-                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Use the search controls below the featured slider.'))),
-                  icon: const Icon(Icons.animation_rounded, color: Colors.white),
+                  onPressed: widget.onSearch,
+                  icon: const Icon(Icons.search_rounded, color: Colors.white),
+                ),
+                IconButton(
+                  tooltip: 'Filter anime',
+                  onPressed: widget.onFilter,
+                  icon: const Icon(Icons.tune_rounded, color: Colors.white),
                 ),
               ],
             ),
@@ -360,7 +367,7 @@ class _AnimeScreenState extends State<AnimeScreen> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         if (showHero)
-          SliverToBoxAdapter(child: _AnimeHero(items: _items.take(6).toList(), onOpen: widget.onOpen))
+          SliverToBoxAdapter(child: _AnimeHero(items: _items.take(6).toList(), onOpen: widget.onOpen, onSearch: _toggleSearch, onFilter: _openFormatSheet))
         else
           SliverToBoxAdapter(
             child: PageHeader(
