@@ -49,7 +49,25 @@ class ProviderMetadataService {
   }
 
   static bool _isLocalOrPrivateHost(String host) {
-    final value = host.toLowerCase().replaceFirst(RegExp(r'\\.
+    final value = host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+    if (value == 'localhost' || value.endsWith('.localhost') ||
+        value.endsWith('.local') || value.endsWith('.internal')) return true;
+    final address = InternetAddress.tryParse(value);
+    return address != null && _isPrivateAddress(address);
+  }
+
+  static Future<bool> _hostIsPublic(String host) async {
+    if (_isLocalOrPrivateHost(host)) return false;
+    final literal = InternetAddress.tryParse(host);
+    if (literal != null) return !_isPrivateAddress(literal);
+    try {
+      final addresses = await InternetAddress.lookup(host)
+          .timeout(const Duration(seconds: 4));
+      return addresses.isNotEmpty && addresses.every((a) => !_isPrivateAddress(a));
+    } catch (_) {
+      return false;
+    }
+  }
 
   static Uri validateTarget(String input) {
     final raw = input.trim();
