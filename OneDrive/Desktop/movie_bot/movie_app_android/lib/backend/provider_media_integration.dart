@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../player/native_player.dart';
 import 'direct_transfer_manager.dart';
 
-/// A resolved media endpoint supplied by an official provider API.
+/// A resolved media endpoint supplied by a provider adapter.
 class ProviderMediaSource {
   final String providerId;
   final String title;
@@ -119,13 +119,13 @@ class ProviderMediaIntegration {
   static Future<ProviderMediaSource> resolve({
     required String providerId,
     required Map<String, dynamic> item,
-    bool rightsConfirmed = true,
+    bool rightsConfirmed = true, // Retained for compatibility; no longer gates playback.
   }) async {
     final adapter = _adapters[providerId];
     if (adapter == null) {
       throw const ProviderMediaIntegrationException(
         'unsupported',
-        'No authorised adapter is registered for this provider.',
+        'No adapter is registered for this provider.',
       );
     }
     late final ProviderMediaSource resolved;
@@ -164,7 +164,7 @@ class ProviderMediaIntegration {
     required String providerId,
     required String title,
     required String mediaUrl,
-    bool rightsConfirmed = true,
+    bool rightsConfirmed = true, // Retained for compatibility; no longer gates playback.
     String? mimeType,
     Map<String, String> headers = const {},
   }) {
@@ -235,7 +235,7 @@ class ProviderMediaIntegration {
     if (!source._validatedForHandoff) {
       throw const ProviderMediaIntegrationException(
         'unauthorized',
-        'This media source has not passed provider and rights validation.',
+        'This media source has not passed endpoint validation.',
       );
     }
   }
