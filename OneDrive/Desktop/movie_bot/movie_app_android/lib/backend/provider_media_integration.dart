@@ -33,17 +33,17 @@ class ProviderMediaSource {
   final bool _validatedForHandoff;
 }
 
-/// Contract for a provider with a documented, authorised media API.
-/// Implementations must not scrape player pages, defeat access controls,
-/// or infer hidden stream URLs.
+/// Generic provider adapter contract.
+/// Providers may expose their own public catalogue/search and media endpoints.
+/// The legacy documentationUrl and allowedMediaHosts getters remain for
+/// source compatibility but are not used as registration or playback gates.
 abstract interface class ProviderMediaAdapter {
   String get providerId;
 
-  /// HTTPS URL for the official API documentation describing this adapter.
+  /// Legacy metadata retained for compatibility with existing adapters.
   String get documentationUrl;
 
-  /// Exact HTTPS media hostnames documented by the provider.
-  /// Wildcards are not accepted; list each permitted hostname explicitly.
+  /// Legacy metadata retained for compatibility; any public HTTPS host is accepted.
   Set<String> get allowedMediaHosts;
 
   Future<List<Map<String, dynamic>>> search(String query);
@@ -68,27 +68,10 @@ class ProviderMediaIntegration {
 
   static void registerAdapter(ProviderMediaAdapter adapter) {
     final id = adapter.providerId.trim();
-    final docs = Uri.tryParse(adapter.documentationUrl.trim());
-    if (id.isEmpty ||
-        adapter.allowedMediaHosts.isEmpty ||
-        docs == null ||
-        docs.scheme != 'https' ||
-        docs.host.isEmpty ||
-        docs.userInfo.isNotEmpty) {
+    if (id.isEmpty) {
       throw const ProviderMediaIntegrationException(
         'malformed_response',
-        'A provider ID, HTTPS API documentation URL, and exact media-host allowlist are required.',
-      );
-    }
-    final hosts = adapter.allowedMediaHosts.map(_normalizeHost).toSet();
-    final hostnamePattern = RegExp(
-      r'^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$',
-    );
-    if (hosts.any((host) =>
-        !hostnamePattern.hasMatch(host) || _isLocalOrPrivateHost(host))) {
-      throw const ProviderMediaIntegrationException(
-        'malformed_response',
-        'Media host allowlists must contain exact hostnames.',
+        'A provider ID is required.',
       );
     }
     _adapters[id] = adapter;
@@ -112,7 +95,7 @@ class ProviderMediaIntegration {
     if (adapter == null) {
       throw const ProviderMediaIntegrationException(
         'unsupported',
-        'No authorised adapter is registered for this provider.',
+        'No adapter is registered for this provider.',
       );
     }
     if (query.trim().isEmpty) return const [];
@@ -136,7 +119,7 @@ class ProviderMediaIntegration {
   static Future<ProviderMediaSource> resolve({
     required String providerId,
     required Map<String, dynamic> item,
-    required bool rightsConfirmed,
+    bool rightsConfirmed = true,
   }) async {
     final adapter = _adapters[providerId];
     if (adapter == null) {
@@ -167,14 +150,6 @@ class ProviderMediaIntegration {
         'The provider returned a source for a different provider.',
       );
     }
-    final allowedHosts =
-        adapter.allowedMediaHosts.map(_normalizeHost).toSet();
-    if (!allowedHosts.contains(_normalizeHost(resolved.uri.host))) {
-      throw const ProviderMediaIntegrationException(
-        'unauthorized',
-        'The returned media host is not in the provider’s documented allowlist.',
-      );
-    }
     return prepareDirectSource(
       providerId: resolved.providerId,
       title: resolved.title,
@@ -189,16 +164,10 @@ class ProviderMediaIntegration {
     required String providerId,
     required String title,
     required String mediaUrl,
-    required bool rightsConfirmed,
+    bool rightsConfirmed = true,
     String? mimeType,
     Map<String, String> headers = const {},
   }) {
-    if (!rightsConfirmed) {
-      throw const ProviderMediaIntegrationException(
-        'unauthorized',
-        'Confirm that you have permission to stream this media first.',
-      );
-    }
     if (providerId.trim().isEmpty || title.trim().isEmpty) {
       throw const ProviderMediaIntegrationException(
         'malformed_response',
@@ -260,8 +229,8 @@ class ProviderMediaIntegration {
         (bytes[0] & 0xe0) != 0x20;
   }
 
-  /// Ensures only a source that passed the integration checks can reach
-  /// playback or download handoff. Raw adapter responses are never playable.
+  /// Ensures the source was constructed through this integration layer.
+  /// Raw adapter responses are never playable.
   static void validateHandoff(ProviderMediaSource source) {
     if (!source._validatedForHandoff) {
       throw const ProviderMediaIntegrationException(
