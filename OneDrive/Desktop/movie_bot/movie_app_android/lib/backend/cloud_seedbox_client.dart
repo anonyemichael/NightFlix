@@ -30,11 +30,24 @@ class CloudSeedboxClient {
   Future<CloudSeedboxJob> cancelJob(String id) async =>
     CloudSeedboxJob.fromJson(_jobMap(await _invoke({'action': 'cancel', 'job_id': id})));
 
-  Future<String> getDownloadUrl(String id) async {
-    final data = await _invoke({'action': 'download', 'job_id': id});
-    final url = data['signed_url'];
-    if (url is! String || url.isEmpty) throw StateError('Download link is unavailable.');
-    return url;
+  Future<CloudSeedboxJob> updateProgress({
+    required String id,
+    required String status,
+    required int completedBytes,
+    required int totalBytes,
+    String? errorCode,
+    String? errorMessage,
+  }) async {
+    final data = await _invoke({
+      'action': 'progress',
+      'job_id': id,
+      'status': status,
+      'completed_bytes': completedBytes,
+      'total_bytes': totalBytes,
+      if (errorCode != null) 'error_code': errorCode,
+      if (errorMessage != null) 'error_message': errorMessage,
+    });
+    return CloudSeedboxJob.fromJson(_jobMap(data));
   }
 
   Future<Map<String, dynamic>> _invoke(Map<String, dynamic> body) async {
@@ -69,13 +82,13 @@ class CloudSeedboxJob {
   final String id, clientRequestId, title, status;
   final double progress;
   final int completedBytes, totalBytes;
-  final String? storagePath, errorCode, errorMessage;
+  final String? sourceHost, errorCode, errorMessage;
   const CloudSeedboxJob({required this.id, required this.clientRequestId, required this.title,
     required this.status, required this.progress, required this.completedBytes, required this.totalBytes,
-    this.storagePath, this.errorCode, this.errorMessage});
+    this.sourceHost, this.errorCode, this.errorMessage});
 
-  bool get isActive => const {'pending_dispatch','queued','preparing','running','cancel_requested'}.contains(status);
-  bool get isCompleted => status == 'completed' && storagePath != null;
+  bool get isActive => const {'queued','downloading','paused'}.contains(status);
+  bool get isCompleted => status == 'completed';
 
   factory CloudSeedboxJob.fromJson(Map<String, dynamic> j) {
     int asInt(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
@@ -88,7 +101,7 @@ class CloudSeedboxJob {
       progress: asDouble(j['progress']).clamp(0, 100).toDouble(),
       completedBytes: asInt(j['completed_bytes']),
       totalBytes: asInt(j['total_bytes']),
-      storagePath: j['storage_path']?.toString(),
+      sourceHost: j['source_host']?.toString(),
       errorCode: j['error_code']?.toString(),
       errorMessage: j['error_message']?.toString(),
     );
