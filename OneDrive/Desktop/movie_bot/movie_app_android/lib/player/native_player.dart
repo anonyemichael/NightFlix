@@ -84,8 +84,16 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     // its buffering-end event.
     _subs.add(_player.stream.playing.listen((playing) {
       if (_isDisposing || !playing) return;
+      // A native decoder may emit a warning just before the first frame flips
+      // the playing state. Playback becoming active is authoritative: remove
+      // any stale fatal overlay so it cannot cover a video that is working.
       _startupTimer?.cancel();
-      if (mounted && _buffering) setState(() => _buffering = false);
+      if (mounted && (_buffering || _error != null)) {
+        setState(() {
+          _buffering = false;
+          _error = null;
+        });
+      }
     }));
     _subs.add(_player.stream.error.listen((e) {
       if (_isDisposing) return;
