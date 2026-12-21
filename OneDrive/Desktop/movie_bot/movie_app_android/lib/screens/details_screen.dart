@@ -252,9 +252,17 @@ class _DetailsScreenState extends State<DetailsScreen> {
     final isSeries = str(m['type']) == 'series';
     final isAnime = _isAnime;
     final animeEpisodeCount = isAnime ? (int.tryParse(str(m['episodes'])) ?? 0).clamp(0, 500) : 0;
-    final animeHasEpisodes = isAnime && str(m['format']).toUpperCase() != 'MOVIE' && animeEpisodeCount > 0;
+    final animeSeasons = seasons.isNotEmpty
+        ? seasons
+        : <Map<String, dynamic>>[
+            {'season': 1, 'episodeCount': animeEpisodeCount, 'name': 'Season 1'},
+          ];
+    final animeHasEpisodes = isAnime && str(m['format']).toUpperCase() != 'MOVIE' &&
+        (animeEpisodeCount > 0 || animeSeasons.any((s) => (int.tryParse(str(s['episodeCount'])) ?? 0) > 0));
     final animeEpisodeItems = <Map<String, dynamic>>[
-      for (var n = 1; n <= animeEpisodeCount; n++) {'season': 1, 'episode': n, 'name': 'Episode $n'},
+      for (final animeSeason in animeSeasons)
+        for (var n = 1; n <= (int.tryParse(str(animeSeason['episodeCount'])) ?? 0).clamp(0, 500); n++)
+          {'season': animeSeason['season'] ?? 1, 'episode': n, 'name': 'Episode $n'},
     ];
     final description = str(m['description']).replaceAll(RegExp(r'<[^>]*>'), '').trim();
     final rating = ratingOf(m);
