@@ -804,32 +804,6 @@ class LocalBackend {
     }
   }
 
-  static String _fmt(int b) {
-    if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(2)} GB';
-    if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(1)} MB';
-    if (b >= 1 << 10) return '${(b / (1 << 10)).toStringAsFixed(0)} KB';
-    return '$b B';
-  }
-}
-).hasMatch(gid)) {
-      // A completed torrent is already stored on this device. Open its real
-      // file path so playback has no dependency on the torrent engine or
-      // network. Keep the local range-stream endpoint only while incomplete.
-      final state = await Sandbox.status(gid);
-      final localPath = state['path']?.toString() ?? '';
-      if (state['finished'] == true && localPath.isNotEmpty && await File(localPath).exists()) {
-        url = File(localPath).uri.toString();
-      } else {
-        url = '$origin/api/stream_file/@$gid';
-      }
-    } else if (name.isNotEmpty) {
-      url = '$origin/api/stream_file/${Uri.encodeComponent(name)}';
-    }
-    if (url == null) return {'status': 'error', 'message': 'Video not found'};
-    onPlayNative(url, name);
-    return {'status': 'success'};
-  }
-
   // ── streaming ──
   Future<Map<String, dynamic>> _prepareStream(Map<String, dynamic> p) async {
     final url = p['url'] as String?;
