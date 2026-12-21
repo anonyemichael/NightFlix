@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../backend/api.dart';
 import '../theme.dart';
@@ -27,6 +29,7 @@ class DownloadsScreen extends StatefulWidget {
 }
 
 class _DownloadsScreenState extends State<DownloadsScreen> {
+  static const _snapshotKey = 'nightflix_downloads_snapshot_v1';
   static const filters = ['all', 'active', 'done', 'failed'];
 
   Timer? _timer;
@@ -42,7 +45,31 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   @override
   void initState() {
     super.initState();
+    _restoreSnapshot();
     if (_shouldPoll) _startPolling();
+  }
+
+  Future<void> _restoreSnapshot() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_snapshotKey);
+      if (raw == null || raw.isEmpty) return;
+      final snapshot = jsonDecode(raw);
+      if (snapshot is! Map) return;
+      final cachedItems = asMaps(snapshot['downloads']);
+      final cachedStats = snapshot['stats'] is Map
+          ? Map<String, dynamic>.from(snapshot['stats'] as Map)
+          : <String, dynamic>{};
+      if (!mounted || _items.isNotEmpty) return;
+      setState(() {
+        _items = cachedItems;
+        _stats = cachedStats;
+        _loaded = true;
+        _offline = true;
+      });
+    } catch (_) {
+      // A damaged snapshot must not prevent the live downloads list loading.
+    }
   }
 
   @override
@@ -83,6 +110,15 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         _loaded = true;
         _offline = false;
       });
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_snapshotKey, jsonEncode({
+          'downloads': _items,
+          'stats': _stats,
+        }));
+      } catch (_) {
+        // The live download list remains usable if snapshot storage is full.
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
