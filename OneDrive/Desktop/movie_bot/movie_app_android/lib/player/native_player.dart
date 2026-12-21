@@ -534,7 +534,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.link, color: Colors.white70),
               title: const Text('Load subtitle from URL', style: TextStyle(color: Colors.white)),
-              subtitle: const Text('For a subtitle file you are authorised to use', style: TextStyle(color: Colors.white54, fontSize: 11)),
+              subtitle: const Text('Load an external subtitle file from a URL', style: TextStyle(color: Colors.white54, fontSize: 11)),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _loadExternalSubtitle();
