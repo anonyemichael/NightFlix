@@ -64,10 +64,19 @@ jobs:
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter test
 
-      - name: Build installable debug APK
+      - name: Build installable debug APK with TMDB
         if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
-        run: flutter build apk --debug
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$TMDB_API_KEY" ]]; then
+            echo "::error::GitHub Actions secret TMDB_API_KEY is missing."
+            exit 1
+          fi
+          flutter build apk --debug --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
 
       - name: Upload APK artifact
         if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
