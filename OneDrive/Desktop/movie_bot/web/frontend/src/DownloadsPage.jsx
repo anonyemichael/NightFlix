@@ -90,8 +90,14 @@ function DownloadSettings({ apiUrl, post, showToast, onChanged }) {
     setSaving(true);
     try {
       const res = await post('/settings/choose_folder');
-      if (res.status === 'success') await save({ downloadDir: res.path }, 'New downloads will be saved there');
-      else if (res.status === 'error') showToast?.(res.message);
+      if (res.status === 'success') {
+        if (s.platform === 'android') {
+          setS(prev => ({ ...prev, exportFolderConfigured: res.configured === true }));
+          showToast?.('Export folder saved. Downloads remain in NightFlix storage until exported.');
+        } else {
+          await save({ downloadDir: res.path }, 'New downloads will be saved there');
+        }
+      } else if (res.status === 'error') showToast?.(res.message);
     } finally {
       setSaving(false);
     }
@@ -103,12 +109,15 @@ function DownloadSettings({ apiUrl, post, showToast, onChanged }) {
       <div className="dl-settings__where">
         <Icon d={icons.folder} size={18} />
         <div className="dl-settings__path">
-          <span className="dl-settings__label">Saving to</span>
+          <span className="dl-settings__label">{s.platform === 'android' ? 'Downloads stored in' : 'Saving to'}</span>
           <span className="dl-settings__dir" title={s.downloadDir}>{s.downloadDir}</span>
         </div>
         {s.canChooseFolder !== false && (
-          <button className="dl-btn dl-btn--ghost" onClick={chooseFolder} disabled={saving}>Change folder</button>
+          <button className="dl-btn dl-btn--ghost" onClick={chooseFolder} disabled={saving}>
+            {s.platform === 'android' ? (s.exportFolderConfigured ? 'Change export folder' : 'Choose export folder') : 'Change folder'}
+          </button>
         )}
+        {s.platform === 'android' && <span className="dl-settings__label">{s.exportFolderConfigured ? 'Export folder ready' : 'No export folder selected'}</span>}
         {!isDefault && (
           <button className="dl-btn dl-btn--ghost" onClick={() => save({ downloadDir: s.defaultDir }, 'Back to your Downloads folder')} disabled={saving}>
             Use Downloads folder
@@ -175,7 +184,7 @@ function DownloadGroup({ folder, items, busyIds, rowProps, defaultOpen }) {
   );
 }
 
-function DownloadRow({ item, inGroup = false, busy, onPlay, onPause, onResume, onRetry, onDelete, onOpenPlayer, onOpenFolder }) {
+function DownloadRow({ item, inGroup = false, busy, isAndroid = false, onPlay, onPause, onResume, onRetry, onDelete, onOpenPlayer, onOpenFolder, onExport }) {
   const [confirming, setConfirming] = useState(false);
   const confirmTimer = useRef(null);
   useEffect(() => () => clearTimeout(confirmTimer.current), []);
@@ -271,6 +280,12 @@ function DownloadRow({ item, inGroup = false, busy, onPlay, onPause, onResume, o
             <Icon d={icons.external} />
           </button>
         )}
+        {isAndroid && status === 'complete' && item.file_path && (
+          <button className="dl-btn dl-btn--ghost" onClick={() => onExport(item)} disabled={busy}
+                  title="Copy this completed video to the selected Android folder">
+            <Icon d={icons.down} size={14} /><span>Export</span>
+          </button>
+        )}
         <button className="dl-btn dl-btn--icon" onClick={() => onOpenFolder(item)} title="Show in folder" aria-label="Show in folder">
           <Icon d={icons.folder} />
         </button>
@@ -286,6 +301,7 @@ function DownloadRow({ item, inGroup = false, busy, onPlay, onPause, onResume, o
 export default function DownloadsPage({ apiUrl, onPlay, showToast }) {
   const [items, setItems] = useState([]);
   const [stats, setStats] = useState(null);
+  const [isAndroid, setIsAndroid] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [offline, setOffline] = useState(false);
   const [filter, setFilter] = useState('all');
@@ -317,6 +333,7 @@ export default function DownloadsPage({ apiUrl, onPlay, showToast }) {
         const list = data.downloads || [];
         setItems(list);
         setStats(data.stats || null);
+        setIsAndroid(data.stats?.platform === 'android');
         setOffline(false);
         busy = list.some(d => d.status === 'downloading' || d.status === 'connecting');
       } catch (e) {
@@ -396,6 +413,10 @@ export default function DownloadsPage({ apiUrl, onPlay, showToast }) {
     if (res.status !== 'success') showToast?.(res.message || 'Could not open the file');
   });
   const handleOpenFolder = (item) => post('/downloads/open_folder', item ? { gid: item.gid } : {}).catch(() => {});
+  const handleExport = (item) => withBusy(item, async () => {
+    const res = await post('/export_file', { path: item.file_path, name: item.name });
+    showToast?.(res.status === 'success' ? `Exported "${prettyName(item.name)}"` : (res.message || 'Export failed'));
+  });
   const handlePlay = (item) => onPlay?.({ url: item.stream_url, title: prettyName(item.name), fileName: item.name });
 
   const bulk = async (path, msg) => {
@@ -426,7 +447,7 @@ export default function DownloadsPage({ apiUrl, onPlay, showToast }) {
 
   const rowProps = {
     onPlay: handlePlay, onPause: handlePause, onResume: handleResume, onRetry: handleRetry, onDelete: handleDelete,
-    onOpenPlayer: handleOpenPlayer, onOpenFolder: handleOpenFolder,
+    onOpenPlayer: handleOpenPlayer, onOpenFolder: handleOpenFolder, onExport: handleExport, isAndroid,
   };
   const renderList = (list) => (
     <ul className="dl-list">
