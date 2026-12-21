@@ -50,7 +50,95 @@ class LocalBackend {
         for (final entry in decoded.entries) {
           final localId = entry.key.toString();
           final cloudId = entry.value?.toString() ?? '';
-          if (RegExp(r'^hx_[0-9a-f]+
+          if (localId.startsWith('hx_') && localId.length > 3 && cloudId.length == 36) {
+            _cloudJobIds[localId] = cloudId;
+          }
+        }
+      }
+    } catch (_) {
+      // A damaged optional index must not stop local transfers.
+    }
+  }
+
+  Future<void> _persistCloudJobIds() {
+    _cloudJobIdsWrite = _cloudJobIdsWrite.then((_) async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_cloudJobIdsStorageKey, jsonEncode(_cloudJobIds));
+      } catch (_) {
+        // Cloud history persistence is best-effort.
+      }
+    });
+    return _cloudJobIdsWrite;
+  }
+
+  Future<void> _syncDirectTransfer(Map<String, dynamic> event) async {
+    final active = directTransfers.list().any((item) =>
+        const {'downloading', 'connecting', 'retrying'}.contains(item['status']));
+    try {
+      await const MethodChannel('nightflix/sandbox').invokeMethod(
+          active ? 'startDirectDownloadService' : 'stopDirectDownloadService');
+    } catch (_) {
+      // Local transfer state remains authoritative if service control fails.
+    }
+    if (!OmniSaveCloudConfig.isReady ||
+        Supabase.instance.client.auth.currentUser == null) return;
+    final localId = event['localId']?.toString() ?? '';
+    if (localId.isEmpty || _cloudSyncRejected.contains(localId) ||
+        !_cloudSyncInFlight.add(localId)) return;
+    try {
+      final client = CloudSeedboxClient(Supabase.instance.client);
+      var cloudId = _cloudJobIds[localId];
+      final rawStatus = event['status']?.toString() ?? 'queued';
+      final status = switch (rawStatus) {
+        'complete' => 'completed',
+        'error' => 'failed',
+        'paused' => 'paused',
+        'cancelled' => 'cancelled',
+        'downloading' || 'connecting' || 'retrying' => 'downloading',
+        _ => 'queued',
+      };
+      if (cloudId == null && status != 'cancelled') {
+        final sourceUrl = event['sourceUrl']?.toString() ?? '';
+        if (sourceUrl.isEmpty) return;
+        final created = await client.createJob(
+          sourceUrl: sourceUrl,
+          title: event['title']?.toString() ?? 'NightFlix download',
+        );
+        cloudId = created.id;
+        _cloudJobIds[localId] = cloudId;
+        await _persistCloudJobIds();
+      }
+      if (cloudId == null) return;
+      if (status == 'cancelled') {
+        await client.cancelJob(cloudId);
+        _cloudJobIds.remove(localId);
+        await _persistCloudJobIds();
+        return;
+      }
+      if (status == 'queued') return;
+      await client.updateProgress(
+        id: cloudId,
+        status: status,
+        completedBytes: (event['completedBytes'] as num?)?.toInt() ?? 0,
+        totalBytes: (event['totalBytes'] as num?)?.toInt() ?? 0,
+        errorCode: status == 'failed' ? 'device_transfer_failed' : null,
+        errorMessage: status == 'failed' ? event['error']?.toString() : null,
+      );
+      if (status == 'completed' || status == 'failed') {
+        _cloudJobIds.remove(localId);
+        await _persistCloudJobIds();
+      }
+    } on CloudSeedboxException catch (error) {
+      if (error.statusCode == 400 || error.statusCode == 403 || error.statusCode == 422) {
+        _cloudSyncRejected.add(localId);
+      }
+    } catch (_) {
+      // Cloud sync never interrupts a device download.
+    } finally {
+      _cloudSyncInFlight.remove(localId);
+    }
+  }
 
   Future<void> start() async {
     await _restoreCloudJobIds();
