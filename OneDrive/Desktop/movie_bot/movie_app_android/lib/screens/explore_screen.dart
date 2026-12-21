@@ -312,7 +312,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     try {
       setState(() => _loading = true);
       final response = await widget.request(
-        '/provider/catalogue?url=\${Uri.encodeQueryComponent(url)}',
+        '/provider/catalogue?url=${Uri.encodeQueryComponent(url)}',
       );
       final items = asMaps(response['items']);
       if (!mounted) return;
@@ -344,7 +344,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                   child: Text(
-                    '\${items.length} public catalogue entries',
+                    '${items.length} public catalogue entries',
                     style: const TextStyle(color: muted, fontSize: 12),
                   ),
                 ),
