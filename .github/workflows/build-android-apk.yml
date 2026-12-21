@@ -1,6 +1,5 @@
 name: Build NightFlix Android APK
-# Rebuild marker: offline playback and downloads snapshot merged.
-# Rebuild marker: repaired torrent player routing for release APK.
+# Rebuild marker: permanent test signing and monotonically increasing Android versionCode.
 
 on:
   workflow_dispatch:
@@ -70,12 +69,35 @@ jobs:
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         run: flutter test
 
+      - name: Configure permanent NightFlix test signing
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NIGHTFLIX_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.NIGHTFLIX_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NIGHTFLIX_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NIGHTFLIX_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Permanent signing secrets are missing. Add NIGHTFLIX_KEYSTORE_BASE64, NIGHTFLIX_STORE_PASSWORD, NIGHTFLIX_KEY_ALIAS and NIGHTFLIX_KEY_PASSWORD in GitHub Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/nightflix-release.jks
+          cat > android/key.properties <<EOF
+          storeFile=nightflix-release.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
       - name: Build installable release-mode APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         working-directory: OneDrive/Desktop/movie_bot/movie_app_android
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: flutter build apk --release --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
+        run: flutter build apk --release --build-number="${{ github.run_number }}" --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
 
       - name: Upload APK artifact
         if: github.event_name == 'workflow_dispatch'
@@ -112,13 +134,13 @@ jobs:
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" \
               --title "NightFlix — Latest Android APK" \
-              --notes "Latest automatically built NightFlix Android release-mode APK. This release asset is replaced whenever the Android build workflow succeeds." \
+              --notes "Latest automatically built NightFlix Android test APK. Install over the previous build after the one-time signing-key migration. Future builds use the same permanent test key." \
               --prerelease
           fi
 
           gh release edit "$RELEASE_TAG" \
             --title "NightFlix — Latest Android APK" \
-            --notes "Latest automatically built NightFlix Android release-mode APK. This release asset is replaced whenever the Android build workflow succeeds."
+            --notes "Latest automatically built NightFlix Android test APK. Install over the previous build after the one-time signing-key migration. Future builds use the same permanent test key."
           gh release upload "$RELEASE_TAG" NightFlix.apk --clobber
 
 # Rebuild after restoring server class structure.
