@@ -4,7 +4,7 @@ import '../backend/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/title_media_actions.dart';
-import 'package:webview_flutter/webview_flutter.dart';
+import '../widgets/trailer_preview.dart';
 
 class DetailsScreen extends StatefulWidget {
   final Map<String, dynamic> item;
@@ -111,114 +111,6 @@ class _DetailsScreenState extends State<DetailsScreen> {
     }
   }
 
-  String? get _trailerId {
-    final raw = _m['trailer'];
-    if (raw is Map) {
-      final site = str(raw['site']).toLowerCase();
-      if (site.isNotEmpty && site != 'youtube') return null;
-      final value = str(raw['id'] ?? raw['key'] ?? raw['source']).trim();
-      if (value.isEmpty) return null;
-      return _youtubeId(value);
-    }
-    final value = str(raw).trim();
-    if (value.isEmpty) return null;
-    return _youtubeId(value);
-  }
-
-  String? _youtubeId(String value) {
-    final uri = Uri.tryParse(value);
-    if (uri != null && uri.hasAuthority) {
-      if (uri.host.contains('youtu.be')) return uri.pathSegments.isEmpty ? null : uri.pathSegments.first;
-      if (uri.host.contains('youtube.com')) {
-        final v = uri.queryParameters['v'];
-        if (v != null && v.isNotEmpty) return v;
-        final index = uri.pathSegments.indexOf('embed');
-        if (index >= 0 && index + 1 < uri.pathSegments.length) return uri.pathSegments[index + 1];
-      }
-      return null;
-    }
-    return RegExp(r'^[A-Za-z0-9_-]{6,}$').hasMatch(value) ? value : null;
-  }
-
-
-  Future<void> _playTrailer() async {
-    final id = _trailerId;
-    if (id == null) return;
-    final controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFF08090D))
-      ..loadRequest(Uri.parse('https://www.youtube-nocookie.com/embed/$id?autoplay=1&rel=0'));
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: const Color(0xFF13161E),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              const Expanded(child: Text('OFFICIAL TRAILER', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1))),
-              IconButton(
-                tooltip: 'Close trailer',
-                onPressed: () => Navigator.pop(dialogContext),
-                icon: const Icon(Icons.close_rounded, color: Colors.white70),
-              ),
-            ]),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: AspectRatio(aspectRatio: 16 / 9, child: WebViewWidget(controller: controller)),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  Widget _trailerCard() {
-    final id = _trailerId;
-    if (id == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 18),
-      child: Material(
-        color: const Color(0xFF171A23),
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: _playTrailer,
-          child: Row(children: [
-            SizedBox(
-              width: 132,
-              height: 76,
-              child: Stack(fit: StackFit.expand, children: [
-                Image.network(
-                  'https://img.youtube.com/vi/$id/hqdefault.jpg',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF242838)),
-                ),
-                const Center(child: Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 42)),
-              ]),
-            ),
-            const SizedBox(width: 14),
-            const Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text('Watch trailer', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
-                SizedBox(height: 4),
-                Text('Preview before watching', style: TextStyle(color: Color(0xFFAAAFC0), fontSize: 12)),
-              ]),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(right: 14),
-              child: Icon(Icons.play_arrow_rounded, color: Color(0xFF9B7BFF), size: 28),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-
   Future<void> _loadSeason(int season) async {
     final id = int.tryParse(str(_meta?['tmdbId'] ?? widget.item['tmdbId']));
     if (id == null || _tmdbEpisodes.containsKey(season)) return;
@@ -235,7 +127,6 @@ class _DetailsScreenState extends State<DetailsScreen> {
       if (mounted) setState(() => _loadingEpisodes = false);
     }
   }
-
 
   String _episodeTitle(Map episode) {
     final show = str(_m['name']).isEmpty ? 'Episode' : str(_m['name']);
@@ -434,8 +325,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(spacing: 8, runSpacing: 8, children: facts),
-              _trailerCard(),
-              _trailerCard(),
+              TrailerPreview(trailer: m['trailer']),
               const SizedBox(height: 18),
               if ((!isSeries || seasonNumbers.isEmpty) && !animeHasEpisodes) ...[
                 TitleMediaActions(title: title, imdbId: _imdbId, animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),

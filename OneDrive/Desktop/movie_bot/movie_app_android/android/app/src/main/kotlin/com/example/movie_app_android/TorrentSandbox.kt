@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.os.Environment
 import android.util.Log
 import org.json.JSONArray
@@ -329,10 +330,75 @@ object TorrentSandbox {
         applyNetworkGuard()
     }
 
+    fun setExportTreeUri(uri: String) {
+        val parsed = Uri.parse(uri)
+        require(parsed.scheme == "content") { "A valid Android folder must be selected" }
+        val old = prefs.getString("exportTreeUri", null)?.let(Uri::parse)
+        if (old != null && old != parsed) {
+            runCatching {
+                appContext.contentResolver.releasePersistableUriPermission(
+                    old, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+        }
+        prefs.edit().putString("exportTreeUri", uri).apply()
+    }
+
+    private fun exportTreeUri(): Uri? {
+        val uri = prefs.getString("exportTreeUri", null)?.let(Uri::parse) ?: return null
+        val stillGranted = appContext.contentResolver.persistedUriPermissions.any {
+            it.uri == uri && it.isWritePermission
+        }
+        return uri.takeIf { stillGranted }
+    }
+
+    fun exportFile(sourcePath: String, displayName: String): Map<String, Any?> {
+        val root = downloadDir.canonicalFile
+        val source = File(sourcePath).canonicalFile
+        require(source.isFile && source.path.startsWith(root.path + File.separator)) {
+            "Only completed files inside the NightFlix download folder can be exported"
+        }
+        require(source.length() > 0 && VIDEO.containsMatchIn(source.name)) {
+            "The selected item is not a completed video file"
+        }
+        val tree = exportTreeUri()
+            ?: throw IllegalStateException("Choose an export folder in Settings first")
+        val requestedName = safeDownloadFileName(displayName.ifBlank { source.name })
+        val safeName = if (VIDEO.containsMatchIn(requestedName)) requestedName else "$requestedName.${source.extension.lowercase()}"
+        val ext = safeName.substringAfterLast('.', "").lowercase()
+        val mime = when (ext) {
+            "mkv" -> "video/x-matroska"
+            "mp4", "m4v" -> "video/mp4"
+            "webm" -> "video/webm"
+            "avi" -> "video/x-msvideo"
+            "mov" -> "video/quicktime"
+            "ts" -> "video/mp2t"
+            else -> "application/octet-stream"
+        }
+        val resolver = appContext.contentResolver
+        val rootDocument = DocumentsContract.buildDocumentUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree)
+        )
+        val destination = DocumentsContract.createDocument(resolver, rootDocument, mime, safeName)
+            ?: throw IllegalStateException("Android could not create the exported file")
+        try {
+            resolver.openOutputStream(destination, "w")?.use { output ->
+                source.inputStream().buffered().use { input -> output.buffered().use { input.copyTo(it) } }
+            } ?: throw IllegalStateException("Android could not open the destination file")
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, destination) }
+            throw e
+        }
+        return mapOf("status" to "success", "name" to safeName, "bytes" to source.length())
+    }
+
     fun settings(): Map<String, Any?> = mapOf(
+        "platform" to "android",
         "downloadDir" to downloadDir.absolutePath, "defaultDir" to downloadDir.absolutePath,
         "maxConcurrent" to maxConcurrent, "speedLimitKBps" to speedLimitKBps,
-        "wifiOnly" to wifiOnly, "onMetered" to onMetered, "canChooseFolder" to false,
+        "wifiOnly" to wifiOnly, "onMetered" to onMetered, "canChooseFolder" to true,
+        "exportFolderConfigured" to (exportTreeUri() != null),
         "streamCacheDir" to streamDir.absolutePath,
     )
 
@@ -399,13 +465,38 @@ object TorrentSandbox {
     }
 
     // ── Direct (HTTP) downloads go through Android's DownloadManager ──
+    private fun safeDownloadFileName(input: String): String {
+        val cleaned = input
+            .replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trim('.')
+        require(cleaned.isNotBlank() && cleaned != "." && cleaned != "..") { "A valid download filename is required" }
+        return cleaned.take(180)
+    }
+
     fun httpDownload(url: String, fileName: String, headers: Map<String, String>): Long {
+        val uri = Uri.parse(url)
+        require(uri.scheme.equals("https", true) || uri.scheme.equals("http", true)) {
+            "Only HTTP and HTTPS download URLs are supported"
+        }
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null) { "The download URL is invalid" }
+        require(!uri.host.equals("localhost", true) && uri.host != "127.0.0.1" && uri.host != "::1") {
+            "Local device URLs cannot be downloaded"
+        }
+        val safeName = safeDownloadFileName(fileName)
+        headers.forEach { (key, value) ->
+            require(key.matches(Regex("[!#$%&'*+.^_\u0060|~0-9A-Za-z-]{1,80}"))) { "Invalid download header" }
+            require(value.length <= 4096 && !value.contains('\r') && !value.contains('\n')) {
+                "Invalid download header value"
+            }
+        }
         val dm = appContext.getSystemService(DownloadManager::class.java)
-        val req = DownloadManager.Request(Uri.parse(url))
-            .setTitle(fileName)
+        val req = DownloadManager.Request(uri)
+            .setTitle(safeName)
             .setDescription("NightFlix")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NightFlix/$fileName")
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NightFlix/$safeName")
             .setAllowedOverMetered(!wifiOnly)
         headers.forEach { (k, v) -> req.addRequestHeader(k, v) }
         val id = dm.enqueue(req)

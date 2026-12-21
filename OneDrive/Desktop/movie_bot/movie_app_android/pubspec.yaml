@@ -37,16 +37,21 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  http: ^1.3.0
   # Native player: libmpv + ffmpeg, plays Dolby/DTS audio the WebView can't
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
   shared_preferences: ^2.5.3
+  # Supabase client is isolated behind OmniSaveCloudSync; credentials are supplied at runtime.
+  supabase_flutter: ^2.18.5
   webview_flutter: ^4.10.0
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  test: ^1.24.0
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

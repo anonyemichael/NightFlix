@@ -1,0 +1,110 @@
+name: NightFlix OmniSave Quality Checks
+
+on:
+  push:
+    branches:
+      - implementation/phase-0-audit-phase-1-omnisave
+    paths:
+      - 'OneDrive/Desktop/movie_bot/movie_app_android/**'
+      - 'OneDrive/Desktop/movie_bot/movie_download_engine/**'
+      - 'OneDrive/Desktop/movie_bot/web/backend/**'
+      - 'OneDrive/Desktop/movie_bot/web/frontend/src/App.jsx'
+      - 'OneDrive/Desktop/movie_bot/web/frontend/src/OmniSavePage.jsx'
+      - '.github/workflows/omnisave-quality.yml'
+
+concurrency:
+  group: nightflix-quality-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Python backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install backend test dependencies
+        run: python -m pip install --upgrade fastapi
+      - name: Run backend tests
+        env:
+          PYTHONPATH: OneDrive/Desktop/movie_bot/web/backend
+        run: python -m unittest discover -s OneDrive/Desktop/movie_bot/web/backend/tests -p 'test_*.py' -v
+
+  android-static-checks:
+    name: Android static analysis and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Set up Java for native Android compilation
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Flutter dependencies
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        run: flutter pub get
+      - name: Restore Gradle wrapper and Android local properties
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        shell: bash
+        run: |
+          temp_dir="$(mktemp -d)"
+          flutter create --platforms=android --project-name wrapper_seed "$temp_dir/wrapper_seed"
+          cp "$temp_dir/wrapper_seed/android/gradlew" android/gradlew
+          cp "$temp_dir/wrapper_seed/android/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/gradle-wrapper.jar
+          chmod +x android/gradlew
+          printf 'flutter.sdk=%s\n' "$FLUTTER_ROOT" > android/local.properties
+          printf 'sdk.dir=%s\n' "$ANDROID_SDK_ROOT" >> android/local.properties
+          rm -rf "$temp_dir"
+      - name: Analyze Android code
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        run: flutter analyze --no-fatal-infos
+      - name: Run Flutter unit tests
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        run: flutter test
+      - name: Set up Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
+      - name: Compile native Android Kotlin sources (no APK)
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android/android
+        run: ./gradlew :app:compileDebugKotlin
+
+  download-engine-tests:
+    name: Download engine tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install engine dependencies
+        working-directory: OneDrive/Desktop/movie_bot/movie_download_engine
+        run: flutter pub get
+      - name: Run engine tests
+        working-directory: OneDrive/Desktop/movie_bot/movie_download_engine
+        run: flutter test
+
+  desktop-frontend-build:
+    name: Desktop frontend build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: OneDrive/Desktop/movie_bot/web/frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: OneDrive/Desktop/movie_bot/web/frontend
+        run: npm ci --legacy-peer-deps
+      - name: Build desktop frontend
+        working-directory: OneDrive/Desktop/movie_bot/web/frontend
+        run: npm run build

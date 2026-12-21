@@ -3,8 +3,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'cloud_seedbox_client.dart';
+import 'omnisave_cloud_config.dart';
 import 'direct_transfer_manager.dart';
+import 'provider_catalog_scraper.dart';
+import 'provider_metadata.dart';
 import 'sandbox.dart';
 import 'sources.dart';
 
@@ -19,16 +26,127 @@ class LocalBackend {
   static const origin = 'http://127.0.0.1:$port';
 
   final Sources sources = Sources();
-  final DirectTransferManager directTransfers = DirectTransferManager();
+  late final DirectTransferManager directTransfers;
   final PlayCallback onPlayNative;
+  final Map<String, String> _cloudJobIds = {};
+  static const _cloudJobIdsStorageKey = 'nightflix_cloud_job_ids_v1';
+  Future<void> _cloudJobIdsWrite = Future<void>.value();
+  final Set<String> _cloudSyncInFlight = {};
+  final Set<String> _cloudSyncRejected = {};
   HttpServer? _server;
   Timer? _janitor;
   final Map<String, DateTime> _streamLastUsed = {}; // torrent streams being watched
   final Map<String, DateTime> _streamStartedAt = {}; // first request for startup timeout
 
-  LocalBackend({required this.onPlayNative});
+  LocalBackend({required this.onPlayNative}) {
+    directTransfers = DirectTransferManager(onTaskChanged: _syncDirectTransfer);
+  }
+
+  Future<void> _restoreCloudJobIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_cloudJobIdsStorageKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        for (final entry in decoded.entries) {
+          final localId = entry.key.toString();
+          final cloudId = entry.value?.toString() ?? '';
+          if (localId.startsWith('hx_') && localId.length > 3 && cloudId.length == 36) {
+            _cloudJobIds[localId] = cloudId;
+          }
+        }
+      }
+    } catch (_) {
+      // A damaged optional index must not stop local transfers.
+    }
+  }
+
+  Future<void> _persistCloudJobIds() {
+    _cloudJobIdsWrite = _cloudJobIdsWrite.then((_) async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_cloudJobIdsStorageKey, jsonEncode(_cloudJobIds));
+      } catch (_) {
+        // Cloud history persistence is best-effort.
+      }
+    });
+    return _cloudJobIdsWrite;
+  }
+
+  Future<void> _syncDirectTransfer(Map<String, dynamic> event) async {
+    final active = directTransfers.list().any((item) =>
+        const {'downloading', 'connecting', 'retrying'}.contains(item['status']));
+    try {
+      await const MethodChannel('nightflix/sandbox').invokeMethod(
+          active ? 'startDirectDownloadService' : 'stopDirectDownloadService');
+    } catch (_) {
+      // Local transfer state remains authoritative if service control fails.
+    }
+    if (!OmniSaveCloudConfig.isReady ||
+        Supabase.instance.client.auth.currentUser == null) return;
+    final localId = event['localId']?.toString() ?? '';
+    if (localId.isEmpty || _cloudSyncRejected.contains(localId) ||
+        !_cloudSyncInFlight.add(localId)) return;
+    try {
+      final client = CloudSeedboxClient(Supabase.instance.client);
+      var cloudId = _cloudJobIds[localId];
+      final rawStatus = event['status']?.toString() ?? 'queued';
+      final status = switch (rawStatus) {
+        'complete' => 'completed',
+        'error' => 'failed',
+        'paused' => 'paused',
+        'cancelled' => 'cancelled',
+        'downloading' || 'connecting' || 'retrying' => 'downloading',
+        _ => 'queued',
+      };
+      if (cloudId == null && status != 'cancelled') {
+        final sourceUrl = event['sourceUrl']?.toString() ?? '';
+        if (sourceUrl.isEmpty) return;
+        final created = await client.createJob(
+          sourceUrl: sourceUrl,
+          title: event['title']?.toString() ?? 'NightFlix download',
+        );
+        cloudId = created.id;
+        _cloudJobIds[localId] = cloudId;
+        await _persistCloudJobIds();
+      }
+      if (cloudId == null) return;
+      if (status == 'cancelled') {
+        await client.cancelJob(cloudId);
+        _cloudJobIds.remove(localId);
+        await _persistCloudJobIds();
+        return;
+      }
+      if (status == 'queued') return;
+      await client.updateProgress(
+        id: cloudId,
+        status: status,
+        completedBytes: (event['completedBytes'] as num?)?.toInt() ?? 0,
+        totalBytes: (event['totalBytes'] as num?)?.toInt() ?? 0,
+        errorCode: status == 'failed' ? 'device_transfer_failed' : null,
+        errorMessage: status == 'failed' ? event['error']?.toString() : null,
+      );
+      if (status == 'completed' || status == 'failed') {
+        _cloudJobIds.remove(localId);
+        await _persistCloudJobIds();
+      }
+    } on CloudSeedboxException catch (error) {
+      if (error.statusCode == 400 || error.statusCode == 403 || error.statusCode == 422) {
+        _cloudSyncRejected.add(localId);
+      }
+    } catch (_) {
+      // Cloud sync never interrupts a device download.
+    } finally {
+      _cloudSyncInFlight.remove(localId);
+    }
+  }
+
 
   Future<void> start() async {
+    await _restoreCloudJobIds();
+    final settings = await Sandbox.settings();
+    await directTransfers.restore(downloadDirectory: '${settings['downloadDir']}');
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port, shared: true);
     _server!.listen((req) => _handle(req).catchError((Object e) => _safeError(req, e)));
     // Streams nobody has read from in 10 minutes are dropped from the sandbox
@@ -137,6 +255,31 @@ class LocalBackend {
     }
 
     switch ('${req.method} $path') {
+      case 'GET /api/provider/catalogue':
+        final url = p['url']?.toString() ?? '';
+        if (url.isEmpty) {
+          return _json(req, {'status': 'error', 'message': 'A provider page URL is required.'}, status: 400);
+        }
+        try {
+          final limit = int.tryParse('${p['limit']}') ?? 40;
+          return await _json(req, await ProviderCatalogScraper.scrape(url, limit: limit));
+        } on HttpException catch (e) {
+          return await _json(req, {'status': 'error', 'message': e.message}, status: 400);
+        } catch (_) {
+          return await _json(req, {'status': 'error', 'message': 'Provider catalogue is temporarily unavailable.'}, status: 502);
+        }
+      case 'GET /api/provider/metadata':
+        final url = p['url']?.toString() ?? '';
+        if (url.isEmpty) {
+          return _json(req, {'status': 'error', 'message': 'A provider page URL is required.'}, status: 400);
+        }
+        try {
+          return await _json(req, await ProviderMetadataService.fetch(url));
+        } on ProviderMetadataException catch (e) {
+          return await _json(req, {'status': 'error', 'code': e.code, 'message': e.message}, status: e.statusCode);
+        } catch (_) {
+          return await _json(req, {'status': 'error', 'message': 'Provider metadata is temporarily unavailable.'}, status: 502);
+        }
       case 'GET /api/catalog':
         final kind = p['kind'] == 'series' ? 'series' : 'movie';
         final skip = int.tryParse('${p['skip']}') ?? 0;
@@ -161,7 +304,7 @@ class LocalBackend {
           status: p['status']?.toString(),
         ));
       case 'GET /api/health':
-        return _json(req, {'status': 'ok', 'platform': 'android', 'tmdbConfigured': sources.tmdbConfigured});
+        return _json(req, {'status': 'ok', 'platform': 'android', 'tmdbConfigured': await sources.refreshTmdbStatus()});
       case 'GET /api/searchMovie':
         return _json(req, await _searchMovie(p));
       case 'GET /api/searchAnime':
@@ -208,7 +351,13 @@ class LocalBackend {
         );
         return _json(req, {'status': 'success', ...s});
       case 'POST /api/settings/choose_folder':
-        return _json(req, {'status': 'error', 'message': 'On Android, downloads are saved to Download/NightFlix.'});
+        final folder = await Sandbox.chooseExportFolder();
+        return _json(req, folder);
+      case 'POST /api/export_file':
+        final path = p['path']?.toString() ?? '';
+        final name = p['name']?.toString() ?? '';
+        if (path.isEmpty) return _json(req, {'status': 'error', 'message': 'A completed download path is required.'}, status: 400);
+        return _json(req, await Sandbox.exportFile(path, name));
       case 'POST /api/cancel_stream':
         return _json(req, await _cancelStream('${p['streamId'] ?? ''}'));
       case 'POST /api/prepare_stream':
@@ -365,6 +514,7 @@ class LocalBackend {
       'downloads': items,
       'stats': {
         'downloadSpeed': speed,
+        'platform': 'android',
         'active': items.where((d) => d['status'] == 'downloading' || d['status'] == 'connecting').length,
         'engineOnline': true,
         'downloadDir': root,
