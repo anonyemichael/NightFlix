@@ -9,8 +9,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing key (android/key.properties + app/nightflix-release.jks, both
-// gitignored). Every update must be signed with the same key, so back them up.
+// Permanent NightFlix signing key is supplied by CI through android/key.properties.
+// Keep the keystore and properties file private and backed up.
 val keystoreProperties = Properties().apply {
     val f = rootProject.file("key.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -48,7 +48,8 @@ extensions.configure<ApplicationExtension>("android") {
 
     buildTypes {
         release {
-            // Falls back to the debug key on machines without key.properties
+            // Local builds may use the debug key until a developer configures
+            // the permanent signing properties. CI release builds require them.
             signingConfig = if (keystoreProperties.containsKey("storeFile"))
                 signingConfigs.getByName("release") else signingConfigs.getByName("debug")
             // libtorrent4j's JNI callbacks break if R8 renames them
