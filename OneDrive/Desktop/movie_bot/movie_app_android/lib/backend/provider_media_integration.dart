@@ -43,7 +43,7 @@ abstract interface class ProviderMediaAdapter {
   /// Legacy metadata retained for compatibility with existing adapters.
   String get documentationUrl;
 
-  /// Legacy metadata retained for compatibility; any public HTTPS host is accepted.
+  /// Legacy metadata retained for compatibility; public hosts are accepted.
   Set<String> get allowedMediaHosts;
 
   Future<List<Map<String, dynamic>>> search(String query);
@@ -178,14 +178,16 @@ class ProviderMediaIntegration {
     final uri = Uri.tryParse(mediaUrl.trim());
     if (uri == null ||
         !uri.isAbsolute ||
-        uri.scheme.toLowerCase() != 'https' ||
+        !{'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
-        (uri.hasPort && uri.port != 443) ||
+        (uri.hasPort &&
+            ((uri.scheme.toLowerCase() == 'https' && uri.port != 443) ||
+                (uri.scheme.toLowerCase() == 'http' && uri.port != 80))) ||
         _isLocalOrPrivateHost(uri.host)) {
       throw const ProviderMediaIntegrationException(
         'unsupported',
-        'Use a public, credential-free HTTPS media endpoint.',
+        'Use a public, credential-free HTTP or HTTPS media endpoint.',
       );
     }
 
