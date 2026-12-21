@@ -138,7 +138,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: const TextStyle(color: muted, fontSize: 13, height: 1.4)),
             const SizedBox(height: 10),
             _statusRow('Supabase sync', _cloudConfigured ? 'Connected' : 'Setup pending', _cloudConfigured),
-            const Text('Supabase stores account-owned download history and synchronises device progress. Actual transfers run on the user's Android device; no Render worker or cloud media storage is required.',
+            const Text("Supabase stores account-owned download history and synchronises device progress. Actual transfers run on the user's Android device; no Render worker or cloud media storage is required.",
               style: TextStyle(color: muted, fontSize: 12, height: 1.4)),
           ]),
           _card('Downloads', Icons.download_rounded, [
