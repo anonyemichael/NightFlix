@@ -39,7 +39,7 @@ class HttpHiAnimeApi implements HiAnimeApi {
   HttpHiAnimeApi({
     required this.searchEndpoint,
     required this.resolveEndpoint,
-    required Set<String> allowedMediaHosts,
+    Set<String> allowedMediaHosts = const {},
     this.client,
     this.timeout = const Duration(seconds: 15),
     this.searchQueryParameter = 'query',
@@ -56,10 +56,6 @@ class HttpHiAnimeApi implements HiAnimeApi {
         ) {
     _validateHttpsEndpoint(searchEndpoint, 'search');
     _validateHttpsEndpoint(resolveEndpoint, 'resolve');
-    if (this.allowedMediaHosts.isEmpty ||
-        this.allowedMediaHosts.any((host) => host.isEmpty || host.contains('*'))) {
-      throw ArgumentError('Provide exact documented media hostnames.');
-    }
     if (timeout <= Duration.zero) {
       throw ArgumentError.value(timeout, 'timeout', 'Must be positive.');
     }
@@ -168,13 +164,6 @@ class HttpHiAnimeApi implements HiAnimeApi {
     );
 
     final payload = _decodeObject(response.body, 'resolve');
-    if (payload[authorizedField] != true) {
-      throw const ProviderMediaIntegrationException(
-        'unauthorized',
-        'HiAnime did not explicitly authorize this media source.',
-      );
-    }
-
     final rawUrl = payload[sourceUrlField] ??
         payload['sourceUrl'] ??
         payload['mediaUrl'];
@@ -190,13 +179,15 @@ class HttpHiAnimeApi implements HiAnimeApi {
 
     final uri = Uri.tryParse(rawUrl.trim());
     if (uri == null ||
-        uri.scheme != 'https' ||
+        !{'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
-        !allowedMediaHosts.contains(uri.host.toLowerCase())) {
+        (uri.hasPort &&
+            ((uri.scheme == 'https' && uri.port != 443) ||
+                (uri.scheme == 'http' && uri.port != 80)))) {
       throw const ProviderMediaIntegrationException(
         'unauthorized',
-        'The resolved source is not on the documented HTTPS host allowlist.',
+        'The resolved source must be a public HTTP or HTTPS URL.',
       );
     }
 
@@ -276,7 +267,7 @@ class HiAnimeAdapter implements ProviderMediaAdapter {
   HiAnimeAdapter({
     required this.api,
     required this.documentationUrl,
-    required Set<String> allowedMediaHosts,
+    Set<String> allowedMediaHosts = const {},
   }) : allowedMediaHosts = Set.unmodifiable(
           allowedMediaHosts.map((host) => host.trim().toLowerCase()),
         );
@@ -342,13 +333,15 @@ class HiAnimeAdapter implements ProviderMediaAdapter {
 
       final host = resolved.uri.host.toLowerCase();
       if (resolved.title.trim().isEmpty ||
-          resolved.uri.scheme != 'https' ||
+          !{'http', 'https'}.contains(resolved.uri.scheme.toLowerCase()) ||
           host.isEmpty ||
           resolved.uri.userInfo.isNotEmpty ||
-          !allowedMediaHosts.contains(host)) {
+          (resolved.uri.hasPort &&
+              ((resolved.uri.scheme == 'https' && resolved.uri.port != 443) ||
+                  (resolved.uri.scheme == 'http' && resolved.uri.port != 80)))) {
         throw const ProviderMediaIntegrationException(
           'unauthorized',
-          'HiAnime returned a source outside the documented HTTPS allowlist.',
+          'HiAnime returned an invalid public HTTP or HTTPS source.',
         );
       }
 
