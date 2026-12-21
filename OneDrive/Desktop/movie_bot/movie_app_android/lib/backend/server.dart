@@ -464,6 +464,9 @@ class LocalBackend {
       'addedAt': ((j['addedAt'] as num?) ?? 0) / 1000,
       'file_path': j['path'],
       'stream_url': state == 'ready' ? '$origin/api/stream_file/@${j['hash']}' : null,
+      // The local range server can request missing torrent pieces on demand.
+      // Only expose Play once metadata and the initial video range are ready.
+      'canPlayWhileDownloading': !finished && state == 'ready' && j['headReady'] == true,
       'index': i,
     };
   }
