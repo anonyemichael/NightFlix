@@ -316,11 +316,11 @@ class _SourceSheetState extends State<_SourceSheet> {
     final raw = '${str(source['quality'])} ${str(source['name'] ?? source['title'])}'
         .toLowerCase()
         .replaceAll(RegExp(r'[_ .-]+'), ' ')
-        .replaceAll(RegExp(r'\\s+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
-    if (RegExp(r'\\b(2160p?|4k|uhd)\\b').hasMatch(raw)) return '2160p';
+    if (RegExp(r'\b(2160p?|4k|uhd)\b').hasMatch(raw)) return '2160p';
     for (final resolution in ['1080', '720', '480', '420', '360', '320']) {
-      if (RegExp(r'\\b' + resolution + r'p?\\b').hasMatch(raw)) return '${resolution}p';
+      if (RegExp(r'\b' + resolution + r'p?\b').hasMatch(raw)) return '${resolution}p';
     }
     return 'Other';
   }
