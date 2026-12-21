@@ -251,6 +251,7 @@ class ProviderMediaIntegration {
       context,
       url: source.uri.toString(),
       title: source.title,
+      httpHeaders: source.headers,
     );
   }
 
