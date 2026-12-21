@@ -353,7 +353,20 @@ class LocalBackend {
       case 'POST /api/settings/choose_folder':
         final folder = await Sandbox.chooseExportFolder();
         return _json(req, folder);
-      case 'POST /api/export_file':
+      case 'POST /api/downloads/export':
+        final gid = p['gid']?.toString() ?? '';
+        final downloads = await _downloads();
+        final items = (downloads['downloads'] as List).whereType<Map>();
+        final item = items.where((d) => d['gid'] == gid).firstOrNull;
+        if (item == null || item['status'] != 'complete') {
+          return _json(req, {'status': 'error', 'message': 'Completed download not found.'}, status: 404);
+        }
+        final path = item['file_path']?.toString() ?? '';
+        if (path.isEmpty) {
+          return _json(req, {'status': 'error', 'message': 'Download file is unavailable.'}, status: 400);
+        }
+        return _json(req, await Sandbox.exportFile(path, item['name']?.toString() ?? ''));
+
         final path = p['path']?.toString() ?? '';
         final name = p['name']?.toString() ?? '';
         if (path.isEmpty) return _json(req, {'status': 'error', 'message': 'A completed download path is required.'}, status: 400);
