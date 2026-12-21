@@ -15,12 +15,13 @@ class NativePlayerPage extends StatefulWidget {
   final String title;
   final String? subtitle;
   final String? progressId;
+  final Map<String, String> httpHeaders;
 
-  const NativePlayerPage({super.key, required this.url, required this.title, this.subtitle, this.progressId});
+  const NativePlayerPage({super.key, required this.url, required this.title, this.subtitle, this.progressId, this.httpHeaders = const {}});
 
-  static Future<void> open(BuildContext context, {required String url, required String title, String? subtitle, String? progressId}) {
+  static Future<void> open(BuildContext context, {required String url, required String title, String? subtitle, String? progressId, Map<String, String> httpHeaders = const {}}) {
     return Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => NativePlayerPage(url: url, title: title, subtitle: subtitle, progressId: progressId),
+      builder: (_) => NativePlayerPage(url: url, title: title, subtitle: subtitle, progressId: progressId, httpHeaders: httpHeaders),
     ));
   }
 
@@ -203,7 +204,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       if (mounted) setState(() {});
       await _video.platform.future;
       await _player.stop();
-      await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
+      await _player.open(Media(widget.url, httpHeaders: widget.httpHeaders.isEmpty ? null : widget.httpHeaders)).timeout(const Duration(seconds: 35));
       if (!mounted || attempt != _openAttempt) return;
       _startupTimer?.cancel();
       await _offerResume();
@@ -237,7 +238,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       });
     });
     try {
-      await _player.open(Media(widget.url)).timeout(const Duration(seconds: 35));
+      await _player.open(Media(widget.url, httpHeaders: widget.httpHeaders.isEmpty ? null : widget.httpHeaders)).timeout(const Duration(seconds: 35));
       if (attempt == _openAttempt && mounted) await _offerResume();
     } on TimeoutException {
       _startupTimer?.cancel();
