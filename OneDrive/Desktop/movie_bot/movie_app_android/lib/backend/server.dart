@@ -594,7 +594,17 @@ class LocalBackend {
       for (final f in await _library()) {
         if (_fileId(f.path) == gid) url = '$origin/api/stream_file/${Uri.encodeComponent(f.uri.pathSegments.last)}';
       }
-    } else if (RegExp(r'^[a-f0-9]{40}
+    } else if (RegExp(r'^[a-f0-9]{40}(-|$)').hasMatch(gid)) {
+      // Completed torrents play directly from local storage; incomplete torrents
+      // continue through the range server so missing pieces can be fetched.
+      final state = await Sandbox.status(gid);
+      final localPath = state['path']?.toString() ?? '';
+      if (state['finished'] == true && localPath.isNotEmpty && await File(localPath).exists()) {
+        url = File(localPath).uri.toString();
+      } else {
+        url = '$origin/api/stream_file/@$gid';
+      }
+    } else if (name.isNotEmpty) {
       url = '$origin/api/stream_file/${Uri.encodeComponent(name)}';
     }
     if (url == null) return {'status': 'error', 'message': 'Video not found'};
