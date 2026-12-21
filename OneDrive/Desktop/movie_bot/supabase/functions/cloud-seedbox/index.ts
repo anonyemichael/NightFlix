@@ -119,6 +119,16 @@ Deno.serve(async (req: Request) => {
     return json({ job: safeJob(data as Record<string, unknown>) }, 201);
   }
 
+  if (action === "get" || action === "refresh") {
+    if (!jobId) return json({ error: "job_id_required" }, 400);
+    const { data, error } = await admin.from("cloud_seedbox_jobs")
+      .select("id,client_request_id,display_title,provider,status,progress,completed_bytes,total_bytes,source_host,error_code,error_message,created_at,updated_at")
+      .eq("user_id", userId).eq("id", jobId).maybeSingle();
+    if (error) return json({ error: "job_lookup_failed" }, 500);
+    if (!data) return json({ error: "not_found" }, 404);
+    return json({ job: safeJob(data as Record<string, unknown>) });
+  }
+
   if (!jobId) return json({ error: "job_id_required" }, 400);
   const { data: current, error: readError } = await admin.from("cloud_seedbox_jobs")
     .select("id,status,completed_bytes,total_bytes").eq("user_id", userId)
