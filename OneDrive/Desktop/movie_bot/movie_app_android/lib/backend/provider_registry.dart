@@ -11,7 +11,6 @@ class ProviderRegistry {
       'capabilities': ['save_link', 'open_external', 'page_metadata', 'catalogue_browse'],
       'plannedCapabilities': ['catalog_search', 'source_selection', 'playback_handoff', 'authorized_download'],
       'integrationStatus': 'catalogue_metadata',
-      'extendedCapabilitiesRequireAuthorization': true,
       'healthCheckEnabled': false,
     },
     {
