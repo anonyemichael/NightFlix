@@ -70,6 +70,8 @@ class MainActivity : FlutterActivity() {
                 try {
                     val a = { k: String -> call.argument<Any>(k) }
                     val value: Any? = when (call.method) {
+                        "startDirectDownloadService" -> { SandboxService.ensureRunning(applicationContext, true); true }
+                        "stopDirectDownloadService" -> { SandboxService.ensureRunning(applicationContext, false); true }
                         "add" -> TorrentSandbox.add(a("magnet") as String, a("mode") as String,
                             (a("fileIdx") as? Number)?.toInt(), a("name") as? String)
                         "status" -> TorrentSandbox.status(a("hash") as String)
