@@ -76,10 +76,11 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.NIGHTFLIX_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.NIGHTFLIX_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.NIGHTFLIX_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NIGHTFLIX_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "$KEYSTORE_BASE64" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" ]]; then
+          if [[ -z "$KEYSTORE_BASE64" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
             echo "::error::Permanent signing secrets are missing. Add NIGHTFLIX_KEYSTORE_BASE64, NIGHTFLIX_STORE_PASSWORD, NIGHTFLIX_KEY_ALIAS and NIGHTFLIX_KEY_PASSWORD in GitHub Settings > Secrets and variables > Actions."
             exit 1
           fi
@@ -88,7 +89,7 @@ jobs:
           storeFile=nightflix-release.jks
           storePassword=$STORE_PASSWORD
           keyAlias=$KEY_ALIAS
-          keyPassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
           EOF
 
       - name: Build installable release-mode APK
@@ -97,6 +98,19 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: flutter build apk --release --build-number="${{ github.run_number }}" --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
+
+      - name: Validate APK package and signature
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          unzip -t "$APK" >/dev/null
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.nightflix.app'"
 
       - name: Upload APK artifact
         if: github.event_name == 'workflow_dispatch'
