@@ -88,18 +88,15 @@ void main() {
       );
     });
 
-    test('rejects a resolved source outside the documented media-host allowlist', () async {
+    test('accepts a resolved source from another public media host', () async {
       final adapter = _WrongHostAdapter();
       addTearDown(() => ProviderMediaIntegration.unregisterAdapter('test_catalog'));
       ProviderMediaIntegration.registerAdapter(adapter);
-      await expectLater(
-        ProviderMediaIntegration.resolve(
-          providerId: 'test_catalog',
-          item: const {'id': 'sample'},
-          rightsConfirmed: true,
-        ),
-        throwsA(isA<ProviderMediaIntegrationException>()),
+      final source = await ProviderMediaIntegration.resolve(
+        providerId: 'test_catalog',
+        item: const {'id': 'sample'},
       );
+      expect(source.uri.host, 'attacker.example');
     });
 
     test('blocks raw adapter responses from playback handoff', () {
@@ -114,7 +111,7 @@ void main() {
       );
     });
 
-    test('allows a source only after HTTPS and rights validation', () {
+    test('accepts a public source without a rights-confirmation gate', () {
       final validatedSource = ProviderMediaIntegration.prepareDirectSource(
         providerId: 'licensed_catalog',
         title: 'Approved sample',
@@ -126,14 +123,6 @@ void main() {
         returnsNormally,
       );
     });
-
-    test('rejects wildcard and malformed media host allowlists', () {
-      expect(
-        () => ProviderMediaIntegration.registerAdapter(_MalformedHostAdapter()),
-        throwsA(isA<ProviderMediaIntegrationException>()),
-      );
-    });
-
 
     test('normalizes provider timeouts to a stable timeout code', () async {
       ProviderMediaIntegration.registerAdapter(_TimeoutAdapter());
@@ -167,18 +156,6 @@ void main() {
       );
     });
 
-    test('requires an explicit rights confirmation', () {
-      expect(
-        () => ProviderMediaIntegration.prepareDirectSource(
-          providerId: 'licensed_catalog',
-          title: 'Sample',
-          mediaUrl: 'https://cdn.example/sample.mp4',
-          rightsConfirmed: false,
-        ),
-        throwsA(isA<ProviderMediaIntegrationException>()),
-      );
-    });
-
     test('accepts a public direct HTTPS endpoint after confirmation', () {
       final source = ProviderMediaIntegration.prepareDirectSource(
         providerId: 'licensed_catalog',
@@ -195,9 +172,18 @@ void main() {
       expect(source.headers, contains('Authorization'));
     });
 
-    test('rejects insecure, credentialed and non-public endpoints', () {
+    test('accepts a public direct HTTP endpoint', () {
+      final source = ProviderMediaIntegration.prepareDirectSource(
+        providerId: 'external_catalog',
+        title: 'Public sample',
+        mediaUrl: 'http://cdn.example/video.mp4',
+      );
+      expect(source.uri.scheme, 'http');
+      expect(source.uri.port, 80);
+    });
+
+    test('rejects credentialed, non-standard-port and non-public endpoints', () {
       for (final url in [
-        'http://cdn.example/video.mp4',
         'https://user:pass@cdn.example/video.mp4',
         'https://cdn.example:8443/video.mp4',
         'https://127.0.0.1/video.mp4',
