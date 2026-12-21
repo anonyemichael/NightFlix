@@ -5,10 +5,14 @@ const json = (body: unknown, status = 200) =>
 
 function key(name: string): string { return Deno.env.get(name) ?? ""; }
 
+function keyMap(name: string): Record<string, string> {
+  try { return JSON.parse(key(name)) as Record<string, string>; } catch { return {}; }
+}
+
 function clients(accessToken: string) {
   const url = key("SUPABASE_URL");
-  const publishable = key("SUPABASE_ANON_KEY");
-  const secret = key("SUPABASE_SERVICE_ROLE_KEY");
+  const publishable = keyMap("SUPABASE_PUBLISHABLE_KEYS").default ?? key("SUPABASE_ANON_KEY");
+  const secret = keyMap("SUPABASE_SECRET_KEYS").default ?? key("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !publishable || !secret) throw new Error("Supabase credentials are not configured.");
   const user = createClient(url, publishable, {
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -155,7 +159,8 @@ Deno.serve(async (req: Request) => {
     const done = Number(body.completed_bytes);
     const total = Number(body.total_bytes);
     if (!Number.isSafeInteger(done) || done < 0 || !Number.isSafeInteger(total) ||
-        total < 0 || (total > 0 && done > total) || done > 50_000_000_000) {
+        total < 0 || (total > 0 && done > total) || done > 50_000_000_000 ||
+        (status === "completed" && (total === 0 || done !== total))) {
       return json({ error: "invalid_progress" }, 400);
     }
     if (["completed", "failed", "cancelled"].includes(current.status)) {
