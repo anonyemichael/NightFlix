@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../backend/api.dart';
 import '../theme.dart';
@@ -275,6 +276,147 @@ class _ExploreScreenState extends State<ExploreScreen> {
     _runSearch();
   }
 
+  Future<void> _openProviderCatalogue() async {
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Browse a provider catalogue'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.go,
+          decoration: const InputDecoration(
+            hintText: 'https://example.com/catalogue',
+            labelText: 'Public provider page URL',
+          ),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Browse'),
+          ),
+        ],
+      ),
+    );
+    final url = value?.trim() ?? '';
+    controller.dispose();
+    if (url.isEmpty || !mounted) return;
+
+    try {
+      setState(() => _loading = true);
+      final response = await widget.request(
+        '/provider/catalogue?url=\${Uri.encodeQueryComponent(url)}',
+      );
+      final items = asMaps(response['items']);
+      if (!mounted) return;
+      setState(() => _loading = false);
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * .78,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                  child: Text(
+                    str(response['pageTitle']).isEmpty
+                        ? 'Provider catalogue'
+                        : str(response['pageTitle']),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: Text(
+                    '\${items.length} public catalogue entries',
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                ),
+                Expanded(
+                  child: items.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'No catalogue entries were found on this page.',
+                            style: TextStyle(color: muted),
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: items.length,
+                          separatorBuilder: (_, __) =>
+                              const Divider(height: 1, color: Color(0x22FFFFFF)),
+                          itemBuilder: (context, index) {
+                            final item = items[index];
+                            final image = str(item['image']);
+                            return ListTile(
+                              leading: image.isEmpty
+                                  ? const CircleAvatar(
+                                      child: Icon(Icons.movie_outlined),
+                                    )
+                                  : ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Image.network(
+                                        image,
+                                        width: 52,
+                                        height: 68,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(Icons.movie_outlined),
+                                      ),
+                                    ),
+                              title: Text(
+                                str(item['title']).isEmpty
+                                    ? 'Untitled'
+                                    : str(item['title']),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: const Text('Open provider page'),
+                              onTap: () async {
+                                final target = Uri.tryParse(str(item['pageUrl']));
+                                if (target == null ||
+                                    !{'http', 'https'}.contains(target.scheme)) {
+                                  return;
+                                }
+                                final opened = await launchUrl(
+                                  target,
+                                  mode: LaunchMode.externalApplication,
+                                );
+                                if (!opened && sheetContext.mounted) {
+                                  showNfSnack(sheetContext, 'Could not open this page.');
+                                }
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      showNfSnack(context, 'Provider catalogue could not be loaded.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final showRecents = _focus.hasFocus && _controller.text.isEmpty && _recents.isNotEmpty;
@@ -290,6 +432,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
             title: 'Explore',
             subtitle: 'Movies, series and anime',
             actions: [
+              IconButton(
+                tooltip: 'Browse provider catalogue',
+                onPressed: _openProviderCatalogue,
+                icon: const Icon(Icons.link_rounded, color: Colors.white, size: 24),
+              ),
               IconButton(
                 tooltip: 'Filters',
                 onPressed: _openFilters,
