@@ -1,5 +1,6 @@
 name: Build NightFlix Android APK
 # Rebuild marker: offline playback and downloads snapshot merged.
+# Rebuild marker: repaired torrent player routing for release APK.
 
 on:
   workflow_dispatch:
