@@ -396,7 +396,7 @@ object TorrentSandbox {
     fun settings(): Map<String, Any?> = mapOf(
         "downloadDir" to downloadDir.absolutePath, "defaultDir" to downloadDir.absolutePath,
         "maxConcurrent" to maxConcurrent, "speedLimitKBps" to speedLimitKBps,
-        "wifiOnly" to wifiOnly, "onMetered" to onMetered, "canChooseFolder" to false,
+        "wifiOnly" to wifiOnly, "onMetered" to onMetered, "canChooseFolder" to true,
         "exportFolderConfigured" to (exportTreeUri() != null),
         "streamCacheDir" to streamDir.absolutePath,
     )
