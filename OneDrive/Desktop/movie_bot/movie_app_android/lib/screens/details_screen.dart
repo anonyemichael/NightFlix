@@ -270,7 +270,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
     ];
 
     return Scaffold(
-      body: CustomScrollView(slivers: [
+      body: CustomScrollView(physics: const BouncingScrollPhysics(), slivers: [
         SliverAppBar(
           pinned: true,
           stretch: true,
