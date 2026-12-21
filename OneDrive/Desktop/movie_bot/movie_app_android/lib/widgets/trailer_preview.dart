@@ -121,11 +121,34 @@ class _InAppTrailerDialogState extends State<_InAppTrailerDialog> {
           return NavigationDecision.prevent;
         },
       ))
-      ..loadRequest(
-        Uri.https('www.youtube-nocookie.com', '/embed/${widget.videoId}', {
-          'autoplay': '1', 'playsinline': '1', 'rel': '0', 'modestbranding': '1',
-        }),
-        headers: const {'Referer': 'https://www.youtube.com/'},
+      // YouTube now validates the embedder identity for in-app WebViews.
+      // Loading the player document with a real YouTube base URL gives the
+      // iframe a stable origin/referrer; a Referer header on loadRequest alone
+      // does not reliably propagate to the nested player requests.
+      ..loadHtmlString(
+        '''
+<!doctype html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+    iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  </style>
+</head>
+<body>
+  <iframe
+    src="https://www.youtube.com/embed/${widget.videoId}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fwww.youtube.com"
+    title="NightFlix trailer"
+    referrerpolicy="strict-origin-when-cross-origin"
+    allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+</body>
+</html>
+        ''',
+        baseUrl: 'https://www.youtube.com/',
       );
   }
 
