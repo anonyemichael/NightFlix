@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
@@ -76,9 +75,6 @@ class ProviderMediaIntegration {
     }
     _adapters[id] = adapter;
   }
-
-  static String _normalizeHost(String host) =>
-      host.trim().toLowerCase().replaceFirst(RegExp(r'\.$'), '');
 
   static void unregisterAdapter(String providerId) {
     _adapters.remove(providerId);
@@ -190,37 +186,6 @@ class ProviderMediaIntegration {
       mimeType: mimeType,
       headers: Map.unmodifiable(headers),
     );
-  }
-
-  static bool _isLocalOrPrivateHost(String host) {
-    final value = _normalizeHost(host);
-    if (value == 'localhost' ||
-        value.endsWith('.localhost') ||
-        value.endsWith('.local') ||
-        value.endsWith('.internal')) {
-      return true;
-    }
-    final address = InternetAddress.tryParse(value);
-    if (address == null) return false;
-    final bytes = address.rawAddress;
-    if (address.type == InternetAddressType.IPv4) {
-      return bytes[0] == 0 ||
-          bytes[0] == 10 ||
-          bytes[0] == 127 ||
-          bytes[0] >= 224 ||
-          (bytes[0] == 169 && bytes[1] == 254) ||
-          (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
-          (bytes[0] == 192 && bytes[1] == 168) ||
-          (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127);
-    }
-    final allZero = bytes.every((byte) => byte == 0);
-    final loopback = allZero && bytes.last == 1;
-    return loopback ||
-        bytes[0] == 0xfc ||
-        bytes[0] == 0xfd ||
-        (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) ||
-        bytes[0] == 0xff ||
-        (bytes[0] & 0xe0) != 0x20;
   }
 
   /// Ensures the source was constructed through this integration layer.
