@@ -58,6 +58,14 @@ class LocalBackend {
   }
 
   Future<void> _syncDirectTransfer(Map<String, dynamic> event) async {
+    final activeDirectTransfers = directTransfers.list().any((item) =>
+      const {'downloading', 'connecting', 'retrying'}.contains(item['status']));
+    try {
+      await const MethodChannel('nightflix/sandbox').invokeMethod(
+        activeDirectTransfers ? 'startDirectDownloadService' : 'stopDirectDownloadService');
+    } catch (_) {
+      // The foreground notification is best-effort; local transfer state remains authoritative.
+    }
     if (!OmniSaveCloudConfig.isReady || Supabase.instance.client.auth.currentUser == null) return;
     final localId = event['localId']?.toString() ?? '';
     if (localId.isEmpty || _cloudSyncRejected.contains(localId) || !_cloudSyncInFlight.add(localId)) return;
