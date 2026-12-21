@@ -402,7 +402,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   Future<void> _loadScreenBrightness() async {
     try {
       final value = await _playerChannel.invokeMethod<double>('getBrightness');
-      if (value != null && mounted) _screenBrightness = value.clamp(0.02, 1.0);
+      if (value != null && mounted) _screenBrightness = value.clamp(0.02, 1.0).toDouble();
     } catch (_) {}
   }
 
@@ -412,14 +412,14 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     _gestureControlsBrightness = details.localPosition.dx < width / 2;
     _gestureStartValue = _gestureControlsBrightness
         ? _screenBrightness
-        : (_player.state.volume / 100).clamp(0.0, 1.0);
+        : (_player.state.volume / 100).clamp(0.0, 1.0).toDouble();
     _gestureHintTimer?.cancel();
   }
 
   void _updateVerticalGesture(DragUpdateDetails details) {
     final height = MediaQuery.sizeOf(context).height;
     final delta = -details.delta.dy / (height * 0.72);
-    final value = (_gestureStartValue + delta).clamp(_gestureControlsBrightness ? 0.02 : 0.0, 1.0);
+    final value = (_gestureStartValue + delta).clamp(_gestureControlsBrightness ? 0.02 : 0.0, 1.0).toDouble();
     if (_gestureControlsBrightness) {
       _screenBrightness = value;
       _playerChannel.invokeMethod<void>('setBrightness', {'value': value});
@@ -481,6 +481,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     }
     try {
       await _player.dispose();
+    } catch (_) {}
+    try {
+      await _playerChannel.invokeMethod<void>('restoreBrightness');
     } catch (_) {}
     try {
       await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
