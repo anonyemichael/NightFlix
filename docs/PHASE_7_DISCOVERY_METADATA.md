@@ -8,6 +8,7 @@
 - [x] Keep the TMDB API key server-side in the `TMDB_API_KEY` Edge Function secret; never compile it into the Android APK.
 - [x] Restrict the proxy to supported read-only catalogue, search, title-detail and TV-season endpoints.
 - [x] Restrict query parameters, page bounds and adult-content search to `include_adult=false`.
+- [x] Filter adult-marked titles from provider result lists and block adult-marked detail records.
 - [x] Validate the public Supabase publishable key at the proxy boundary.
 - [x] Connect Flutter TMDB trending, title search, details and season requests to the Supabase function.
 - [x] Add a cached metadata-provider health check and report real provider readiness in the app health endpoint.
@@ -17,7 +18,7 @@
 
 - Function: `nightflix-metadata`
 - Project: `omohksrscdnxhdloalbg`
-- Deployed version: 2
+- Deployed version: 3
 - JWT gateway verification: disabled; the function validates the project's public publishable key itself. This endpoint only exposes read-only public catalogue metadata and does not access user data.
 - Required Edge Function secret: `TMDB_API_KEY`
 
