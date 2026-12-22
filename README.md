@@ -1,30 +1,69 @@
+<div align="center">
+
 # NightFlix
 
-NightFlix is a multi-client media discovery and playback project. The repository contains a Flutter Android application, a React web interface that can also be packaged as a Windows Electron desktop app, a Python FastAPI service, and a reusable Dart download-engine package.
+**Discover. Watch. Save.**
 
-The Android app is a native Flutter experience with a dedicated `media_kit` player. The web and desktop clients use a React/Vite interface and a custom playback/download workflow. Shared project components cover catalogue discovery, provider metadata, saved links (OmniSave), download management, and optional cloud integrations.
+A multi-platform media discovery and playback project with a native Android app, web client, Windows desktop shell, and supporting backend services.
 
-> **Project status:** This README describes the implementation found in the repository. A feature being present in source code does not by itself mean that every provider, cloud service, device configuration, or media format has been verified in production. See the implementation notes and setup requirements below.
+[**⬇ Download Android APK**](https://github.com/anonyemichael/NightFlix/releases/download/nightflix-latest/NightFlix.apk) · [Latest release](https://github.com/anonyemichael/NightFlix/releases/tag/nightflix-latest) · [Source code](https://github.com/anonyemichael/NightFlix)
+
+![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web%20%7C%20Windows-2563eb)
+![Android](https://img.shields.io/badge/Android-Flutter-02569B?logo=flutter&logoColor=white)
+![Web](https://img.shields.io/badge/Web-React%20%2B%20Vite-61DAFB?logo=react&logoColor=black)
+![Desktop](https://img.shields.io/badge/Desktop-Electron-47848F?logo=electron&logoColor=white)
+
+</div>
 
 ---
 
-## Contents
+## Get NightFlix for Android
 
-- [Project at a glance](#project-at-a-glance)
+<div align="center">
+
+### [Download NightFlix.apk](https://github.com/anonyemichael/NightFlix/releases/download/nightflix-latest/NightFlix.apk)
+
+**Current published release:** [NightFlix — Latest Android APK](https://github.com/anonyemichael/NightFlix/releases/tag/nightflix-latest)
+
+</div>
+
+1. Open the APK download link on your Android phone.
+2. Download the `NightFlix.apk` file.
+3. Open the downloaded file and follow Android's installation prompts. If Android asks, allow installation for the browser or file manager you used.
+4. Launch NightFlix after installation.
+
+> **Installation note:** Android may display a warning when installing an app from outside the Play Store. Only install APKs from a source you trust. Check the [release page](https://github.com/anonyemichael/NightFlix/releases/tag/nightflix-latest) for release information.
+
+---
+
+## At a glance
+
+| | |
+|---|---|
+| **Android** | Native Flutter application with catalogue browsing, native playback, downloads, and OmniSave |
+| **Web** | React and Vite interface |
+| **Windows** | Electron desktop application |
+| **Backend** | Python FastAPI service and supporting integrations |
+| **Shared engine** | Dart package for transfer, HLS, source-resolution, and torrent-related components |
+
+**Project status:** This README documents the implementation found in the repository. A feature being present in source code does not by itself mean that every provider, cloud service, device configuration, or media format has been verified in production.
+
+## Navigate the README
+
+- [Download and install](#get-nightflix-for-android)
+- [Project overview](#project-at-a-glance)
 - [Applications and capabilities](#applications-and-capabilities)
-- [Architecture](#architecture)
-- [Technology stack](#technology-stack)
-- [Repository layout](#repository-layout)
-- [Requirements](#requirements)
-- [Run the Android application](#run-the-android-application)
-- [Run the web application](#run-the-web-application)
-- [Run the FastAPI backend](#run-the-fastapi-backend)
-- [Build the Windows desktop application](#build-the-windows-desktop-application)
+- [Architecture and technology](#architecture)
+- [Repository structure](#repository-layout)
+- [Development setup](#requirements)
+  - [Android](#run-the-android-application)
+  - [Web](#run-the-web-application)
+  - [Backend](#run-the-fastapi-backend)
+  - [Windows desktop](#build-the-windows-desktop-application)
 - [Download engine](#download-engine)
-- [Configuration and cloud services](#configuration-and-cloud-services)
-- [Testing and quality checks](#testing-and-quality-checks)
-- [Implementation notes and limitations](#implementation-notes-and-limitations)
-- [Security and responsible use](#security-and-responsible-use)
+- [Cloud configuration](#configuration-and-cloud-services)
+- [Testing](#testing-and-quality-checks)
+- [Limitations and security](#implementation-notes-and-limitations)
 - [Contributing](#contributing)
 - [Author](#author)
 
