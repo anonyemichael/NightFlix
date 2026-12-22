@@ -188,7 +188,12 @@ class _DetailsScreenState extends State<DetailsScreen> {
           'fileIdx': source['fileIdx'],
           'name': _episodeTitle(episode),
         });
-        added++;
+        if (result['status'] == 'success') {
+          await TitleMediaActions.rememberPoster(_episodeTitle(episode), str(_m['poster']));
+          added++;
+        } else {
+          unavailable++;
+        }
       }
       if (mounted) {
         setState(() {
@@ -353,7 +358,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
               TrailerPreview(trailer: m['trailer'], alternates: m['trailers']),
               const SizedBox(height: 18),
               if ((!isSeries || seasonNumbers.isEmpty) && !animeHasEpisodes) ...[
-                TitleMediaActions(title: title, imdbId: _imdbId, mediaType: isSeries ? 'series' : 'movie', animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
+                TitleMediaActions(poster: str(_m['poster']), title: title, imdbId: _imdbId, mediaType: isSeries ? 'series' : 'movie', animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
                 if (_imdbId.isEmpty && !_isAnime)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
@@ -576,6 +581,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
               ),
               TitleMediaActions(
                 compact: true,
+                poster: str(_m['poster']),
                 title: '$title S${season.toString().padLeft(2, '0')}E${number.toString().padLeft(2, '0')}',
                 imdbId: _imdbId,
                 season: season,
