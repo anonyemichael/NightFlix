@@ -60,6 +60,22 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "getVolume" -> {
+                    val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                    val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    result.success(audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toDouble() / max)
+                }
+                "setVolume" -> {
+                    val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                    val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                    val value = (call.argument<Number>("value")?.toFloat() ?: 0f).coerceIn(0f, 1f)
+                    try {
+                        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (value * max).toInt(), 0)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("volume", e.message, null)
+                    }
+                }
                 "getBrightness" -> {
                     val current = window.attributes.screenBrightness
                     val brightness = if (current >= 0f) current else
