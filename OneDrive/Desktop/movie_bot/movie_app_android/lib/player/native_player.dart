@@ -854,7 +854,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   Widget _control(IconData icon, String label, VoidCallback action) => IconButton(
     tooltip: label, onPressed: () { action(); _showControls(); },
     icon: Icon(icon, color: Colors.white, size: 26),
-    style: IconButton.styleFrom(backgroundColor: const Color(0xA622202C),
+    style: IconButton.styleFrom(backgroundColor: const Color(0xB335294F),
+      foregroundColor: Colors.white, side: const BorderSide(color: Colors.white24),
       minimumSize: const Size(44, 44), shape: const CircleBorder()),
   );
 
