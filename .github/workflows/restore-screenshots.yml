@@ -46,12 +46,12 @@ jobs:
               href = (image.get("{http://www.w3.org/1999/xlink}href")
                       or image.get("href") or "")
               match = re.fullmatch(
-                  r"data:image/(jpeg|jpg);base64,([A-Za-z0-9+/=\\s]+)", href
+                  r"data:image/(jpeg|jpg);base64,([A-Za-z0-9+/=\s]+)", href
               )
               if not match:
                   raise SystemExit(f"{wrapper}: expected an embedded base64 JPEG")
 
-              data = base64.b64decode(re.sub(r"\\s+", "", match.group(2)), validate=True)
+              data = base64.b64decode(re.sub(r"\s+", "", match.group(2)), validate=True)
               if not data.startswith(bytes.fromhex("ffd8ff")):
                   raise SystemExit(f"{wrapper}: decoded data is not a JPEG")
 
