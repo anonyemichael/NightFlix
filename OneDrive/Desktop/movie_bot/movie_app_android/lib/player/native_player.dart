@@ -935,8 +935,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
                   ),
                 )),
               ),
-            // MaterialVideoControls already renders buffering feedback; avoid
-            // stacking a second page-level spinner over it.
+            if (_buffering && _error == null)
+              const Positioned.fill(child: IgnorePointer(child: Center(
+                child: CircularProgressIndicator(color: accent)))),
             if (_error != null)
               Positioned.fill(
                 child: ColoredBox(
