@@ -183,7 +183,7 @@ class _NightFlixNavigationBar extends StatelessWidget {
     (label: 'Explore', icon: Icons.travel_explore_outlined, activeIcon: Icons.travel_explore_rounded),
     (label: 'Anime', icon: Icons.movie_filter_outlined, activeIcon: Icons.movie_filter_rounded),
     (label: 'My List', icon: Icons.bookmark_border_rounded, activeIcon: Icons.bookmark_rounded),
-    (label: 'Downloads', icon: Icons.file_download_outlined, activeIcon: Icons.file_download_done_rounded),
+    (label: 'Downloads', icon: Icons.file_download_outlined, activeIcon: Icons.file_download_rounded),
   ];
 
   @override
@@ -239,7 +239,7 @@ class _NavigationItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = const Color(0xFFFF4651);
+    final activeColor = red;
     return Semantics(
       button: true,
       selected: selected,
@@ -249,11 +249,13 @@ class _NavigationItem extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
+          splashColor: red.withValues(alpha: .16),
+          highlightColor: red.withValues(alpha: .08),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             decoration: BoxDecoration(
-              color: selected ? activeColor.withValues(alpha: .13) : Colors.transparent,
+              color: selected ? activeColor.withValues(alpha: .17) : Colors.transparent,
               borderRadius: BorderRadius.circular(18),
             ),
             child: Column(
