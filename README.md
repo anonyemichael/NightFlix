@@ -17,6 +17,51 @@ A multi-platform media discovery and playback project with a native Android app,
 
 ---
 
+## Screenshots
+
+<div align="center">
+
+<table>
+<tr>
+<td align="center" width="33%">
+<img src="assets/screenshots/home.jpg" alt="NightFlix Home screen" width="250"><br>
+<b>Home</b><br>
+<sub>Featured and trending titles</sub>
+</td>
+<td align="center" width="33%">
+<img src="assets/screenshots/explore.jpg" alt="NightFlix Explore screen" width="250"><br>
+<b>Explore</b><br>
+<sub>Search and filter the catalogue</sub>
+</td>
+<td align="center" width="33%">
+<img src="assets/screenshots/anime.jpg" alt="NightFlix Anime screen" width="250"><br>
+<b>Anime</b><br>
+<sub>Trending, popular and seasonal</sub>
+</td>
+</tr>
+<tr>
+<td align="center" width="33%">
+<img src="assets/screenshots/details.jpg" alt="NightFlix Title details screen" width="250"><br>
+<b>Title details</b><br>
+<sub>Trailer, watch and download</sub>
+</td>
+<td align="center" width="33%">
+<img src="assets/screenshots/downloads.jpg" alt="NightFlix Downloads screen" width="250"><br>
+<b>Downloads</b><br>
+<sub>Offline library and engine status</sub>
+</td>
+<td align="center" width="33%">
+<img src="assets/screenshots/settings.jpg" alt="NightFlix Settings screen" width="250"><br>
+<b>Settings</b><br>
+<sub>Services and download controls</sub>
+</td>
+</tr>
+</table>
+
+</div>
+
+---
+
 ## Get NightFlix for Android
 
 <div align="center">
@@ -50,6 +95,7 @@ A multi-platform media discovery and playback project with a native Android app,
 
 ## Navigate the README
 
+- [Screenshots](#screenshots)
 - [Download and install](#get-nightflix-for-android)
 - [Project overview](#project-at-a-glance)
 - [Applications and capabilities](#applications-and-capabilities)
