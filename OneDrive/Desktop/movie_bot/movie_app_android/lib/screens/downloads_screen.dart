@@ -410,6 +410,24 @@ class _Metric extends StatelessWidget {
       ]);
 }
 
+class _DownloadArtwork extends StatelessWidget {
+  final String name;
+  const _DownloadArtwork(this.name);
+  Future<String> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('nightflix_art_$name') ?? '';
+  }
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String>(
+    future: _load(),
+    builder: (context, snapshot) => ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(width: 64, height: 88,
+        child: NfImage(snapshot.data ?? '', cacheWidth: 160)),
+    ),
+  );
+}
+
 class _DownloadCard extends StatelessWidget {
   final Map<String, dynamic> item;
   final Future<void> Function(Map<String, dynamic>) onPlay;
@@ -472,13 +490,17 @@ class _DownloadCard extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _DownloadArtwork(str(item['name'])),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
           SizedBox(
-            width: 52,
-            height: 52,
+            width: 42,
+            height: 42,
             child: Stack(alignment: Alignment.center, children: [
               SizedBox(
-                width: 52,
-                height: 52,
+                width: 42,
+                height: 42,
                 child: CircularProgressIndicator(
                   value: complete ? 1 : pct / 100,
                   strokeWidth: 4,
@@ -518,6 +540,8 @@ class _DownloadCard extends StatelessWidget {
               ]),
             ]),
           ),
+          ]),
+          ])),
           PopupMenuButton<String>(
             tooltip: 'More actions',
             color: panelHigh,
