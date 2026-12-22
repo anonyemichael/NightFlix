@@ -100,7 +100,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     // Playback is authoritative: clear startup state even if a source misses
     // its buffering-end event.
     _subs.add(_player.stream.playing.listen((playing) {
-      if (_isDisposing || !playing) return;
+      if (_isDisposing) return;
+      if (!playing) {
+        if (mounted) setState(() => _controlsVisible = true);
+        _controlsTimer?.cancel();
+        return;
+      }
+      _showControls();
       // A native decoder may emit a warning just before the first frame flips
       // the playing state. Playback becoming active is authoritative: remove
       // any stale fatal overlay so it cannot cover a video that is working.
