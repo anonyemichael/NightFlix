@@ -52,6 +52,14 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nightflix/player").setMethodCallHandler { call, result ->
             when (call.method) {
+                "playerOrientation" -> {
+                    requestedOrientation = when (call.argument<String>("mode")) {
+                        "sensor" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                        "landscape" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                    result.success(true)
+                }
                 "getBrightness" -> {
                     val current = window.attributes.screenBrightness
                     val brightness = if (current >= 0f) current else
