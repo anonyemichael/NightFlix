@@ -183,7 +183,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
           unavailable++;
           continue;
         }
-        await widget.request('/download', body: {
+        final result = await widget.request('/download', body: {
           'magnet': magnet,
           'fileIdx': source['fileIdx'],
           'name': _episodeTitle(episode),
