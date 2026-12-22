@@ -159,3 +159,5 @@ jobs:
           gh release upload "$RELEASE_TAG" NightFlix.apk --clobber
 
 # Rebuild after restoring server class structure.
+
+# Rebuild trigger: publish the validated APK for the current main commit.
