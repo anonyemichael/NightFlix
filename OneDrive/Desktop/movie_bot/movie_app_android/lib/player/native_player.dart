@@ -1,6 +1,7 @@
 // NightFlix native player: libmpv/FFmpeg playback with language tracks and modern controls.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -548,7 +549,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   Future<void> _chooseVideoTrack() async {
     final tracks = _player.state.tracks.video;
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await _glassSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF211B35),
       showDragHandle: true,
@@ -587,7 +588,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   Future<void> _chooseAudio() async {
     final tracks = _player.state.tracks.audio;
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await _glassSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF211B35),
       isScrollControlled: true,
@@ -630,7 +631,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   Future<void> _chooseSubtitles() async {
     final tracks = _player.state.tracks.subtitle;
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await _glassSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF13161E),
       isScrollControlled: true,
@@ -718,7 +719,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
 
   Future<void> _chooseSpeed() async {
     const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
-    await showModalBottomSheet<void>(
+    await _glassSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF13161E),
       showDragHandle: true,
@@ -744,7 +745,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
 
   Future<void> _chooseSleepTimer() async {
     const choices = [15, 30, 45, 60, 90];
-    final minutes = await showModalBottomSheet<int?>(
+    final minutes = await _glassSheet<int?>(
       context: context,
       backgroundColor: const Color(0xFF13161E),
       showDragHandle: true,
@@ -783,6 +784,45 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       );
     });
   }
+
+  // Translucent, blurred player sheets. Keep controls in the sheet's
+  // own hit-test region so swipes never reach the video underneath.
+  Future<T?> _glassSheet<T>({
+    required BuildContext context,
+    required Color backgroundColor,
+    required Widget Function(BuildContext) builder,
+    bool showDragHandle = false,
+    bool isScrollControlled = false,
+    BoxConstraints? constraints,
+  }) => showModalBottomSheet<T>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black45,
+    isScrollControlled: isScrollControlled,
+    constraints: constraints,
+    builder: (sheetContext) => ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xD92B263C),
+            border: Border.all(color: Colors.white24),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (showDragHandle) Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Container(width: 38, height: 4,
+                decoration: BoxDecoration(color: Colors.white54,
+                  borderRadius: BorderRadius.circular(4))),
+            ),
+            Flexible(child: builder(sheetContext)),
+          ]),
+        ),
+      ),
+    ),
+  );
 
   void _showControls() {
     _controlsTimer?.cancel();
@@ -854,7 +894,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   ])));
 
   void _playerSettings() {
-    showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF13161E),
+    _glassSheet<void>(context: context, backgroundColor: const Color(0xFF13161E),
       showDragHandle: true, isScrollControlled: true,
       builder: (ctx) => SafeArea(child: ListView(shrinkWrap: true, children: [
         ListTile(leading: const Icon(Icons.video_settings_rounded), title: const Text('Video track'),
