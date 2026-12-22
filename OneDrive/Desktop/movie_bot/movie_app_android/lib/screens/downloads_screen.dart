@@ -247,22 +247,24 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           SliverToBoxAdapter(
             child: PageHeader(
               title: 'Downloads',
-              subtitle: _items.isEmpty ? 'Your offline library' : '${_items.length} ${_items.length == 1 ? 'title' : 'titles'} in your library',
+              subtitle: _items.isEmpty
+                  ? 'Your offline library'
+                  : _items.length.toString() + (_items.length == 1 ? ' title' : ' titles') + ' in your library',
               actions: [
                 IconButton(
                   tooltip: 'Pause all',
                   onPressed: _items.isEmpty ? null : () => _act('/downloads/pause_all', {}),
-                  icon: const Icon(Icons.pause_circle_outline_rounded, color: Colors.white, size: 26),
+                  icon: const Icon(Icons.pause_circle_outline_rounded, color: Colors.white, size: 24),
                 ),
                 IconButton(
                   tooltip: 'Resume all',
                   onPressed: _items.isEmpty ? null : () => _act('/downloads/resume_all', {}),
-                  icon: const Icon(Icons.play_circle_outline_rounded, color: Colors.white, size: 26),
+                  icon: const Icon(Icons.play_circle_outline_rounded, color: Colors.white, size: 24),
                 ),
                 PopupMenuButton<String>(
                   tooltip: 'More',
                   color: panelHigh,
-                  icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+                  icon: const Icon(Icons.more_vert_rounded, color: Colors.white70),
                   onSelected: (value) {
                     if (value == 'folder') _act('/downloads/open_folder', {});
                     if (value == 'clear') _act('/downloads/clear', {});
@@ -277,24 +279,26 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+                padding: const EdgeInsets.symmetric(vertical: 17, horizontal: 8),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: BorderRadius.circular(24),
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF30244F), Color(0xFF211B35), Color(0xFF11111B)],
+                    colors: [Color(0xFF30204F), Color(0xFF21182F), Color(0xFF12121C)],
                   ),
-                  border: Border.all(color: const Color(0xFF8B6CFF).withValues(alpha: .34)),
-                  boxShadow: const [
-                    BoxShadow(color: Color(0x33100A26), blurRadius: 26, offset: Offset(0, 12)),
+                  border: Border.all(color: red.withValues(alpha: .38)),
+                  boxShadow: [
+                    BoxShadow(color: red.withValues(alpha: .10), blurRadius: 24, offset: const Offset(0, 10)),
                   ],
                 ),
                 child: Row(children: [
                   Expanded(child: _Metric(icon: Icons.downloading_rounded, label: 'Active', value: '$activeCount')),
+                  Container(width: 1, height: 48, color: Colors.white12),
                   Expanded(child: _Metric(icon: Icons.speed_rounded, label: 'Speed', value: formatSpeed(speed))),
+                  Container(width: 1, height: 48, color: Colors.white12),
                   Expanded(
                     child: _Metric(
                       icon: Icons.memory_rounded,
@@ -322,8 +326,10 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                     Icon(Icons.wifi_off_rounded, color: redSoft, size: 20),
                     SizedBox(width: 10),
                     Expanded(
-                      child: Text('Cannot reach the download engine. Pull down to retry.',
-                          style: TextStyle(color: Colors.white, fontSize: 14)),
+                      child: Text(
+                        'Cannot reach the download engine. Pull down to retry.',
+                        style: TextStyle(color: Colors.white, fontSize: 14),
+                      ),
                     ),
                   ]),
                 ),
@@ -331,20 +337,23 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             ),
           if (_items.isNotEmpty)
             SliverToBoxAdapter(
-              child: ChipStrip(
-                values: filters,
-                selected: _filter,
-                labelOf: _filterLabel,
-                onSelected: (v) => setState(() => _filter = v),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: ChipStrip(
+                  values: filters,
+                  selected: _filter,
+                  labelOf: _filterLabel,
+                  onSelected: (v) => setState(() => _filter = v),
+                ),
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 12)),
+          const SliverToBoxAdapter(child: SizedBox(height: 14)),
           if (!_loaded && widget.enabled)
             SliverList.builder(
               itemCount: 4,
               itemBuilder: (_, __) => const Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
-                child: ShimmerBox(height: 104, radius: 20),
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: ShimmerBox(height: 178, radius: 22),
               ),
             )
           else if (_items.isEmpty)
@@ -372,7 +381,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             SliverList.builder(
               itemCount: visible.length,
               itemBuilder: (_, i) => Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: _DownloadCard(
                   item: visible[i],
                   onPlay: _play,
@@ -381,13 +390,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 ),
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 16)),
+          const SliverToBoxAdapter(child: SizedBox(height: 18)),
         ],
       ),
     );
   }
 }
-
 class _Metric extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -413,19 +421,35 @@ class _Metric extends StatelessWidget {
 class _DownloadArtwork extends StatelessWidget {
   final String name;
   const _DownloadArtwork(this.name);
+
   Future<String> _load() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('nightflix_art_$name') ?? '';
   }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<String>(
-    future: _load(),
-    builder: (context, snapshot) => ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: SizedBox(width: 64, height: 88,
-        child: NfImage(snapshot.data ?? '', cacheWidth: 160)),
-    ),
-  );
+        future: _load(),
+        builder: (context, snapshot) => ClipRRect(
+          borderRadius: BorderRadius.circular(15),
+          child: SizedBox(
+            width: 104,
+            height: 138,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                NfImage(snapshot.data ?? '', cacheWidth: 260),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.white.withValues(alpha: .08)),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class _DownloadCard extends StatelessWidget {
@@ -434,7 +458,12 @@ class _DownloadCard extends StatelessWidget {
   final Future<void> Function(String, Map<String, dynamic>) onAction;
   final Future<void> Function(Map<String, dynamic>, {required bool deleteFile}) onRemove;
 
-  const _DownloadCard({required this.item, required this.onPlay, required this.onAction, required this.onRemove});
+  const _DownloadCard({
+    required this.item,
+    required this.onPlay,
+    required this.onAction,
+    required this.onRemove,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -452,7 +481,7 @@ class _DownloadCard extends StatelessWidget {
     final running = status == 'downloading' || status == 'connecting' || status == 'queued' || retrying;
     final canWatchNow = !complete && item['canPlayWhileDownloading'] == true;
 
-    final Color tint = complete ? success : failed ? redSoft : paused ? gold : const Color(0xFFAA91FF);
+    final Color tint = complete ? success : failed ? redSoft : paused ? gold : redSoft;
     final String label = complete
         ? 'Completed'
         : failed
@@ -464,150 +493,169 @@ class _DownloadCard extends StatelessWidget {
                     : status == 'queued'
                         ? 'Queued'
                         : status == 'connecting'
-                        ? 'Connecting'
-                        : 'Downloading';
+                            ? 'Connecting'
+                            : 'Downloading';
 
     final details = <String>[
       if (complete) (total > 0 ? formatBytes(total) : 'Ready to watch')
-      else if (total > 0) '${formatBytes(done)} of ${formatBytes(total)}',
+      else if (total > 0) formatBytes(done) + ' of ' + formatBytes(total),
       if (!complete && rate > 0) formatSpeed(rate),
-      if (!complete && eta > 0) '${formatEta(eta)} left',
+      if (!complete && eta > 0) formatEta(eta) + ' left',
     ];
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 6, 12),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF1D202D), Color(0xFF151822), Color(0xFF12151E)],
+          colors: [Color(0xFF1D1A2B), Color(0xFF171622), Color(0xFF12121C)],
         ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFF77718F).withValues(alpha: .24)),
-        boxShadow: const [
-          BoxShadow(color: Color(0x26000000), blurRadius: 18, offset: Offset(0, 8)),
+        borderRadius: BorderRadius.circular(23),
+        border: Border.all(color: red.withValues(alpha: .20)),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: .22), blurRadius: 18, offset: const Offset(0, 8)),
         ],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _DownloadArtwork(str(item['name'])),
           const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-          SizedBox(
-            width: 42,
-            height: 42,
-            child: Stack(alignment: Alignment.center, children: [
-              SizedBox(
-                width: 42,
-                height: 42,
-                child: CircularProgressIndicator(
-                  value: complete ? 1 : pct / 100,
-                  strokeWidth: 4,
-                  color: tint,
-                  backgroundColor: Colors.white12,
-                ),
-              ),
-              complete
-                  ? Icon(Icons.check_rounded, color: tint, size: 26)
-                  : failed
-                      ? Icon(Icons.priority_high_rounded, color: tint, size: 26)
-                      : Text('${pct.toStringAsFixed(0)}%',
-                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
-            ]),
-          ),
-          const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(str(item['name']).isEmpty ? 'Download' : str(item['name']),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      str(item['name']).isEmpty ? 'Download' : str(item['name']),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15, height: 1.25),
+                    ),
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                  tooltip: 'More actions',
+                  color: panelHigh,
+                  icon: const Icon(Icons.more_vert_rounded, color: Colors.white70, size: 22),
+                  onSelected: (value) {
+                    if (value == 'remove') onRemove(item, deleteFile: false);
+                    if (value == 'delete') onRemove(item, deleteFile: true);
+                    if (value == 'retry') onAction('/downloads/retry', {'gid': gid});
+                    if (value == 'export') onAction('/downloads/export', {'gid': gid, 'name': item['name']});
+                  },
+                  itemBuilder: (_) => [
+                    if (failed) const PopupMenuItem(value: 'retry', child: Text('Retry')),
+                    if (complete && ['file', 'direct', 'torrent'].contains(item['kind']))
+                      const PopupMenuItem(value: 'export', child: Text('Export to folder')),
+                    const PopupMenuItem(value: 'remove', child: Text('Remove from list')),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete file too')),
+                  ],
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                if (running) ...[
+                  SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Stack(alignment: Alignment.center, children: [
+                      SizedBox.expand(
+                        child: CircularProgressIndicator(
+                          value: pct / 100,
+                          strokeWidth: 3.5,
+                          color: redSoft,
+                          backgroundColor: Colors.white12,
+                        ),
+                      ),
+                      Text(
+                        pct.toStringAsFixed(0) + '%',
+                        style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(width: 9),
+                ],
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: tint.withValues(alpha: .14),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: tint.withValues(alpha: .12)),
+                  ),
+                  child: Text(label, style: TextStyle(color: tint, fontSize: 11.5, fontWeight: FontWeight.w800)),
+                ),
+              ]),
+              if (details.isNotEmpty) ...[
+                const SizedBox(height: 9),
+                Text(
+                  details.join('  •  '),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15, height: 1.25)),
-              const SizedBox(height: 6),
-              Row(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(color: tint.withValues(alpha: .16), borderRadius: BorderRadius.circular(8)),
-                  child: Text(label, style: TextStyle(color: tint, fontSize: 12, fontWeight: FontWeight.w800)),
+                  style: const TextStyle(color: muted, fontSize: 11.5, height: 1.3),
                 ),
-                if (details.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(details.join(' • '),
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 12.5)),
-                  ),
-                ],
-              ]),
+              ],
             ]),
-          ),
-          ]),
-          ])),
-          PopupMenuButton<String>(
-            tooltip: 'More actions',
-            color: panelHigh,
-            icon: const Icon(Icons.more_vert_rounded, color: Colors.white70),
-            onSelected: (value) {
-              if (value == 'remove') onRemove(item, deleteFile: false);
-              if (value == 'delete') onRemove(item, deleteFile: true);
-              if (value == 'retry') onAction('/downloads/retry', {'gid': gid});
-              if (value == 'export') onAction('/downloads/export', {'gid': gid, 'name': item['name']});
-            },
-            itemBuilder: (_) => [
-              if (failed) const PopupMenuItem(value: 'retry', child: Text('Retry')),
-              if (complete && ['file', 'direct', 'torrent'].contains(item['kind']))
-                const PopupMenuItem(value: 'export', child: Text('Export to folder')),
-              const PopupMenuItem(value: 'remove', child: Text('Remove from list')),
-              const PopupMenuItem(value: 'delete', child: Text('Delete file too')),
-            ],
           ),
         ]),
         if (!complete) ...[
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: failed ? 0 : pct / 100,
-                minHeight: 6,
-                backgroundColor: Colors.white12,
-                color: tint,
-              ),
+          const SizedBox(height: 13),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              value: failed ? 0 : pct / 100,
+              minHeight: 4,
+              backgroundColor: Colors.white12,
+              color: tint,
             ),
           ),
         ],
         if (failed && str(item['error']).isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 8, right: 8),
-            child: Text(str(item['error']), style: const TextStyle(color: redSoft, fontSize: 13)),
+            padding: const EdgeInsets.only(top: 9),
+            child: Text(str(item['error']), style: const TextStyle(color: redSoft, fontSize: 12)),
           ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         Row(children: [
           if (complete)
             FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size(110, 44)),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(108, 42),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                shape: const StadiumBorder(),
+              ),
               onPressed: () => onPlay(item),
-              icon: const Icon(Icons.play_arrow_rounded),
+              icon: const Icon(Icons.play_arrow_rounded, size: 20),
               label: const Text('Play'),
             )
           else if (canWatchNow)
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(110, 44)),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(112, 42),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                shape: const StadiumBorder(),
+                side: BorderSide(color: red.withValues(alpha: .55)),
+              ),
               onPressed: () => onPlay(item),
-              icon: const Icon(Icons.play_arrow_rounded),
+              icon: const Icon(Icons.play_arrow_rounded, size: 19),
               label: const Text('Watch now'),
             ),
           const Spacer(),
           if (failed)
             TextButton.icon(
               onPressed: () => onAction('/downloads/retry', {'gid': gid}),
-              icon: const Icon(Icons.refresh_rounded, size: 20),
+              icon: const Icon(Icons.refresh_rounded, size: 19),
               label: const Text('Retry'),
             )
           else if (!complete && item['canPause'] != false && (paused || running))
             TextButton.icon(
               onPressed: () => onAction(paused ? '/downloads/resume' : '/downloads/pause', {'gid': gid}),
-              icon: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 22),
+              icon: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 20),
               label: Text(paused ? 'Resume' : 'Pause'),
             ),
         ]),
