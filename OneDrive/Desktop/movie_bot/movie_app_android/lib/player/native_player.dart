@@ -50,6 +50,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   Duration _lastSavedPosition = Duration.zero;
   bool _savingProgress = false;
   double _screenBrightness = 0.5;
+  double _deviceVolume = 0.5;
   double _gestureStartValue = 0.5;
   double _gestureStartGlobalY = 0.0;
   double _gestureStartGlobalX = 0.0;
@@ -91,6 +92,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadScreenBrightness());
+    unawaited(_loadDeviceVolume());
     // Keep both portrait and landscape available; gestures adapt to the current viewport.
     _playerChannel.invokeMethod<void>('playerOrientation', {'mode': 'sensor'});
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -423,6 +425,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     } catch (_) {}
   }
 
+  Future<void> _loadDeviceVolume() async {
+    try {
+      final value = await _playerChannel.invokeMethod<double>('getVolume');
+      if (value != null && mounted && !_gestureActive) _deviceVolume = value.clamp(0.0, 1.0).toDouble();
+    } catch (_) {}
+  }
+
   void _startVerticalGesture(DragStartDetails details) {
     // Use the actual fullscreen viewport dimensions. In landscape, width is
     // the long edge and height is the short edge, so the left/right zones
@@ -436,7 +445,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
     _gestureStartGlobalX = details.globalPosition.dx;
     _gestureStartValue = _gestureControlsBrightness
         ? _screenBrightness
-        : (_player.state.volume / 100).clamp(0.0, 1.0).toDouble();
+        : _deviceVolume;
     _gestureHintTimer?.cancel();
   }
 
@@ -455,7 +464,8 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       _screenBrightness = value;
       _playerChannel.invokeMethod<void>('setBrightness', {'value': value});
     } else {
-      _player.setVolume(value * 100);
+      _deviceVolume = value;
+      _playerChannel.invokeMethod<void>('setVolume', {'value': value}).catchError((Object _) {});
     }
     if (mounted) setState(() {
       _gestureLevel = value;
