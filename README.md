@@ -24,6 +24,29 @@
 
 ---
 
+## Table of Contents
+
+- [Overview](#overview)
+- [Features](#features)
+  - [Discover](#discover)
+  - [Watch](#watch)
+  - [Download and manage](#download-and-manage)
+  - [OmniSave](#omnisave)
+- [Technology](#technology)
+- [Architecture](#architecture)
+- [Repository structure](#repository-structure)
+- [Getting started](#getting-started)
+  - [Requirements](#requirements)
+  - [Run the Android app](#run-the-android-app)
+  - [Build an Android APK](#build-an-android-apk)
+  - [Download a ready-built APK](#download-a-ready-built-apk)
+- [Configuration](#configuration)
+- [Testing and quality checks](#testing-and-quality-checks)
+- [Current development notes](#current-development-notes)
+- [Contributing](#contributing)
+- [Issues and feedback](#issues-and-feedback)
+- [Author](#author)
+
 ## Overview
 
 **NightFlix** brings media discovery, playback, and offline downloads into one project. The Android application is built with Flutter and uses a native playback layer for local and online video. The repository also contains supporting download-engine code, a Python API, and web/desktop application components.
