@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../backend/api.dart';
 import '../theme.dart';
@@ -24,7 +25,20 @@ class TitleMediaActions extends StatefulWidget {
   final String? animeQuery;
   final bool compact;
 
+  final String? poster;
+
+  // Store artwork separately from the transfer engine so offline cards can
+  // retain the title's identity across app restarts.
+  static Future<void> rememberPoster(String name, String? poster) async {
+    if (poster == null || poster.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('nightflix_art_$name', poster);
+    } catch (_) {}
+  }
+
   const TitleMediaActions({
+    this.poster,
     super.key,
     required this.title,
     required this.imdbId,
@@ -112,6 +126,8 @@ class _TitleMediaActionsState extends State<TitleMediaActions> {
       });
       if (!mounted) return;
       if (result['status'] == 'success') {
+        await TitleMediaActions.rememberPoster(widget.title, widget.poster);
+        if (!mounted) return;
         showNfSnack(context, 'Added to Downloads.');
       } else {
         showNfSnack(context, str(result['message']).isEmpty ? 'Download could not be queued.' : str(result['message']));
