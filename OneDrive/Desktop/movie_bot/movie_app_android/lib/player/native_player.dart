@@ -59,6 +59,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
   Timer? _controlsTimer;
   double? _dragValue;
   bool _gestureActive = false;
+  double _gestureLevel = 0.5;
   bool _gestureControlsBrightness = true;
   Timer? _gestureHintTimer;
   static const MethodChannel _playerChannel = MethodChannel('nightflix/player');
@@ -456,6 +457,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       _player.setVolume(value * 100);
     }
     if (mounted) setState(() {
+      _gestureLevel = value;
       _gestureLabel = _gestureControlsBrightness
           ? 'Brightness ${(value * 100).round()}%'
           : 'Volume ${(value * 100).round()}%';
@@ -464,6 +466,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
 
   void _endVerticalGesture(DragEndDetails details) {
     _gestureActive = false;
+    _showControls();
     _gestureHintTimer?.cancel();
     _gestureHintTimer = Timer(const Duration(milliseconds: 850), () {
       if (mounted) setState(() => _gestureLabel = null);
@@ -913,15 +916,24 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
             if (_gestureLabel != null)
               Positioned(
                 top: 0, bottom: 0,
-                left: _gestureControlsBrightness ? 0 : null,
-                right: _gestureControlsBrightness ? null : 0,
-                child: Center(
+                left: _gestureControlsBrightness ? 16 : null,
+                right: _gestureControlsBrightness ? null : 16,
+                child: IgnorePointer(child: Center(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                    decoration: BoxDecoration(color: const Color(0xCC171A23), borderRadius: BorderRadius.circular(16)),
-                    child: Text(_gestureLabel!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                    width: 90, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                    decoration: BoxDecoration(color: const Color(0xDD171A23), borderRadius: BorderRadius.circular(18)),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(_gestureControlsBrightness ? Icons.brightness_6 : Icons.volume_up,
+                        color: Colors.white, size: 25),
+                      const SizedBox(height: 8),
+                      Text('${(_gestureLevel * 100).round()}%', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      ClipRRect(borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(value: _gestureLevel, minHeight: 5,
+                          color: accent, backgroundColor: Colors.white24)),
+                    ]),
                   ),
-                ),
+                )),
               ),
             // MaterialVideoControls already renders buffering feedback; avoid
             // stacking a second page-level spinner over it.
