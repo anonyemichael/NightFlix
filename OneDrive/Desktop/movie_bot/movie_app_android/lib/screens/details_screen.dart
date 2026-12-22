@@ -183,12 +183,12 @@ class _DetailsScreenState extends State<DetailsScreen> {
           unavailable++;
           continue;
         }
-        final result = await widget.request('/download', body: {
+        final downloadResult = await widget.request('/download', body: {
           'magnet': magnet,
           'fileIdx': source['fileIdx'],
           'name': _episodeTitle(episode),
         });
-        if (result['status'] == 'success') {
+        if (downloadResult['status'] == 'success') {
           await TitleMediaActions.rememberPoster(_episodeTitle(episode), str(_m['poster']));
           added++;
         } else {
