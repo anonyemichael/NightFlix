@@ -987,7 +987,6 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
               ),
           ],
         ),
-      ),
     );
   }
 }
