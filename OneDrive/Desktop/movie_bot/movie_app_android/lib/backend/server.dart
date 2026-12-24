@@ -10,9 +10,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'cloud_seedbox_client.dart';
 import 'omnisave_cloud_config.dart';
 import 'direct_transfer_manager.dart';
+import 'parallel_stream_cache.dart';
 import 'provider_catalog_scraper.dart';
 import 'provider_metadata.dart';
 import 'sandbox.dart';
+import 'source_selector.dart';
 import 'sources.dart';
 
 typedef PlayCallback = void Function(String url, String title);
@@ -26,15 +28,20 @@ class LocalBackend {
   static const origin = 'http://127.0.0.1:$port';
 
   final Sources sources = Sources();
+  final ParallelStreamCache _directCache = ParallelStreamCache();
   late final DirectTransferManager directTransfers;
   final PlayCallback onPlayNative;
   final Map<String, String> _cloudJobIds = {};
   static const _cloudJobIdsStorageKey = 'nightflix_cloud_job_ids_v1';
+  static const _autoExportedStorageKey = 'nightflix_auto_exported_paths_v1';
   Future<void> _cloudJobIdsWrite = Future<void>.value();
   final Set<String> _cloudSyncInFlight = {};
   final Set<String> _cloudSyncRejected = {};
+  final Set<String> _autoExportedPaths = {};
+  final Set<String> _autoExportInFlight = {};
   HttpServer? _server;
   Timer? _janitor;
+  Timer? _exportWatcher;
   final Map<String, DateTime> _streamLastUsed = {}; // torrent streams being watched
   final Map<String, DateTime> _streamStartedAt = {}; // first request for startup timeout
 
@@ -74,6 +81,60 @@ class LocalBackend {
     return _cloudJobIdsWrite;
   }
 
+  Future<void> _restoreAutoExported() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_autoExportedStorageKey) ?? const [];
+      _autoExportedPaths.addAll(list);
+    } catch (_) {}
+  }
+
+  Future<void> _persistAutoExported() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_autoExportedStorageKey, _autoExportedPaths.toList());
+    } catch (_) {}
+  }
+
+  /// Automatically copies a finished download into the user's chosen SAF export
+  /// folder (if configured and auto-export is enabled). Runs at most once per
+  /// completed file path so duplicates are never created.
+  Future<void> _maybeAutoExport(String path, String displayName) async {
+    if (path.isEmpty) return;
+    if (_autoExportedPaths.contains(path) || !_autoExportInFlight.add(path)) return;
+    try {
+      final s = await Sandbox.settings();
+      if (s['exportFolderConfigured'] != true || s['autoExport'] == false) return;
+      final res = await Sandbox.exportFile(path, displayName);
+      if (res['status'] == 'success') {
+        _autoExportedPaths.add(path);
+        await _persistAutoExported();
+      }
+    } catch (_) {
+      // Leave unmarked so the next poll/completion can retry cleanly.
+    } finally {
+      _autoExportInFlight.remove(path);
+    }
+  }
+
+  Future<void> _checkCompletedDownloadsForExport() async {
+    try {
+      final s = await Sandbox.settings();
+      if (s['exportFolderConfigured'] != true || s['autoExport'] == false) return;
+      final jobs = (await Sandbox.list()).where((j) => j['mode'] == 'download' && j['finished'] == true);
+      for (final j in jobs) {
+        final p = j['path']?.toString() ?? '';
+        if (p.isNotEmpty) unawaited(_maybeAutoExport(p, j['name']?.toString() ?? ''));
+      }
+      for (final d in directTransfers.list()) {
+        if (d['status'] == 'complete') {
+          final p = d['file_path']?.toString() ?? '';
+          if (p.isNotEmpty) unawaited(_maybeAutoExport(p, d['name']?.toString() ?? ''));
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _syncDirectTransfer(Map<String, dynamic> event) async {
     final active = directTransfers.list().any((item) =>
         const {'downloading', 'connecting', 'retrying'}.contains(item['status']));
@@ -82,6 +143,12 @@ class LocalBackend {
           active ? 'startDirectDownloadService' : 'stopDirectDownloadService');
     } catch (_) {
       // Local transfer state remains authoritative if service control fails.
+    }
+    if (event['status']?.toString() == 'complete') {
+      final filePath = event['file_path']?.toString() ?? '';
+      if (filePath.isNotEmpty) {
+        unawaited(_maybeAutoExport(filePath, event['title']?.toString() ?? event['name']?.toString() ?? ''));
+      }
     }
     if (!OmniSaveCloudConfig.isReady ||
         Supabase.instance.client.auth.currentUser == null) return;
@@ -145,21 +212,29 @@ class LocalBackend {
 
   Future<void> start() async {
     await _restoreCloudJobIds();
+    await _restoreAutoExported();
     final settings = await Sandbox.settings();
     await directTransfers.restore(downloadDirectory: '${settings['downloadDir']}');
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port, shared: true);
     _server!.listen((req) => _handle(req).catchError((Object e) => _safeError(req, e)));
-    // Streams nobody has read from in 10 minutes are dropped from the sandbox
+    // Streams nobody has read from or sent a heartbeat for in 10 minutes are dropped
     _janitor = Timer.periodic(const Duration(minutes: 1), (_) {
       final cutoff = DateTime.now().subtract(const Duration(minutes: 10));
       _streamLastUsed.removeWhere((_, t) => t.isBefore(cutoff));
       _streamStartedAt.removeWhere((hash, _) => !_streamLastUsed.containsKey(hash));
       Sandbox.dropIdleStreams(_streamLastUsed.keys.toSet()).catchError((_) {});
+      _directCache.pruneIdle(const Duration(minutes: 10)).catchError((_) {});
+    });
+    // Automatically export newly finished torrent/direct downloads even off the Downloads tab.
+    _exportWatcher = Timer.periodic(const Duration(seconds: 20), (_) {
+      unawaited(_checkCompletedDownloadsForExport());
     });
   }
 
   Future<void> stop() async {
     _janitor?.cancel();
+    _exportWatcher?.cancel();
+    await _directCache.dispose();
     await _server?.close(force: true);
   }
 
@@ -217,6 +292,7 @@ class LocalBackend {
     final p = await _body(req);
 
     if (path.startsWith('/api/stream_file/')) return _streamFile(req, Uri.decodeComponent(path.substring('/api/stream_file/'.length)));
+    if (path.startsWith('/api/direct_stream/')) return _directCache.serve(req, Uri.decodeComponent(path.substring('/api/direct_stream/'.length)));
     if (path == '/api/trending') {
       return _json(req, await sources.tmdbTrending(
         kind: p['kind']?.toString() ?? 'movie',
@@ -308,7 +384,27 @@ class LocalBackend {
       case 'GET /api/searchMovie':
         return _json(req, await _searchMovie(p));
       case 'GET /api/searchAnime':
-        return _json(req, {'torrents': await sources.animeTorrents('${p['query'] ?? ''}'), 'source': 'live'});
+        return _json(req, {
+          'torrents': await sources.animeTorrents(
+            '${p['query'] ?? ''}',
+            season: int.tryParse('${p['season']}'),
+            episode: int.tryParse('${p['episode']}'),
+          ),
+          'source': 'live',
+        });
+      case 'GET /api/resolve_sources':
+        return _json(req, await _resolveSources(p));
+      case 'GET /api/stream_status':
+      case 'POST /api/stream_status':
+        return _json(req, await _streamStatus('${p['streamId'] ?? ''}'));
+      case 'POST /api/stream_heartbeat':
+        return _json(req, _streamHeartbeat('${p['streamId'] ?? ''}'));
+      case 'POST /api/prepare_direct_stream':
+        return _json(req, await _prepareDirectStream(p));
+      case 'POST /api/cancel_direct_stream':
+        final directId = '${p['directStreamId'] ?? ''}';
+        if (directId.isNotEmpty) await _directCache.remove(directId);
+        return _json(req, {'status': 'success'});
       case 'GET /api/downloads':
         return _json(req, await _downloads());
       case 'POST /api/download':
@@ -348,10 +444,17 @@ class LocalBackend {
           maxConcurrent: (p['maxConcurrent'] as num?)?.toInt(),
           speedLimitKBps: (p['speedLimitKBps'] as num?)?.toInt(),
           wifiOnly: p['wifiOnly'] as bool?,
+          autoExport: p['autoExport'] as bool?,
         );
+        if (s['exportFolderConfigured'] == true && s['autoExport'] != false) {
+          unawaited(_checkCompletedDownloadsForExport());
+        }
         return _json(req, {'status': 'success', ...s});
       case 'POST /api/settings/choose_folder':
         final folder = await Sandbox.chooseExportFolder();
+        if (folder['status'] == 'success') {
+          unawaited(_checkCompletedDownloadsForExport());
+        }
         return _json(req, folder);
       case 'POST /api/downloads/export':
         final gid = p['gid']?.toString() ?? '';
@@ -552,8 +655,14 @@ class LocalBackend {
         .trim();
     if (!out.contains('.')) out += '.mp4';
     final settings = await Sandbox.settings();
+    final headers = <String, String>{};
+    if (p['headers'] is Map) {
+      (p['headers'] as Map).forEach((k, v) {
+        if (k != null && v != null) headers['$k'] = '$v';
+      });
+    }
     final result = await directTransfers.start(
-      url: url, name: out, downloadDirectory: '${settings['downloadDir']}',
+      url: url, name: out, downloadDirectory: '${settings['downloadDir']}', headers: headers,
     );
     if (result['status'] == 'success' && p['playWhileDownloading'] == true) {
       onPlayNative(url, out);
@@ -624,23 +733,327 @@ class LocalBackend {
   }
 
   // ── streaming ──
+  Future<File?> _findLocalMatch(String? name) async {
+    if (name == null || name.trim().isEmpty) return null;
+    final targetNorm = SourceSelector.normalizeTitleBase(name);
+    if (targetNorm.isEmpty) return null;
+    for (final f in await _library()) {
+      final fileName = f.uri.pathSegments.last;
+      if (fileName == name) return f;
+      if (SourceSelector.normalizeTitleBase(fileName) == targetNorm) return f;
+    }
+    return null;
+  }
+
+  /// Resolves local, direct HTTP MP4 (OmniSave + dubs + captions), and torrent
+  /// sources in parallel, then ranks them for fast, compact streaming.
+  Future<Map<String, dynamic>> _resolveSources(Map<String, dynamic> p) async {
+    final title = '${p['title'] ?? ''}'.trim();
+    final imdbId = '${p['imdb_id'] ?? ''}'.trim();
+    final mediaType = '${p['type'] ?? 'movie'}'.trim();
+    final season = int.tryParse('${p['season']}');
+    final episode = int.tryParse('${p['episode']}');
+    final animeQuery = '${p['animeQuery'] ?? ''}'.trim();
+    final year = '${p['year'] ?? ''}'.trim();
+    final isAnime = animeQuery.isNotEmpty || mediaType == 'anime';
+    final isEpisode = episode != null && episode > 0;
+    final preferredAudio = '${p['preferredAudio'] ?? (isAnime ? 'Sub' : 'Original')}'.trim();
+
+    final raw = <StreamCandidate>[];
+    final captions = <SubtitleOption>[];
+
+    // 1. Check already-downloaded local file first (instant offline playback).
+    final local = await _findLocalMatch(title);
+    if (local != null) {
+      final size = await local.length();
+      raw.add(StreamCandidate(
+        id: _fileId(local.path),
+        title: local.uri.pathSegments.last,
+        url: local.uri.toString(),
+        sourceKind: 'local',
+        quality: SourceSelector.normalizeQuality('', local.uri.pathSegments.last),
+        sizeBytes: size,
+        sizeLabel: _fmt(size),
+        seeds: 0,
+        audioBucket: 'Original',
+        audioLabel: 'On device',
+      ));
+    }
+
+    // 2. Query direct HTTP MP4 (OmniSave) and torrent indexers in parallel.
+    Future<void> fetchOmni() async {
+      if (title.isEmpty) return;
+      try {
+        final baseTitle = title.replaceAll(RegExp(r'\s+S\d{1,2}E\d{1,3}.*$', caseSensitive: false), '').trim();
+        final isMovie = !isEpisode && mediaType != 'series';
+        final omni = await sources
+            .omniOptions(
+              baseTitle.isNotEmpty ? baseTitle : title,
+              season: isMovie ? 0 : (season ?? 1),
+              episode: isMovie ? 0 : (episode ?? 1),
+              year: year.isEmpty ? null : year,
+              kind: isMovie ? 'movie' : 'series',
+            )
+            .timeout(const Duration(seconds: 9));
+        if (omni == null) return;
+        // Defense in depth: never accept a mismatched fallback title from OmniSave.
+        final queryTitle = baseTitle.isNotEmpty ? baseTitle : title;
+        if (!Sources.omniTitleMatches(queryTitle, '${omni['title'] ?? ''}', year: year)) return;
+        final caps = _extractOmniCaptions(omni['captions']);
+        captions.addAll(caps);
+        final activeAudio = '${omni['audio'] ?? 'Original Audio'}';
+        _appendOmniDownloads(raw, omni, activeAudio, caps, isPrimary: true);
+
+        // Also fetch up to 2 alternate dub/sub variants quickly so the Audio sheet can switch,
+        // without delaying Watch startup.
+        final dubs = ((omni['dubs'] as List?) ?? []).whereType<Map>().where((d) => d['active'] != true).take(2).toList();
+        await Future.wait(dubs.map((d) async {
+          final subId = d['subjectId']?.toString();
+          final dp = d['detailPath']?.toString();
+          if (subId == null || dp == null) return;
+          try {
+            final alt = await sources
+                .omniOptions(
+                  baseTitle.isNotEmpty ? baseTitle : title,
+                  season: isMovie ? 0 : (season ?? 1),
+                  episode: isMovie ? 0 : (episode ?? 1),
+                  year: year.isEmpty ? null : year,
+                  kind: isMovie ? 'movie' : 'series',
+                  subject: subId,
+                  detailPath: dp,
+                )
+                .timeout(const Duration(milliseconds: 2500));
+            if (alt == null) return;
+            final altCaps = _extractOmniCaptions(alt['captions']);
+            _appendOmniDownloads(raw, alt, '${d['name'] ?? alt['audio'] ?? 'Alternate'}', altCaps, isPrimary: false);
+          } catch (_) {}
+        }));
+      } catch (_) {}
+    }
+
+    Future<void> fetchTorrents() async {
+      try {
+        List<Map<String, dynamic>> list;
+        if (isAnime) {
+          final query = animeQuery.isNotEmpty
+              ? animeQuery
+              : title.replaceAll(RegExp(r'\s+S\d{1,2}E\d{1,3}.*$', caseSensitive: false), '').trim();
+          list = await sources
+              .animeTorrents(query, season: season, episode: episode)
+              .timeout(const Duration(seconds: 12));
+        } else if (isEpisode && RegExp(r'^tt\d+$').hasMatch(imdbId)) {
+          list = await sources
+              .episodeTorrents(imdbId, season ?? 1, episode)
+              .timeout(const Duration(seconds: 12));
+        } else if (RegExp(r'^tt\d+$').hasMatch(imdbId)) {
+          list = await sources.movieTorrents(imdbId).timeout(const Duration(seconds: 12));
+        } else {
+          list = const [];
+        }
+        for (final t in list) {
+          final c = SourceSelector.fromTorrentMap(t);
+          if (c != null) raw.add(c);
+        }
+      } catch (_) {}
+    }
+
+    await Future.wait([fetchOmni(), fetchTorrents()]);
+
+    final ranked = SourceSelector.rankAll(
+      raw: raw,
+      isEpisode: isEpisode,
+      preferredAudio: preferredAudio,
+    );
+    return {
+      'status': ranked.isEmpty ? 'not_found' : 'ok',
+      'candidates': ranked.map((c) => c.toJson()).toList(),
+      'captions': captions.map((c) => c.toJson()).toList(),
+    };
+  }
+
+  List<SubtitleOption> _extractOmniCaptions(Object? rawCaptions) {
+    if (rawCaptions is! List) return const [];
+    final out = <SubtitleOption>[];
+    final seen = <String>{};
+    for (final item in rawCaptions.whereType<Map>()) {
+      final url = '${item['url'] ?? ''}'.trim();
+      if (url.isEmpty || !url.startsWith('http') || !seen.add(url)) continue;
+      final label = '${item['lanName'] ?? item['name'] ?? item['lan'] ?? 'Subtitles'}'.trim();
+      final lang = '${item['lan'] ?? item['lang'] ?? ''}'.trim();
+      out.add(SubtitleOption(label: label, url: url, lang: lang, isExternal: true));
+    }
+    return out;
+  }
+
+  void _appendOmniDownloads(
+    List<StreamCandidate> target,
+    Map<String, dynamic> omni,
+    String audioName,
+    List<SubtitleOption> caps, {
+    required bool isPrimary,
+  }) {
+    final lowerAudio = audioName.toLowerCase();
+    final bucket = lowerAudio.contains('dual')
+        ? 'Dual'
+        : lowerAudio.contains('dub')
+            ? 'Dub'
+            : lowerAudio.contains('sub')
+                ? 'Sub'
+                : (isPrimary ? 'Original' : 'Dub');
+    final dls = (omni['downloads'] as List?) ?? const [];
+    for (final rawDl in dls.whereType<Map>()) {
+      if (rawDl['vipLocked'] == true) continue;
+      final rawUrl = '${rawDl['rawUrl'] ?? ''}'.trim();
+      if (!rawUrl.startsWith('http')) continue;
+      final res = '${rawDl['resolution'] ?? ''}';
+      final quality = SourceSelector.normalizeQuality(res.isNotEmpty ? '${res}p' : '${rawDl['label'] ?? ''}');
+      final sizeBytes = (rawDl['rawSize'] as num?)?.toInt() ?? 0;
+      target.add(StreamCandidate(
+        id: 'omni_${rawUrl.hashCode.toUnsigned(32).toRadixString(16)}',
+        title: '${omni['title'] ?? 'Direct MP4'} • $quality • $audioName',
+        url: rawUrl,
+        sourceKind: 'direct',
+        quality: quality,
+        sizeBytes: sizeBytes,
+        sizeLabel: '${rawDl['size'] ?? ''}'.trim(),
+        seeds: 0,
+        audioBucket: bucket,
+        audioLabel: audioName,
+        lang: audioName,
+        audioCodec: 'AAC',
+        audioOk: true,
+        headers: Map<String, String>.from(Sources.omniHeaders),
+        captions: caps,
+        subjectId: omni['subjectId']?.toString(),
+        detailPath: omni['detailPath']?.toString(),
+      ));
+    }
+  }
+
+  Future<Map<String, dynamic>> _prepareDirectStream(Map<String, dynamic> p) async {
+    final url = '${p['url'] ?? ''}'.trim();
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      return {'status': 'error', 'message': 'Invalid direct stream URL'};
+    }
+    final headers = <String, String>{};
+    if (p['headers'] is Map) {
+      (p['headers'] as Map).forEach((k, v) {
+        if (k != null && v != null) headers['$k'] = '$v';
+      });
+    }
+    try {
+      final reg = await _directCache.register(url: url, headers: headers);
+      if (reg.supportsRange) {
+        return {
+          'status': 'ready',
+          'directStreamId': reg.id,
+          'streamUrl': '$origin/api/direct_stream/${reg.id}',
+          'parallel': true,
+          'totalBytes': reg.totalBytes,
+        };
+      }
+    } catch (_) {}
+    // Fallback: let libmpv stream the remote URL directly with headers.
+    return {
+      'status': 'ready',
+      'streamUrl': url,
+      'parallel': false,
+      'headers': headers,
+    };
+  }
+
+  Map<String, dynamic> _streamHeartbeat(String id) {
+    if (id.length >= 42 && id[40] == '-') {
+      _streamLastUsed[id] = DateTime.now();
+    }
+    return {'status': 'ok'};
+  }
+
+  Future<Map<String, dynamic>> _streamStatus(String hash) async {
+    final suffix = hash.length > 41 ? hash.substring(41) : '';
+    final hashPart = hash.length >= 40 ? hash.substring(0, 40) : '';
+    final validHex = hashPart.length == 40 && hashPart.codeUnits.every((c) =>
+        (c >= 48 && c <= 57) || (c >= 97 && c <= 102));
+    final validSuffix = suffix == 'a' || int.tryParse(suffix) != null;
+    if (hash.length < 42 || hash[40] != '-' || !validHex || !validSuffix) {
+      return {'status': 'error', 'message': 'Invalid stream identifier.'};
+    }
+    _streamStartedAt.putIfAbsent(hash, () => DateTime.now());
+    _streamLastUsed[hash] = DateTime.now();
+    Map<String, dynamic> st;
+    try {
+      st = await Sandbox.status(hash).timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      return {
+        'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0,
+        'speed': 'Connecting...', 'seeds': 0, 'streamId': hash, 'message': 'Connecting to torrent peers...'
+      };
+    } catch (e) {
+      return {'status': 'error', 'streamId': hash, 'message': 'Could not read torrent status: $e'};
+    }
+    final peers = (st['peers'] as num?)?.toInt() ?? 0;
+    final seeds = (st['seeds'] as num?)?.toInt() ?? peers;
+    final speed = (st['speed'] as num?)?.toInt() ?? 0;
+    final speedStr = speed > 0 ? '${_fmt(speed)}/s' : 'Connecting...';
+    final torrentError = st['error']?.toString();
+    if (torrentError != null && torrentError.isNotEmpty) {
+      return {'status': 'error', 'streamId': hash, 'message': 'Torrent failed: $torrentError'};
+    }
+    if (st['state'] == 'unknown') {
+      return {'status': 'error', 'message': 'The torrent session lost this stream.'};
+    }
+    final startedAt = _streamStartedAt[hash] ?? DateTime.now();
+    final elapsed = DateTime.now().difference(startedAt);
+    // Fail fast on dead torrents so in-player auto-failover can move to the next source quickly.
+    if (elapsed > const Duration(seconds: 22) && peers == 0 && st['state'] != 'ready') {
+      return {'status': 'error', 'streamId': hash, 'message': 'No peers found for this source.'};
+    }
+    if (elapsed > const Duration(seconds: 60)) {
+      return {'status': 'error', 'streamId': hash, 'message': 'This source did not become playable in time.'};
+    }
+    if (st['state'] != 'ready') {
+      final metadata = st['state'] == 'metadata';
+      final message = metadata ? 'Reading metadata' : 'Finding peers';
+      return {
+        'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0,
+        'speed': speedStr, 'seeds': seeds, 'peers': peers,
+        'streamId': hash, 'message': '$message • $peers peers'
+      };
+    }
+    final total = (st['length'] as num?)?.toInt() ?? 0;
+    final done = (st['downloaded'] as num?)?.toInt() ?? 0;
+    final headBytes = (st['headBytes'] as num?)?.toInt() ?? (2 * 1024 * 1024);
+    final tailReady = st['tailReady'] == true;
+    final base = {
+      'bufferedBytes': done, 'totalBytes': total, 'speed': speedStr,
+      'seeds': seeds, 'peers': peers, 'fileName': st['name'], 'tailReady': tailReady,
+    };
+    if (st['headReady'] == true) {
+      return {
+        ...base, 'status': 'ready', 'progress': total > 0 ? done / total * 100 : 100,
+        'streamId': hash, 'streamUrl': '$origin/api/stream_file/@$hash', 'downloadUrl': null
+      };
+    }
+    final headPct = (st['headPct'] as num?)?.toInt() ??
+        (done / headBytes * 100).clamp(0, 99).round();
+    final msg = tailReady ? 'Buffering start: $headPct%' : 'Loading video index & start: $headPct%';
+    return {...base, 'status': 'buffering', 'progress': headPct, 'streamId': hash, 'message': '$msg • $peers peers'};
+  }
+
   Future<Map<String, dynamic>> _prepareStream(Map<String, dynamic> p) async {
     final url = p['url'] as String?;
     final name = p['name'] as String?;
     if (url != null && (url.startsWith('http://') || url.startsWith('https://'))) {
       return {'status': 'ready', 'progress': 100, 'streamUrl': url, 'fileName': name ?? 'stream.mp4'};
     }
-    // Already downloaded? Play it from disk
-    if (name != null && name.isNotEmpty) {
-      for (final f in await _library()) {
-        if (f.uri.pathSegments.last == name) {
-          final size = await f.length();
-          return {
-            'status': 'ready', 'progress': 100, 'bufferedBytes': size, 'totalBytes': size, 'speed': 'On device',
-            'seeds': 0, 'fileName': name, 'streamUrl': f.uri.toString(),
-          };
-        }
-      }
+    // Already downloaded? Play it from disk (match with or without file extension).
+    final local = await _findLocalMatch(name);
+    if (local != null) {
+      final size = await local.length();
+      return {
+        'status': 'ready', 'progress': 100, 'bufferedBytes': size, 'totalBytes': size, 'speed': 'On device',
+        'seeds': 0, 'fileName': local.uri.pathSegments.last, 'streamUrl': local.uri.toString(),
+      };
     }
     final magnet = p['magnet'] as String?;
     if (magnet == null || !magnet.startsWith('magnet:')) return {'status': 'error', 'message': 'Missing magnet or stream URL'};
@@ -651,64 +1064,14 @@ class LocalBackend {
     } on TimeoutException {
       return {'status': 'error', 'message': 'The torrent engine did not accept the source in time. Try another source.'};
     } catch (e) {
-      return {'status': 'error', 'message': 'Could not add this torrent: ' + e.toString()};
+      return {'status': 'error', 'message': 'Could not add this torrent: $e'};
     }
     final addError = add['error']?.toString();
     if (addError != null && addError.isNotEmpty) {
-      return {'status': 'error', 'message': 'Torrent error: ' + addError};
+      return {'status': 'error', 'message': 'Torrent error: $addError'};
     }
     final hash = (add['hash'] ?? '').toString();
-    final suffix = hash.length > 41 ? hash.substring(41) : '';
-    final hashPart = hash.length >= 40 ? hash.substring(0, 40) : '';
-    final validHex = hashPart.length == 40 && hashPart.codeUnits.every((c) =>
-        (c >= 48 && c <= 57) || (c >= 97 && c <= 102));
-    final validSuffix = suffix == 'a' || int.tryParse(suffix) != null;
-    if (hash.length < 42 || hash[40] != '-' || !validHex || !validSuffix) {
-      return {'status': 'error', 'message': 'The torrent engine returned an invalid stream identifier.'};
-    }
-    _streamStartedAt.putIfAbsent(hash, () => DateTime.now());
-    _streamLastUsed[hash] = DateTime.now();
-    Map<String, dynamic> st;
-    try {
-      st = await Sandbox.status(hash).timeout(const Duration(seconds: 8));
-    } on TimeoutException {
-      return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0,
-        'speed': 'Connecting...', 'seeds': 0, 'streamId': hash, 'message': 'Connecting to torrent peers...'};
-    } catch (e) {
-      return {'status': 'error', 'message': 'Could not read torrent status: ' + e.toString()};
-    }
-    final peers = (st['peers'] as num?)?.toInt() ?? 0;
-    final speed = (st['speed'] as num?)?.toInt() ?? 0;
-    final speedStr = speed > 0 ? _fmt(speed) + '/s' : 'Connecting...';
-    final torrentError = st['error']?.toString();
-    if (torrentError != null && torrentError.isNotEmpty) {
-      return {'status': 'error', 'streamId': hash, 'message': 'Torrent failed: ' + torrentError};
-    }
-    if (st['state'] == 'unknown') {
-      return {'status': 'error', 'message': 'The torrent session lost this stream. Select the source again.'};
-    }
-    final startedAt = _streamStartedAt[hash] ?? DateTime.now();
-    if (DateTime.now().difference(startedAt) > const Duration(seconds: 90)) {
-      return {'status': 'error', 'streamId': hash, 'message': 'The torrent did not become playable within 90 seconds. Try another source.'};
-    }
-    if (st['state'] != 'ready') {
-      final metadata = st['state'] == 'metadata';
-      final message = metadata ? 'Reading torrent metadata' : 'Connecting to torrent peers';
-      return {'status': 'buffering', 'progress': 0, 'bufferedBytes': 0, 'totalBytes': 0, 'speed': speedStr, 'seeds': peers,
-        'streamId': hash, 'message': message + ' - ' + peers.toString() + ' peers'};
-    }
-    final total = (st['length'] as num?)?.toInt() ?? 0;
-    final done = (st['downloaded'] as num?)?.toInt() ?? 0;
-    final base = {'bufferedBytes': done, 'totalBytes': total, 'speed': speedStr, 'seeds': peers, 'fileName': st['name']};
-    if (st['headReady'] == true) {
-      return {...base, 'status': 'ready', 'progress': total > 0 ? done / total * 100 : 0,
-        'streamUrl': '$origin/api/stream_file/@$hash', 'downloadUrl': null};
-    }
-    if (DateTime.now().difference(startedAt) > const Duration(seconds: 90)) {
-      return {'status': 'error', 'streamId': hash, 'message': 'The source did not deliver enough initial video data within 90 seconds. Try another source.'};
-    }
-    final headPct = (done / (1 * 1024 * 1024) * 100).clamp(0, 99).round();
-    return {...base, 'status': 'buffering', 'progress': headPct, 'streamId': hash, 'message': 'Buffering stream: ${_fmt(done)} • $peers peers'};
+    return _streamStatus(hash);
   }
 
   Future<Map<String, dynamic>> _cancelStream(String id) async {
@@ -782,25 +1145,29 @@ class LocalBackend {
       ..contentLength = end - start + 1;
     if (req.method == 'HEAD') return req.response.close();
 
+    var clientClosed = false;
+    req.response.done.then((_) => clientClosed = true, onError: (_) => clientClosed = true);
+
     final raf = await File(path).open();
     try {
       var pos = start;
-      const chunk = 512 * 1024;
-      while (pos <= end) {
+      const chunk = 1024 * 1024; // 1 MB chunk for smoother streaming
+      while (pos <= end && !clientClosed) {
         final n = (end - pos + 1) < chunk ? end - pos + 1 : chunk;
         if (hash != null) {
-          // Torrent still downloading: wait for these pieces (they're bumped to the front)
+          // Torrent still downloading: wait for these pieces (parallel window bumped ahead).
           var waited = 0;
-          while (!await Sandbox.ensureRange(hash, pos, pos + n - 1)) {
-            if (waited > 120000) throw TimeoutException('pieces did not arrive');
-            await Future.delayed(const Duration(milliseconds: 300));
-            waited += 300;
+          while (!clientClosed && !await Sandbox.ensureRange(hash, pos, pos + n - 1)) {
+            if (waited > 35000) throw TimeoutException('pieces did not arrive');
+            await Future.delayed(const Duration(milliseconds: 250));
+            waited += 250;
             _streamLastUsed[hash] = DateTime.now();
           }
+          if (clientClosed) break;
         }
         await raf.setPosition(pos);
         final data = await raf.read(n);
-        if (data.isEmpty) break;
+        if (data.isEmpty || clientClosed) break;
         req.response.add(data);
         await req.response.flush();
         pos += data.length;

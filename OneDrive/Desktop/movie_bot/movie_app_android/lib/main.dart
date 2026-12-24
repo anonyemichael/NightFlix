@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:media_kit/media_kit.dart';
 
 import 'backend/server.dart';
 import 'backend/omnisave_cloud_config.dart';
@@ -22,12 +21,6 @@ Future<void> main() async {
   imageCache
     ..maximumSize = 160
     ..maximumSizeBytes = 64 * 1024 * 1024;
-  MediaKit.ensureInitialized();
-  try {
-    await OmniSaveCloudConfig.initialize();
-  } catch (_) {
-    // Cloud sync is optional until NightFlix project credentials are configured.
-  }
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -36,6 +29,11 @@ Future<void> main() async {
     systemNavigationBarIconBrightness: Brightness.light,
   ));
   runApp(const MyApp());
+  // Let the launch animation paint before optional cloud setup touches plugin
+  // channels or storage on a cold start.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(OmniSaveCloudConfig.initialize().catchError((_) {}));
+  });
 }
 
 class MyApp extends StatefulWidget {

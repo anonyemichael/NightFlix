@@ -15,7 +15,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _loading = true, _saving = false, _dirty = false;
   bool _wifiOnly = false, _metered = false, _tmdb = false, _connected = false;
-  bool _cloudConfigured = false, _exportFolderConfigured = false;
+  bool _cloudConfigured = false, _exportFolderConfigured = false, _autoExport = true;
   int _maxConcurrent = 3, _speedLimit = 0;
   String _downloadDir = 'Download/NightFlix', _cacheDir = '';
   String? _error;
@@ -36,6 +36,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _downloadDir = str(s['downloadDir']).isEmpty ? 'Download/NightFlix' : str(s['downloadDir']);
         _cacheDir = str(s['streamCacheDir']);
         _exportFolderConfigured = s['exportFolderConfigured'] == true;
+        _autoExport = s['autoExport'] != false;
         _tmdb = health['tmdbConfigured'] == true; _connected = health['status'] == 'ok';
         _cloudConfigured = OmniSaveCloudConfig.isReady;
         _loading = false; _dirty = false;
@@ -49,7 +50,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _saving = true);
     try {
       final s = await widget.request('/settings', body: {
-        'maxConcurrent': _maxConcurrent, 'speedLimitKBps': _speedLimit, 'wifiOnly': _wifiOnly,
+        'maxConcurrent': _maxConcurrent,
+        'speedLimitKBps': _speedLimit,
+        'wifiOnly': _wifiOnly,
+        'autoExport': _autoExport,
       });
       if (!mounted) return;
       setState(() {
@@ -57,6 +61,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _maxConcurrent = ((s['maxConcurrent'] as num?)?.toInt() ?? _maxConcurrent).clamp(1, 10);
         _speedLimit = (s['speedLimitKBps'] as num?)?.toInt() ?? _speedLimit;
         _wifiOnly = s['wifiOnly'] == true;
+        _autoExport = s['autoExport'] != false;
       });
       showNfSnack(context, 'Settings saved.');
     } catch (_) {
@@ -117,8 +122,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     child: Scaffold(
       appBar: AppBar(backgroundColor: bg, surfaceTintColor: Colors.transparent,
         title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22)),
-        actions: [IconButton(tooltip: 'NightFlix Cloud Downloads', icon: const Icon(Icons.cloud_outlined),
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CloudSeedboxScreen())))],
+        actions: [
+          IconButton(
+            tooltip: 'Cloud download sync',
+            icon: const Icon(Icons.cloud_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const CloudSeedboxScreen()),
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: _loading || _error != null ? null : SafeArea(child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -134,7 +146,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _statusRow('Local engine', _connected ? 'Connected' : 'Unavailable', _connected),
             _statusRow('TMDB charts', _tmdb ? 'Live' : 'Not configured', _tmdb),
             Text(_tmdb ? 'Weekly trends and richer metadata are enabled.'
-              : 'Using the Cinemeta catalogue. TMDB needs a server-side metadata proxy; no API key is embedded in Android.',
+              : 'Using the Cinemeta catalogue. Add TMDB_API_KEY to the app build to enable live charts and richer metadata.',
               style: const TextStyle(color: muted, fontSize: 13, height: 1.4)),
             const SizedBox(height: 10),
             _statusRow('Supabase sync', _cloudConfigured ? 'Connected' : 'Setup pending', _cloudConfigured),
@@ -170,6 +182,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 8),
             SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _chooseExportFolder,
               icon: const Icon(Icons.folder_open_rounded), label: Text(_exportFolderConfigured ? 'Change export folder' : 'Choose export folder'))),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _autoExport,
+              activeThumbColor: Colors.white,
+              activeTrackColor: red,
+              title: const Text('Auto-export completed downloads',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14.5)),
+              subtitle: Text(
+                _exportFolderConfigured
+                    ? 'Finished videos copy automatically to your export folder.'
+                    : 'Choose an export folder above to turn on automatic copies.',
+                style: const TextStyle(color: muted, fontSize: 12.5),
+              ),
+              onChanged: (v) => _change(() => _autoExport = v),
+            ),
           ]),
           const SizedBox(height: 4), const Center(child: BrandMark(size: 38)), const SizedBox(height: 10),
           Center(child: Text('NIGHTFLIX • ANDROID', style: TextStyle(color: Colors.white.withValues(alpha: .35), fontSize: 11, letterSpacing: 2.4))),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../backend/api.dart';
+import '../backend/source_selector.dart';
+import '../player/native_player.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/title_media_actions.dart';
@@ -358,22 +360,72 @@ class _DetailsScreenState extends State<DetailsScreen> {
               TrailerPreview(trailer: m['trailer'], alternates: m['trailers']),
               const SizedBox(height: 18),
               if ((!isSeries || seasonNumbers.isEmpty) && !animeHasEpisodes) ...[
-                TitleMediaActions(poster: str(_m['poster']), title: title, imdbId: _imdbId, mediaType: isSeries ? 'series' : 'movie', animeQuery: _isAnime ? title : null, request: widget.request, onPlay: widget.onPlay),
+                TitleMediaActions(
+                  poster: str(_m['poster']),
+                  title: title,
+                  imdbId: _imdbId,
+                  mediaType: isSeries ? 'series' : 'movie',
+                  animeQuery: _isAnime ? title : null,
+                  year: year.isEmpty ? null : year,
+                  request: widget.request,
+                  onPlay: widget.onPlay,
+                ),
                 if (_imdbId.isEmpty && !_isAnime)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
                     child: Text('Streaming and download sources are not available for this title.',
                         style: TextStyle(color: muted, fontSize: 13)),
                   ),
-              ] else
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _toggleSave,
-                    icon: Icon(_saved ? Icons.check_rounded : Icons.add_rounded),
-                    label: Text(_saved ? 'In My List' : 'Add to My List'),
+              ] else ...[
+                Row(children: [
+                  Expanded(
+                    flex: 5,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: red,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: () {
+                        final firstEp = seasonEpisodes.isNotEmpty
+                            ? seasonEpisodes.first
+                            : <String, dynamic>{'season': currentSeason, 'episode': 1};
+                        final epNum = int.tryParse(str(firstEp['episode'])) ?? 1;
+                        final epSeason = int.tryParse(str(firstEp['season'] ?? currentSeason)) ?? currentSeason;
+                        final epLabel = '$title S${epSeason.toString().padLeft(2, '0')}E${epNum.toString().padLeft(2, '0')}';
+                        NativePlayerPage.openStream(
+                          context,
+                          streamRequest: StreamRequest(
+                            title: epLabel,
+                            imdbId: _imdbId,
+                            mediaType: _isAnime ? 'anime' : 'series',
+                            season: epSeason,
+                            episode: epNum,
+                            animeQuery: _isAnime ? title : null,
+                            year: year.isEmpty ? null : year,
+                            poster: str(_m['poster']),
+                          ),
+                          backdropUrl: backdrop.isNotEmpty ? backdrop : str(_m['poster']),
+                          request: widget.request,
+                        );
+                      },
+                      icon: const Icon(Icons.play_arrow_rounded, size: 26),
+                      label: Text('Watch S$currentSeason E${seasonEpisodes.isNotEmpty ? (int.tryParse(str(seasonEpisodes.first['episode'])) ?? 1) : 1}'),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 4,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                      onPressed: _toggleSave,
+                      icon: Icon(_saved ? Icons.check_rounded : Icons.add_rounded),
+                      label: Text(_saved ? 'In List' : 'My List'),
+                    ),
+                  ),
+                ]),
+              ],
               if (_notice != null)
                 Padding(padding: const EdgeInsets.only(top: 12), child: Text(_notice!, style: const TextStyle(color: muted, fontSize: 13))),
               const SizedBox(height: 18),
@@ -538,27 +590,85 @@ class _DetailsScreenState extends State<DetailsScreen> {
     final number = int.tryParse(str(e['episode'])) ?? 0;
     final thumb = str(e['thumbnail']);
     final overview = str(e['overview']);
+    final epLabel = '$title S${season.toString().padLeft(2, '0')}E${number.toString().padLeft(2, '0')}';
+
+    void playEpisode() {
+      NativePlayerPage.openStream(
+        context,
+        streamRequest: StreamRequest(
+          title: epLabel,
+          imdbId: _imdbId,
+          mediaType: _isAnime ? 'anime' : 'series',
+          season: season,
+          episode: number > 0 ? number : 1,
+          animeQuery: _isAnime ? title : null,
+          year: yearOf(_m).isEmpty ? null : yearOf(_m),
+          poster: str(_m['poster']),
+        ),
+        backdropUrl: thumb.isNotEmpty ? thumb : (str(_m['background']).isNotEmpty ? str(_m['background']) : str(_m['poster'])),
+        request: widget.request,
+      );
+    }
+
     return Container(
       margin: const EdgeInsets.only(top: 10),
       decoration: BoxDecoration(
-        color: selected ? red.withValues(alpha: .12) : panel,
+        color: selected ? red.withValues(alpha: .14) : panel,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: selected ? red.withValues(alpha: .6) : hairline),
+        border: Border.all(color: selected ? red.withValues(alpha: .65) : hairline),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: () => setState(() => selected ? _selectedEpisodes.remove(i) : _selectedEpisodes.add(i)),
+          // Tapping an episode plays it immediately (like Netflix/Crunchyroll).
+          // Long-press or tap the checkbox to select episodes for bulk download.
+          onTap: () {
+            if (_selectedEpisodes.isNotEmpty) {
+              setState(() => selected ? _selectedEpisodes.remove(i) : _selectedEpisodes.add(i));
+            } else {
+              playEpisode();
+            }
+          },
+          onLongPress: () => setState(() => selected ? _selectedEpisodes.remove(i) : _selectedEpisodes.add(i)),
           child: Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.fromLTRB(10, 10, 6, 10),
             child: Row(children: [
+              // Thumbnail with clear play badge overlay
               ClipRRect(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 child: SizedBox(
-                  width: 104,
-                  height: 62,
-                  child: thumb.isNotEmpty ? NfImage(thumb, cacheWidth: 320, icon: Icons.play_circle_outline_rounded) : const ColoredBox(color: panelHigh, child: Icon(Icons.play_circle_outline_rounded, color: muted)),
+                  width: 118,
+                  height: 70,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      thumb.isNotEmpty
+                          ? NfImage(thumb, cacheWidth: 320, icon: Icons.play_arrow_rounded)
+                          : const ColoredBox(color: panelHigh),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x22000000), Color(0x66000000)],
+                          ),
+                        ),
+                      ),
+                      Center(
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: .58),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white70, width: 1.4),
+                          ),
+                          child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 22),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -570,30 +680,20 @@ class _DetailsScreenState extends State<DetailsScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(
                     overview.isEmpty ? 'S${season.toString().padLeft(2, '0')} • E${number.toString().padLeft(2, '0')}' : overview,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: muted, fontSize: 12.5, height: 1.3),
+                    style: const TextStyle(color: muted, fontSize: 12.5, height: 1.32),
                   ),
                 ]),
-              ),
-              TitleMediaActions(
-                compact: true,
-                poster: str(_m['poster']),
-                title: '$title S${season.toString().padLeft(2, '0')}E${number.toString().padLeft(2, '0')}',
-                imdbId: _imdbId,
-                season: season,
-                episode: number,
-                animeQuery: _isAnime ? title : null,
-                request: widget.request,
-                onPlay: widget.onPlay,
               ),
               Checkbox(
                 value: selected,
                 activeColor: red,
-                side: const BorderSide(color: Colors.white54, width: 1.5),
+                visualDensity: VisualDensity.compact,
+                side: const BorderSide(color: Colors.white38, width: 1.4),
                 onChanged: (v) => setState(() => v == true ? _selectedEpisodes.add(i) : _selectedEpisodes.remove(i)),
               ),
             ]),

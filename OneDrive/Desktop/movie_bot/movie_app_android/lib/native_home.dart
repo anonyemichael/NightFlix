@@ -186,38 +186,82 @@ class _NightFlixNavigationBar extends StatelessWidget {
     (label: 'Downloads', icon: Icons.file_download_outlined, activeIcon: Icons.file_download_rounded),
   ];
 
+  // Concentric geometry: outer radius (28) - uniform padding (5) = inner pill radius (23)
+  static const double _outerRadius = 28;
+  static const double _inset = 5;
+  static const double _innerRadius = _outerRadius - _inset;
+  static const double _barHeight = 66;
+
   @override
   Widget build(BuildContext context) {
+    final safeIndex = selectedIndex.clamp(0, _items.length - 1);
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+      minimum: const EdgeInsets.fromLTRB(14, 6, 14, 10),
       child: Container(
-        height: 76,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        height: _barHeight,
         decoration: BoxDecoration(
-          color: const Color(0xFF171A23),
-          borderRadius: BorderRadius.circular(25),
-          border: Border.all(color: Colors.white.withValues(alpha: .075)),
+          color: const Color(0xFF161822),
+          borderRadius: BorderRadius.circular(_outerRadius),
+          border: Border.all(color: Colors.white.withValues(alpha: .08), width: 1),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: .32),
-              blurRadius: 24,
+              color: Colors.black.withValues(alpha: .38),
+              blurRadius: 22,
               offset: const Offset(0, 8),
             ),
           ],
         ),
-        child: Row(
-          children: [
-            for (var i = 0; i < _items.length; i++)
-              Expanded(
-                child: _NavigationItem(
-                  item: _items[i],
-                  selected: selectedIndex == i,
-                  count: i == 3 ? savedCount : 0,
-                  onTap: () => onSelected(i),
-                ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_outerRadius),
+          child: Material(
+            color: Colors.transparent,
+            child: Padding(
+              padding: const EdgeInsets.all(_inset),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final itemWidth = constraints.maxWidth / _items.length;
+                  return Stack(
+                    children: [
+                      // Single smooth sliding active indicator pill (concentric with outer capsule)
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 240),
+                        curve: Curves.easeOutCubic,
+                        left: itemWidth * safeIndex,
+                        top: 0,
+                        bottom: 0,
+                        width: itemWidth,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: red.withValues(alpha: .18),
+                            borderRadius: BorderRadius.circular(_innerRadius),
+                            border: Border.all(
+                              color: red.withValues(alpha: .34),
+                              width: 0.9,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          for (var i = 0; i < _items.length; i++)
+                            Expanded(
+                              child: _NavigationItem(
+                                item: _items[i],
+                                selected: safeIndex == i,
+                                count: i == 3 ? savedCount : 0,
+                                radius: _innerRadius,
+                                onTap: () => onSelected(i),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
               ),
-          ],
+            ),
+          ),
         ),
       ),
     );
@@ -228,85 +272,88 @@ class _NavigationItem extends StatelessWidget {
   final ({String label, IconData icon, IconData activeIcon}) item;
   final bool selected;
   final int count;
+  final double radius;
   final VoidCallback onTap;
 
   const _NavigationItem({
     required this.item,
     required this.selected,
     required this.count,
+    required this.radius,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = red;
+    final activeColor = redSoft;
     return Semantics(
       button: true,
       selected: selected,
       label: item.label,
-      child: Tooltip(
-        message: item.label,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          splashColor: red.withValues(alpha: .16),
-          highlightColor: red.withValues(alpha: .08),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            decoration: BoxDecoration(
-              color: selected ? activeColor.withValues(alpha: .17) : Colors.transparent,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(radius),
+        splashColor: red.withValues(alpha: .14),
+        highlightColor: red.withValues(alpha: .07),
+        hoverColor: Colors.white.withValues(alpha: .05),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedScale(
+                    scale: selected ? 1.06 : 1.0,
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(
                       selected ? item.activeIcon : item.icon,
-                      size: selected ? 26 : 24,
-                      color: selected ? activeColor : const Color(0xFF9298A7),
+                      size: 22,
+                      color: selected ? activeColor : const Color(0xFF9399A8),
                     ),
-                    if (count > 0)
-                      Positioned(
-                        right: -10,
-                        top: -7,
-                        child: Container(
-                          constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          decoration: BoxDecoration(
-                            color: activeColor,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFF171A23), width: 1.4),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            count > 99 ? '99+' : '$count',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 8,
-                              fontWeight: FontWeight.w800,
-                            ),
+                  ),
+                  if (count > 0)
+                    Positioned(
+                      right: -9,
+                      top: -6,
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        decoration: BoxDecoration(
+                          color: red,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFF161822), width: 1.4),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          count > 99 ? '99+' : '$count',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                AnimatedDefaultTextStyle(
+                    ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: AnimatedDefaultTextStyle(
                   duration: const Duration(milliseconds: 180),
                   style: TextStyle(
-                    color: selected ? Colors.white : const Color(0xFF9298A7),
-                    fontSize: 11,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? Colors.white : const Color(0xFF9399A8),
+                    fontSize: 10.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     letterSpacing: .1,
                   ),
                   child: Text(item.label, maxLines: 1),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

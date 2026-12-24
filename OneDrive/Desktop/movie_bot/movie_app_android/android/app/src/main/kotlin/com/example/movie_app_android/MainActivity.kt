@@ -10,8 +10,9 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
-    // libtorrent calls can block briefly; keep them off the UI thread
-    private val worker = Executors.newSingleThreadExecutor()
+    // Separate executors so heavy I/O (exportFile, httpList) never starves live streaming.
+    private val streamExecutor = Executors.newFixedThreadPool(4)
+    private val ioExecutor = Executors.newSingleThreadExecutor()
     private var sandboxChannel: MethodChannel? = null
     private var pendingFolderResult: MethodChannel.Result? = null
     private val chooseFolderRequest = 7314
@@ -120,7 +121,11 @@ class MainActivity : FlutterActivity() {
                 }
                 return@setMethodCallHandler
             }
-            worker.execute {
+            val executor = when (call.method) {
+                "ensureRange", "status", "add", "remove", "dropIdleStreams" -> streamExecutor
+                else -> ioExecutor
+            }
+            executor.execute {
                 try {
                     val a = { k: String -> call.argument<Any>(k) }
                     val value: Any? = when (call.method) {
@@ -143,8 +148,12 @@ class MainActivity : FlutterActivity() {
                         }
                         "settings" -> TorrentSandbox.settings()
                         "applySettings" -> {
-                            TorrentSandbox.applySettings((a("maxConcurrent") as? Number)?.toInt(),
-                                (a("speedLimitKBps") as? Number)?.toInt(), a("wifiOnly") as? Boolean)
+                            TorrentSandbox.applySettings(
+                                (a("maxConcurrent") as? Number)?.toInt(),
+                                (a("speedLimitKBps") as? Number)?.toInt(),
+                                a("wifiOnly") as? Boolean,
+                                a("autoExport") as? Boolean,
+                            )
                             TorrentSandbox.settings()
                         }
                         "httpDownload" -> {

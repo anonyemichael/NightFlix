@@ -3,7 +3,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
+
+import 'source_selector.dart';
 
 const _trackers = [
   'udp://tracker.opentrackr.org:1337/announce',
@@ -11,8 +12,11 @@ const _trackers = [
   'udp://tracker.torrent.eu.org:451/announce',
   'udp://explodie.org:6969/announce',
   'udp://tracker.openbittorrent.com:6969/announce',
-  'udp://opentracker.i2p.rocks:6969/announce',
   'udp://tracker.cyberia.is:6969/announce',
+  // HTTPS trackers work on mobile carriers / Wi-Fi that block UDP.
+  'https://tracker.tamersunion.org:443/announce',
+  'https://tracker.gbitt.info:443/announce',
+  'https://open.tracker.cl:1337/announce',
 ];
 
 class Sources {
@@ -624,15 +628,8 @@ query ($id: Int) {
     };
   }
 
-  static double _sizeGb(Object? size) {
-    final m = RegExp(r'([0-9.]+)\s*(TB|GB|MB|KB)', caseSensitive: false).firstMatch('$size');
-    if (m == null) return 0;
-    final mult = {'KB': 1e-6, 'MB': 1e-3, 'GB': 1.0, 'TB': 1e3}[m.group(2)!.toUpperCase()]!;
-    return double.parse(m.group(1)!) * mult;
-  }
-
-  /// Drop duplicates (same hash + file) and put fast-starting sources first.
-  static List<Map<String, dynamic>> rank(List<Map<String, dynamic>> list) {
+  /// Drop duplicates (same hash + file) and put fast, compact, healthy sources first.
+  static List<Map<String, dynamic>> rank(List<Map<String, dynamic>> list, {bool isEpisode = false}) {
     final seen = <String>{};
     final out = <Map<String, dynamic>>[];
     for (final t in list) {
@@ -641,20 +638,20 @@ query ($id: Int) {
       if (seen.add(key)) out.add(t);
     }
     double score(Map t) {
-      final quality = '${t['quality'] ?? ''}'.toLowerCase();
-      final qualityBonus = switch (quality) {
-        '1080p' => 500.0,
-        '720p' => 400.0,
-        '420p' => 300.0,
-        '320p' => 200.0,
-        _ => -500.0,
-      };
-      final sizeGb = _sizeGb(t['size']);
-      final sizePenalty = sizeGb <= 0 ? 0.0 : min(sizeGb, 25.0) * 18.0;
-      final seedCount = t['seeds'] is int ? t['seeds'] as int : 0;
-      final seedScore = seedCount.clamp(0, 1000).toDouble() * 0.8;
-      final audioBonus = t['audioOk'] == true ? 20.0 : 0.0;
-      return qualityBonus + seedScore + audioBonus - sizePenalty;
+      final quality = SourceSelector.normalizeQuality('${t['quality'] ?? ''}', '${t['name'] ?? t['title'] ?? ''}');
+      final sizeBytes = SourceSelector.parseSizeBytes(t['size'], t['rawSize']);
+      final seedCount = t['seeds'] is int ? t['seeds'] as int : (int.tryParse('${t['seeds']}') ?? 0);
+      final bucket = SourceSelector.audioBucketOf(Map<String, dynamic>.from(t));
+      return SourceSelector.scoreCandidate(
+        sourceKind: '${t['url'] ?? ''}'.startsWith('http') ? 'direct' : 'torrent',
+        quality: quality,
+        sizeBytes: sizeBytes,
+        seeds: seedCount,
+        audioOk: t['audioOk'] == null ? true : t['audioOk'] == true,
+        audioBucket: bucket,
+        title: '${t['name'] ?? t['title'] ?? ''}',
+        isEpisode: isEpisode,
+      );
     }
     out.sort((a, b) => score(b).compareTo(score(a)));
     return out;
@@ -681,7 +678,7 @@ query ($id: Int) {
           ((v['season'] as num).toInt(), (v['episode'] as num).toInt())
     }.toList()
       ..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
-    final recent = eps.length > 40 ? eps.sublist(eps.length - 40) : eps;
+    final recent = eps.length > 16 ? eps.sublist(eps.length - 16) : eps;
     var failed = 0;
     Future<List<Map<String, dynamic>>> one((int, int) se) async {
       try {
@@ -690,7 +687,7 @@ query ($id: Int) {
             .map((s) => parseTorrentio(s as Map, season: se.$1, episode: se.$2))
             .whereType<Map<String, dynamic>>()
             .toList();
-        return rank(parsed).take(15).toList();
+        return rank(parsed, isEpisode: true).take(15).toList();
       } catch (_) {
         failed++;
         return <Map<String, dynamic>>[];
@@ -712,7 +709,7 @@ query ($id: Int) {
           return rank(((d['streams'] as List?) ?? [])
                   .map((x) => parseTorrentio(x as Map, season: s, episode: e))
                   .whereType<Map<String, dynamic>>()
-                  .toList())
+                  .toList(), isEpisode: true)
               .take(30)
               .toList();
         } catch (_) {
@@ -757,6 +754,80 @@ query ($id: Int) {
       .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
       .trim();
 
+  /// Strict title matcher for MovieBox (`omniOptions`).
+  /// MovieBox returns unrelated fallback titles (e.g. "Hexed"), scrambled word
+  /// orders (e.g. "Doomsday Avengers"), and Hindi/cam knockoffs (e.g.
+  /// "Spider-Man: Brand New Day[Hindi] [Full movie]"). Reject all of those so
+  /// NightFlix only ever plays or downloads the actual requested title.
+  static int omniTitleScore(String queryTitle, String? candidateTitle, {String? year, String? candidateYear}) {
+    final rawQuery = queryTitle.trim();
+    final rawCand = (candidateTitle ?? '').trim();
+    if (rawQuery.isEmpty || rawCand.isEmpty) return -1;
+
+    final rawCandLower = rawCand.toLowerCase();
+    final rawQueryLower = rawQuery.toLowerCase();
+
+    // Reject foreign-language / cam / fan-made knockoff tags in candidate title
+    // unless the user's requested title itself contains that term.
+    const badTags = [
+      'hindi', 'tamil', 'telugu', 'malayalam', 'kannada', 'bengali', 'punjabi',
+      'arabic', 'french', 'spanish', 'russian', 'turkish', 'tagalog', 'indonesian',
+      'urdu', 'persian', 'vietnamese', 'thai', 'polish', 'portuguese',
+      'full movie', 'camrip', 'hdcam', 'telesync', 'fan made', 'fanmade',
+      'trailer', 'teaser', 'review', 'explained', 'ending explained', 'recap',
+      'dubbed', 'dub]', '[dub',
+    ];
+    for (final tag in badTags) {
+      if (rawCandLower.contains(tag) && !rawQueryLower.contains(tag)) {
+        return -1;
+      }
+    }
+
+    // Reject clearly mismatched release year (e.g. Digger 2021 vs Digger 2026).
+    final qYearMatch = RegExp(r'\b(19\d\d|20\d\d)\b').firstMatch(year ?? '');
+    final cYearMatch = RegExp(r'\b(19\d\d|20\d\d)\b').firstMatch(candidateYear ?? '');
+    if (qYearMatch != null && cYearMatch != null) {
+      final qy = int.parse(qYearMatch.group(1)!);
+      final cy = int.parse(cYearMatch.group(1)!);
+      if ((qy - cy).abs() > 1) return -1;
+    }
+
+    // Normalize both titles while preserving exact WORD ORDER.
+    String strictNorm(String s) => s
+        .replaceAll(RegExp(r'\(\s*(19\d\d|20\d\d)\s*\)|\[\s*(19\d\d|20\d\d)\s*\]'), ' ')
+        .replaceAll(RegExp(r'\bS\d+(-S?\d+)?\b|\bseason\s*\d+', caseSensitive: false), ' ')
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .trim();
+
+    final target = strictNorm(rawQuery);
+    final cand = strictNorm(rawCand);
+    if (target.isEmpty || cand.isEmpty) return -1;
+
+    // Exact word-for-word, order-for-order match.
+    if (cand == target) return 100;
+
+    // Also allow ignoring a leading article ("the ", "a ", "an ").
+    String stripArticle(String s) => s.replaceFirst(RegExp(r'^(the|a|an)\s+'), '').trim();
+    if (stripArticle(cand) == stripArticle(target) && stripArticle(target).isNotEmpty) {
+      return 90;
+    }
+
+    // Allow MovieBox suffixes like "Inception (2010)" or "Title: Remastered",
+    // never reversed word order ("Doomsday Avengers") or extra sequel numbers.
+    if (cand.startsWith('$target ')) {
+      final tail = cand.substring(target.length).trim();
+      if (RegExp(r'^(19\d\d|20\d\d|4k|hd|remastered|extended|directors cut|unrated|special edition)$').hasMatch(tail)) {
+        return 80;
+      }
+    }
+
+    return -1;
+  }
+
+  static bool omniTitleMatches(String queryTitle, String? candidateTitle, {String? year, String? candidateYear}) =>
+      omniTitleScore(queryTitle, candidateTitle, year: year, candidateYear: candidateYear) > 0;
+
   final Map<String, (DateTime, Map<String, dynamic>)> _omniCache = {};
 
   /// Cached 10 min (CDN links are signed and expire); one retry with a fresh guest token.
@@ -798,23 +869,22 @@ query ($id: Int) {
                     as Map)['items'] as List?) ??
             [];
         final wantType = {'movie': 1, 'series': 2}[kind];
-        final target = _norm(clean);
         int score(Map it) {
-          var s = 0;
-          final t = _norm(it['title'] as String?);
-          if (t == target) {
-            s += 50;
-          } else if (t.startsWith(target) || target.startsWith(t)) {
+          // Require exact media type match (never match a movie with a TV show or vice versa).
+          if (it['subjectType'] != 1 && it['subjectType'] != 2) return -1;
+          if (wantType != null && it['subjectType'] != wantType) return -1;
+          final itemYear = '${it['releaseDate'] ?? ''}';
+          final titleScore = omniTitleScore(
+            clean.isEmpty ? title : clean,
+            it['title'] as String?,
+            year: year,
+            candidateYear: itemYear,
+          );
+          if (titleScore <= 0) return -1;
+          var s = titleScore;
+          if (year != null && year.length >= 4 && itemYear.startsWith(year.substring(0, 4))) {
             s += 25;
-          } else if (t.contains(target)) {
-            s += 10;
           }
-          if (wantType != null && it['subjectType'] == wantType) {
-            s += 30;
-          } else if (it['subjectType'] != 1 && it['subjectType'] != 2) {
-            s -= 100;
-          }
-          if (year != null && year.length >= 4 && '${it['releaseDate'] ?? ''}'.startsWith(year.substring(0, 4))) s += 20;
           return s;
         }
         final ok = items.whereType<Map>().where((it) => score(it) > 0).toList();
@@ -845,7 +915,12 @@ query ($id: Int) {
         }
       } catch (_) {}
       final q = Uri(queryParameters: {'id': subId, 'se': '$season', 'ep': '$episode', 'detailPath': path, 'supportCodecs[h264]': '1'}).query;
-      final dl = await _omni('subject/download?$q') as Map;
+      var dl = await _omni('subject/download?$q') as Map;
+      // MovieBox stores movie files under se=0&ep=0 rather than se=1&ep=1.
+      if (((dl['downloads'] as List?) ?? []).isEmpty && kind == 'movie' && (season != 0 || episode != 0)) {
+        final q0 = Uri(queryParameters: {'id': subId, 'se': '0', 'ep': '0', 'detailPath': path, 'supportCodecs[h264]': '1'}).query;
+        dl = await _omni('subject/download?$q0') as Map;
+      }
       final active = dubs.where((d) => d['active'] == true).firstOrNull;
       final langTag = active == null || active['kind'] == 'original'
           ? ''
@@ -896,48 +971,68 @@ query ($id: Int) {
   }
 
   /// Anime by title: Nyaa's RSS feed (English-translated releases).
-  Future<List<Map<String, dynamic>>> animeTorrents(String query) => _cached('anime:${query.toLowerCase()}', _torrentTtl, () async {
-        try {
-          final xml = await getText('https://nyaa.si/?page=rss&c=1_2&f=0&q=${Uri.encodeQueryComponent(query)}');
-          final items = RegExp(r'<item>([\s\S]*?)</item>').allMatches(xml);
-          String tag(String body, String name) =>
-              RegExp('<$name>([\\s\\S]*?)</$name>').firstMatch(body)?.group(1)?.replaceAll(RegExp(r'<!\[CDATA\[|\]\]>'), '').trim() ?? '';
-          final out = <Map<String, dynamic>>[];
-          for (final it in items.take(60)) {
-            final b = it.group(1)!;
-            final title = _unescape(tag(b, 'title'));
-            final hash = tag(b, 'nyaa:infoHash');
-            if (hash.isEmpty) continue;
-            final low = title.toLowerCase();
-            final seasonEpisode = RegExp(r'\bS(\d{1,2})E(\d{1,3})\b', caseSensitive: false).firstMatch(title);
-            final ep = seasonEpisode?.group(2) ??
-                RegExp(r'(?:\s-\s|\bE|\bEP)(\d{1,4})\b', caseSensitive: false).firstMatch(title)?.group(1);
-            final magnet = _magnet(hash, title);
-            out.add({
-              'name': title,
-              'title': title,
-              'quality': low.contains('1080') ? '1080p'
-                  : low.contains('720') ? '720p'
-                  : RegExp(r'\b420p?\b').hasMatch(low) ? '420p'
-                  : RegExp(r'\b320p?\b').hasMatch(low) ? '320p'
-                  : low.contains('2160') || low.contains('4k') ? '4K' : 'Unknown',
-              'size': tag(b, 'nyaa:size'),
-              'seeds': int.tryParse(tag(b, 'nyaa:seeders')) ?? 0,
-              'peers': int.tryParse(tag(b, 'nyaa:leechers')) ?? 0,
-              'url': magnet,
-              'magnet': magnet,
-              'season': seasonEpisode != null ? int.parse(seasonEpisode.group(1)!) : 1,
-              'episode': ep != null ? int.parse(ep) : null,
-              'isDub': RegExp(r'dub|dual', caseSensitive: false).hasMatch(title),
-              'audio': RegExp(r'dual[ -]?audio', caseSensitive: false).hasMatch(title)
-                  ? 'Dual Audio'
-                  : RegExp(r'dub', caseSensitive: false).hasMatch(title) ? 'Dubbed' : 'Subbed',
-            });
-          }
-          return rank(out);
-        } catch (_) {
-          return <Map<String, dynamic>>[];
+  /// Supports both SxxExx and Nyaa's dominant "Title - 05" numbering.
+  Future<List<Map<String, dynamic>>> animeTorrents(String query, {int? season, int? episode}) =>
+      _cached('anime:${query.toLowerCase()}:$season:$episode', _torrentTtl, () async {
+        final queries = <String>[query.trim()];
+        if (episode != null && episode > 0) {
+          final cleanBase = query
+              .replaceAll(RegExp(r'\bS\d{1,2}E\d{1,4}\b', caseSensitive: false), '')
+              .trim();
+          final epPad = episode.toString().padLeft(2, '0');
+          final seTag = 'S${(season ?? 1).toString().padLeft(2, '0')}E$epPad';
+          queries
+            ..clear()
+            ..add('$cleanBase $epPad')
+            ..add('$cleanBase $seTag');
         }
+        Future<List<Map<String, dynamic>>> fetchQuery(String q) async {
+          try {
+            final xml = await getText('https://nyaa.si/?page=rss&c=1_2&f=0&q=${Uri.encodeQueryComponent(q)}');
+            final items = RegExp(r'<item>([\s\S]*?)</item>').allMatches(xml);
+            String tag(String body, String name) =>
+                RegExp('<$name>([\\s\\S]*?)</$name>').firstMatch(body)?.group(1)?.replaceAll(RegExp(r'<!\[CDATA\[|\]\]>'), '').trim() ?? '';
+            final out = <Map<String, dynamic>>[];
+            for (final it in items.take(60)) {
+              final b = it.group(1)!;
+              final title = _unescape(tag(b, 'title'));
+              final hash = tag(b, 'nyaa:infoHash');
+              if (hash.isEmpty) continue;
+              if (episode != null && episode > 0 &&
+                  !SourceSelector.animeEpisodeMatches(title, season: season, episode: episode)) {
+                continue;
+              }
+              final seasonEpisode = RegExp(r'\bS(\d{1,2})E(\d{1,3})\b', caseSensitive: false).firstMatch(title);
+              final ep = seasonEpisode?.group(2) ??
+                  RegExp(r'(?:\s-\s|\bE|\bEP)(\d{1,4})\b', caseSensitive: false).firstMatch(title)?.group(1);
+              final magnet = _magnet(hash, title);
+              final info = audioInfo(title);
+              out.add({
+                'name': title,
+                'title': title,
+                'quality': SourceSelector.normalizeQuality('', title),
+                'size': tag(b, 'nyaa:size'),
+                'seeds': int.tryParse(tag(b, 'nyaa:seeders')) ?? 0,
+                'peers': int.tryParse(tag(b, 'nyaa:leechers')) ?? 0,
+                'url': magnet,
+                'magnet': magnet,
+                'season': seasonEpisode != null ? int.parse(seasonEpisode.group(1)!) : (season ?? 1),
+                'episode': ep != null ? int.parse(ep) : episode,
+                ...info,
+                'isDub': RegExp(r'dub|dual', caseSensitive: false).hasMatch(title),
+                'audio': RegExp(r'dual[ -]?audio', caseSensitive: false).hasMatch(title)
+                    ? 'Dual Audio'
+                    : RegExp(r'dub', caseSensitive: false).hasMatch(title) ? 'Dubbed' : 'Subbed',
+              });
+            }
+            return out;
+          } catch (_) {
+            return <Map<String, dynamic>>[];
+          }
+        }
+        final batches = await Future.wait(queries.toSet().map(fetchQuery));
+        final combined = batches.expand((l) => l).toList();
+        return rank(combined, isEpisode: episode != null && episode > 0);
       }, keep: (l) => l.isNotEmpty);
 
   static String _unescape(String s) =>

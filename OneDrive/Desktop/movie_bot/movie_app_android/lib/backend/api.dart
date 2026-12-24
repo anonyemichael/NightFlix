@@ -6,24 +6,26 @@ const apiBase = 'http://127.0.0.1:8000/api';
 
 typedef ApiRequest = Future<Map<String, dynamic>> Function(String path, {Map<String, dynamic>? body});
 
+final HttpClient _sharedApiClient = HttpClient()
+  ..connectionTimeout = const Duration(seconds: 15)
+  ..idleTimeout = const Duration(seconds: 30)
+  ..maxConnectionsPerHost = 12;
+
 Future<Map<String, dynamic>> apiRequest(String path, {Map<String, dynamic>? body}) async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-  try {
-    final uri = Uri.parse(apiBase + path);
-    final req = body == null ? await client.getUrl(uri) : await client.postUrl(uri);
-    if (body != null) {
-      req.headers.contentType = ContentType.json;
-      req.write(jsonEncode(body));
-    }
-    final res = await req.close().timeout(const Duration(seconds: 30));
-    final raw = await utf8.decoder.bind(res).join();
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw HttpException('HTTP ${res.statusCode}');
-    }
-    return Map<String, dynamic>.from(jsonDecode(raw) as Map);
-  } finally {
-    client.close(force: true);
+  final uri = Uri.parse(apiBase + path);
+  final req = body == null
+      ? await _sharedApiClient.getUrl(uri)
+      : await _sharedApiClient.postUrl(uri);
+  if (body != null) {
+    req.headers.contentType = ContentType.json;
+    req.write(jsonEncode(body));
   }
+  final res = await req.close().timeout(const Duration(seconds: 30));
+  final raw = await utf8.decoder.bind(res).join();
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    throw HttpException('HTTP ${res.statusCode}');
+  }
+  return Map<String, dynamic>.from(jsonDecode(raw) as Map);
 }
 
 /// Safely turns a decoded JSON value into a list of maps.

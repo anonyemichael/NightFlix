@@ -35,10 +35,11 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object TorrentSandbox {
     private const val TAG = "NightFlixSandbox"
-    // Launch the player after a smaller initial window; later byte ranges are fetched on demand.
+    // Launch playback as soon as the first 1 MB is on disk; container tail &
+    // upcoming chunks download in parallel so startup never blocks 40s on one rare tail piece.
     private const val HEAD_BYTES = 1L * 1024 * 1024
-    // Keep a modest rolling window so startup pieces are not competing with a huge prefetch.
-    private const val READ_AHEAD_BYTES = 8L * 1024 * 1024
+    // Parallel sliding read-ahead window so libtorrent fetches upcoming chunks concurrently from multiple peers.
+    private const val READ_AHEAD_BYTES = 24L * 1024 * 1024
     private const val STREAM_CACHE_LIMIT = 8L * 1024 * 1024 * 1024
 
     /**
@@ -75,6 +76,8 @@ object TorrentSandbox {
         private set
     var speedLimitKBps = 0
         private set
+    var autoExport = true
+        private set
 
     @Synchronized
     fun start(context: Context) {
@@ -85,6 +88,7 @@ object TorrentSandbox {
         wifiOnly = prefs.getBoolean("wifiOnly", false)
         maxConcurrent = prefs.getInt("maxConcurrent", 3)
         speedLimitKBps = prefs.getInt("speedLimitKBps", 0)
+        autoExport = prefs.getBoolean("autoExport", true)
 
         val sp = SettingsPack()
         sp.setBoolean(settings_pack.bool_types.enable_dht.swigValue(), true)
@@ -93,7 +97,7 @@ object TorrentSandbox {
         sp.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), true)
         sp.setBoolean(settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
         sp.setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
-        sp.connectionsLimit(200)
+        sp.connectionsLimit(300)
         sp.activeDownloads(maxConcurrent)
         sp.downloadRateLimit(speedLimitKBps * 1024)
         sp.setDhtBootstrapNodes("dht.libtorrent.org:25401,router.bittorrent.com:6881,dht.transmissionbt.com:6881,router.utorrent.com:6881")
@@ -164,7 +168,7 @@ object TorrentSandbox {
             SessionHandle(s.swig()).asyncAddTorrent(params)
         }
         persist()
-        if (mode == "download") SandboxService.ensureRunning(appContext)
+        if (mode == "download" || mode == "stream") SandboxService.ensureRunning(appContext)
         return mapOf("hash" to id, "existing" to false)
     }
 
@@ -190,6 +194,18 @@ object TorrentSandbox {
             val clean = { s: String -> s.lowercase().replace(Regex("[^a-z0-9]"), "") }
             val target = clean(job.wantName)
             idx = (0 until n).firstOrNull { clean(fs.fileName(it)).let { f -> f == target || f.contains(target) } } ?: -1
+            // Fallback: match SxxExx / episode token inside multi-episode packs
+            if (idx < 0) {
+                val se = Regex("s(\\d{1,2})e(\\d{1,3})", RegexOption.IGNORE_CASE).find(job.wantName)
+                if (se != null) {
+                    val sNum = se.groupValues[1].toIntOrNull()
+                    val eNum = se.groupValues[2].toIntOrNull()
+                    if (sNum != null && eNum != null) {
+                        val pat = Regex("s0*${sNum}e0*${eNum}(?!\\d)", RegexOption.IGNORE_CASE)
+                        idx = (0 until n).firstOrNull { VIDEO.containsMatchIn(fs.fileName(it)) && pat.containsMatchIn(fs.fileName(it)) } ?: -1
+                    }
+                }
+            }
         }
         if (idx < 0) {
             val videos = (0 until n).filter { VIDEO.containsMatchIn(fs.fileName(it)) }
@@ -199,14 +215,24 @@ object TorrentSandbox {
         // A download without a chosen file keeps the whole torrent (e.g. a season pack)
         applyPriorities(job.hash, h)
         if (job.mode == "stream") {
-            val pl = ti.pieceLength().toLong()
+            h.setFlags(org.libtorrent4j.TorrentFlags.SEQUENTIAL_DOWNLOAD)
+            val pl = ti.pieceLength().toLong().coerceAtLeast(1L)
             val off = fs.fileOffset(idx)
             val len = fs.fileSize(idx)
-            val first = (off / pl).toInt()
-            val last = ((off + len - 1) / pl).toInt()
-            val headLast = minOf(last, ((off + HEAD_BYTES - 1) / pl).toInt())
-            for ((k, p) in (first..headLast).withIndex()) h.setPieceDeadline(p, 200 + k * 100)
-            if (last > headLast) h.setPieceDeadline(last, 400) // container index often lives at the end
+            if (len > 0) {
+                val first = (off / pl).toInt()
+                val last = ((off + len - 1) / pl).toInt()
+                val headLast = minOf(last, ((off + minOf(HEAD_BYTES, len) - 1) / pl).toInt())
+                // During startup, focus 100% of peer bandwidth on head + tail (moov/cues)
+                // so playback starts fast instead of diluting speed across 24 MB ahead.
+                // Once headReady is true, ensureRange() opens the full parallel read-ahead window.
+                for ((k, p) in (first..headLast).withIndex()) {
+                    h.setPieceDeadline(p, 100 + k * 50)
+                }
+                if (last > headLast) {
+                    h.setPieceDeadline(last, 120) // MP4 moov atom / MKV cues
+                }
+            }
         }
         job.configured = true
         persist()
@@ -231,12 +257,23 @@ object TorrentSandbox {
         val ti = h.torrentFile() ?: return base + ("state" to "metadata")
         val fs = ti.files()
         val idx = job.fileIndex
+        if (idx !in 0 until fs.numFiles()) return base + ("state" to "metadata")
         val fileLen = fs.fileSize(idx)
         val done = h.fileProgress(TorrentHandle.PIECE_GRANULARITY).getOrElse(idx) { 0L }.coerceAtMost(fileLen)
-        val pl = ti.pieceLength().toLong()
+        val pl = ti.pieceLength().toLong().coerceAtLeast(1L)
         val off = fs.fileOffset(idx)
-        val headEnd = off + minOf(HEAD_BYTES, fileLen) - 1
-        val headReady = ((off / pl).toInt()..(headEnd / pl).toInt()).all { h.havePiece(it) }
+        val firstPiece = (off / pl).toInt()
+        val lastPiece = if (fileLen > 0) ((off + fileLen - 1) / pl).toInt() else firstPiece
+        val headEnd = off + minOf(HEAD_BYTES, fileLen.coerceAtLeast(1L)) - 1
+        val headLastPiece = (headEnd / pl).toInt().coerceAtMost(lastPiece)
+        val totalHeadPieces = (headLastPiece - firstPiece + 1).coerceAtLeast(1)
+        val readyHeadPieces = (firstPiece..headLastPiece).count { h.havePiece(it) }
+        val headPiecesReady = readyHeadPieces == totalHeadPieces
+        val tailReady = fileLen <= HEAD_BYTES || h.havePiece(lastPiece)
+        // Do NOT block startup waiting 40s for a single tail piece (MKV and faststart MP4
+        // play straight from piece 0; if an MP4 needs a trailing moov atom, ensureRange fetches it).
+        val headReady = headPiecesReady
+        val headPct = if (headReady) 100 else ((readyHeadPieces * 100) / totalHeadPieces).coerceIn(0, 99)
         // Whole-torrent jobs count the torrent; per-file jobs count only their file
         // (other episodes of the pack may be downloading on the same handle)
         val whole = job.mode == "download" && job.wantIdx == null && job.wantName == null
@@ -257,6 +294,9 @@ object TorrentSandbox {
             "progress" to if (wanted > 0) wantedDone.toDouble() / wanted else 0.0,
             "finished" to (wanted > 0 && wantedDone >= wanted),
             "headReady" to headReady,
+            "tailReady" to tailReady,
+            "headPct" to headPct,
+            "headBytes" to HEAD_BYTES,
             "eta" to if (rate > 0) (wanted - wantedDone) / rate else -1,
         )
     }
@@ -273,17 +313,20 @@ object TorrentSandbox {
         val ti = h.torrentFile() ?: return false
         if (job.fileIndex < 0) return false
         val fs = ti.files()
-        val pl = ti.pieceLength().toLong()
+        val pl = ti.pieceLength().toLong().coerceAtLeast(1L)
         val off = fs.fileOffset(job.fileIndex)
         val fileEnd = off + fs.fileSize(job.fileIndex) - 1
         val first = ((off + start) / pl).toInt()
         val last = ((off + end).coerceAtMost(fileEnd) / pl).toInt()
         val have = (first..last).all { h.havePiece(it) }
-        if (!have) {
-            val aheadLast = ((off + end + READ_AHEAD_BYTES).coerceAtMost(fileEnd) / pl).toInt()
-            var k = 0
-            for (p in first..aheadLast) {
-                if (!h.havePiece(p)) h.setPieceDeadline(p, 150 + k++ * 120)
+        // Always keep the parallel read-ahead window populated across peers,
+        // even when the requested chunk itself is already on disk.
+        val aheadLast = ((off + end + READ_AHEAD_BYTES).coerceAtMost(fileEnd) / pl).toInt()
+        var k = 0
+        for (p in first..aheadLast) {
+            if (!h.havePiece(p)) {
+                val deadline = if (p <= last) 100 + k++ * 60 else 250 + k++ * 80
+                h.setPieceDeadline(p, deadline)
             }
         }
         return have
@@ -320,13 +363,18 @@ object TorrentSandbox {
         jobs.values.filter { it.mode == "stream" && it.id !in activeIds }.forEach { remove(it.id, false) }
     }
 
-    fun applySettings(maxConcurrent: Int?, speedLimitKBps: Int?, wifiOnly: Boolean?) {
+    fun applySettings(maxConcurrent: Int?, speedLimitKBps: Int?, wifiOnly: Boolean?, autoExport: Boolean? = null) {
         val s = session ?: return
         maxConcurrent?.let { this.maxConcurrent = it.coerceIn(1, 10); s.maxActiveDownloads(this.maxConcurrent) }
         speedLimitKBps?.let { this.speedLimitKBps = it.coerceAtLeast(0); s.downloadRateLimit(this.speedLimitKBps * 1024) }
         wifiOnly?.let { this.wifiOnly = it }
-        prefs.edit().putInt("maxConcurrent", this.maxConcurrent).putInt("speedLimitKBps", this.speedLimitKBps)
-            .putBoolean("wifiOnly", this.wifiOnly).apply()
+        autoExport?.let { this.autoExport = it }
+        prefs.edit()
+            .putInt("maxConcurrent", this.maxConcurrent)
+            .putInt("speedLimitKBps", this.speedLimitKBps)
+            .putBoolean("wifiOnly", this.wifiOnly)
+            .putBoolean("autoExport", this.autoExport)
+            .apply()
         applyNetworkGuard()
     }
 
@@ -399,17 +447,28 @@ object TorrentSandbox {
         "maxConcurrent" to maxConcurrent, "speedLimitKBps" to speedLimitKBps,
         "wifiOnly" to wifiOnly, "onMetered" to onMetered, "canChooseFolder" to true,
         "exportFolderConfigured" to (exportTreeUri() != null),
+        "autoExport" to autoExport,
         "streamCacheDir" to streamDir.absolutePath,
     )
 
     fun hasActiveDownloads(): Boolean =
         jobs.values.any { it.mode == "download" && status(it.id)["finished"] != true }
 
+    fun hasActiveStreams(): Boolean =
+        jobs.values.any { it.mode == "stream" }
+
     fun totalSpeed(): Int = session?.downloadRate()?.toInt() ?: 0
 
     // ── Wi-Fi only guard ─────────────────────────────────────────────
     private fun watchNetwork() {
         val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return
+        // Initialize immediately instead of waiting for the first capability change event.
+        cm.activeNetwork?.let { network ->
+            cm.getNetworkCapabilities(network)?.let { caps ->
+                onMetered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                applyNetworkGuard()
+            }
+        }
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 onMetered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
