@@ -35,3 +35,25 @@ jobs:
       - name: Build desktop UI
         working-directory: apps/desktop
         run: npm run build
+
+  windows-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        run: npm ci --legacy-peer-deps
+      - name: Build Windows desktop package
+        working-directory: apps/desktop
+        run: npm run electron:build
+      - name: Upload Windows portable build
+        uses: actions/upload-artifact@v4
+        with:
+          name: NightFlix-Windows-portable
+          path: apps/desktop/dist-electron/*.exe
+          if-no-files-found: error
