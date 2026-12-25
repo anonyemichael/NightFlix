@@ -91,3 +91,6 @@ Captures/
 # Keep Flutter bundled offline web assets
 !**/movie_app_android/assets/dist/
 !**/movie_app_android/assets/dist/**
+
+# Downloaded build-only runtime dependencies
+apps/desktop/runtime/aria2/
