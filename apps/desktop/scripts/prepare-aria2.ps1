@@ -14,7 +14,15 @@ $expected = "67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288"
 
 Write-Host "Downloading verified aria2 runtime..."
 Invoke-WebRequest -Uri $url -OutFile $archive
-$actual = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+$sha = [System.Security.Cryptography.SHA256]::Create()
+$stream = [System.IO.File]::OpenRead($archive)
+try {
+    $actual = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace("-", "").ToLowerInvariant()
+}
+finally {
+    $stream.Dispose()
+    $sha.Dispose()
+}
 if ($actual -ne $expected) {
     Remove-Item $archive -Force -ErrorAction SilentlyContinue
     throw "aria2 archive SHA-256 verification failed"
