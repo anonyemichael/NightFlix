@@ -127,7 +127,10 @@ PUBLIC_TRACKERS = [
     "udp://explodie.org:6969/announce",
     "udp://tracker.openbittorrent.com:6969/announce",
     "udp://opentracker.i2p.rocks:6969/announce",
-    "udp://tracker.cyberia.is:6969/announce"
+    "udp://tracker.cyberia.is:6969/announce",
+    "https://tracker.tamersunion.org:443/announce",
+    "https://tracker.gbitt.info:443/announce",
+    "https://open.tracker.cl:1337/announce"
 ]
 PUBLIC_TRACKERS_STR = ",".join(PUBLIC_TRACKERS)
 
@@ -298,6 +301,7 @@ def start_aria2_process():
             f"--listen-port={BT_LISTEN_PORT}",
             f"--dht-listen-port={BT_LISTEN_PORT}",
             "--enable-peer-exchange=true",
+            "--enable-upnp=true",
             "--bt-enable-lpd=true",
             "--bt-max-peers=300",
             "--bt-request-peer-speed-limit=50M",
