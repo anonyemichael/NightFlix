@@ -10,7 +10,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "electron:dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=development electron .\"",
-    "electron:build": "vite build && electron-builder"
+    "electron:build": "vite build && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-aria2.ps1 && electron-builder"
   },
   "dependencies": {
     "@vidstack/react": "^0.6.15",
