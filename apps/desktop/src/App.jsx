@@ -36,6 +36,7 @@ import './index.css';
                           poster: k.attributes.posterImage ? k.attributes.posterImage.small || k.attributes.posterImage.original : '',
                           background: k.attributes.coverImage ? k.attributes.coverImage.original || k.attributes.coverImage.large : '',
                           year: k.attributes.startDate ? k.attributes.startDate.split('-')[0] : '',
+                          type: 'anime',
                           description: k.attributes.synopsis || "No description available.",
                           genres: ["Animation"],
                           imdbRating: k.attributes.averageRating ? (k.attributes.averageRating / 10).toFixed(1) : null
@@ -111,7 +112,7 @@ import './index.css';
         );
       };
 
-      const MovieGrid = ({ urls, onSelect }) => {
+      const MovieGrid = ({ urls, onSelect, sort = 'Relevance', year = 'Any', kind = 'All' }) => {
         const [movies, setMovies] = useState([]);
         const [loading, setLoading] = useState(true);
 
@@ -137,13 +138,31 @@ import './index.css';
             .catch(() => setLoading(false));
         }, [urls]);
 
+        const filtered = movies.filter(m => {
+          const y = String(m.year || m.releaseInfo || '').match(/\\d{4}/)?.[0] || '';
+          const type = m.type === 'series' ? 'Series' : m.type === 'movie' ? 'Movies' : 'Anime';
+          return (year === 'Any' || y === year) && (kind === 'All' || type === kind);
+        });
+        const ordered = [...filtered];
+        if (sort === 'Newest') ordered.sort((a,b) => Number(String(b.year || b.releaseInfo || '').match(/\\d{4}/)?.[0] || 0) - Number(String(a.year || a.releaseInfo || '').match(/\\d{4}/)?.[0] || 0));
+        if (sort === 'Top rated') ordered.sort((a,b) => (Number(b.imdbRating) || 0) - (Number(a.imdbRating) || 0));
         if (loading) return <div style={{padding: '50px', textAlign: 'center'}}><div className="small-spinner"></div></div>;
-        if (movies.length === 0) return <p style={{padding: '0 4%', color: '#aaa'}}>No results found.</p>;
+        if (ordered.length === 0) return <p style={{padding: '0 4%', color: '#aaa'}}>No results found.</p>;
 
+        const sections = kind === 'All' ? [
+          ['Movies', ordered.filter(m => m.type === 'movie')],
+          ['Series', ordered.filter(m => m.type === 'series')],
+          ['Anime', ordered.filter(m => m.type !== 'movie' && m.type !== 'series')]
+        ].filter(([, items]) => items.length) : [['', ordered]];
         return (
-          <div className="movie-grid">
-            {movies.map(m => (
-              <MovieCard key={m.id} movie={m} onClick={onSelect} />
+          <div>
+            {sections.map(([label, items]) => (
+              <section key={label || 'results'} style={{marginBottom: label ? 28 : 0}}>
+                {label && <h3 style={{margin:'18px 0 14px',fontSize:'1.05rem',fontWeight:800}}>{label} <span style={{color:'#888',fontSize:'.8rem'}}>({items.length})</span></h3>}
+                <div className="movie-grid">
+                  {items.map(m => <MovieCard key={m.id} movie={m} onClick={onSelect} />)}
+                </div>
+              </section>
             ))}
           </div>
         );
@@ -2382,6 +2401,9 @@ function App() {
         const [activeTab, setActiveTab] = useState('home');
         const [searchQuery, setSearchQuery] = useState('');
         const [filterGenre, setFilterGenre] = useState('All');
+        const [searchSort, setSearchSort] = useState('Relevance');
+        const [searchYear, setSearchYear] = useState('Any');
+        const [searchKind, setSearchKind] = useState('All');
         const [selectedMovie, setSelectedMovie] = useState(null);
         const [activeStream, setActiveStream] = useState(null);
         const [scrolled, setScrolled] = useState(false);
@@ -2839,9 +2861,20 @@ function App() {
                     </h2>
                     {filterGenre !== 'All' && <span className="badge green">{filterGenre}</span>}
                 </div>
+                <div style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:18}}>
+                  <select value={searchKind} onChange={e=>setSearchKind(e.target.value)} aria-label="Filter by type" className="nav-genre-select">
+                    <option value="All">All types</option><option value="Movies">Movies</option><option value="Series">Series</option><option value="Anime">Anime</option>
+                  </select>
+                  <select value={searchSort} onChange={e=>setSearchSort(e.target.value)} aria-label="Sort results" className="nav-genre-select">
+                    <option value="Relevance">Relevance</option><option value="Newest">Newest</option><option value="Top rated">Top rated</option>
+                  </select>
+                  <select value={searchYear} onChange={e=>setSearchYear(e.target.value)} aria-label="Filter by release year" className="nav-genre-select">
+                    <option value="Any">Any year</option>{Array.from({length:12},(_,i)=>String(new Date().getFullYear()-i)).map(y=><option key={y} value={y}>{y}</option>)}
+                  </select>
+                </div>
                 
                 {filterGenre !== 'All' && !searchQuery ? (
-                    <MovieGrid 
+                    <MovieGrid sort={searchSort} year={searchYear} kind={searchKind}
                         urls={[
                             `${CINEMETA_CATALOG}/movie/top/genre=${filterGenre}.json`,
                             `${CINEMETA_CATALOG}/series/top/genre=${filterGenre}.json`
@@ -2849,7 +2882,7 @@ function App() {
                         onSelect={setSelectedMovie} 
                     />
                 ) : (
-                    <MovieGrid 
+                    <MovieGrid sort={searchSort} year={searchYear} kind={searchKind}
                         urls={[
                             `${CINEMETA_CATALOG}/movie/top/search=${encodeURIComponent(searchQuery)}.json`,
                             `${CINEMETA_CATALOG}/series/top/search=${encodeURIComponent(searchQuery)}.json`,
