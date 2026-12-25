@@ -50,6 +50,23 @@ jobs:
       - name: Install desktop dependencies
         working-directory: apps/desktop
         run: npm ci --legacy-peer-deps
+      - name: Fetch and verify aria2 runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = Join-Path $env:RUNNER_TEMP "aria2-win64.zip"
+          $url = "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actual = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = "67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288"
+          if ($actual -ne $expected) { throw "aria2 archive SHA-256 verification failed" }
+          $extract = Join-Path $env:RUNNER_TEMP "aria2-extract"
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $source = Join-Path $extract "aria2-1.37.0-win-64bit-build1"
+          $destination = Join-Path $env:GITHUB_WORKSPACE "apps/desktop/runtime/aria2"
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Copy-Item -Path (Join-Path $source "*") -Destination $destination -Recurse -Force
+          if (-not (Test-Path (Join-Path $destination "aria2c.exe"))) { throw "aria2c.exe missing from verified archive" }
       - name: Build Windows desktop package
         working-directory: apps/desktop
         run: npm run electron:build
