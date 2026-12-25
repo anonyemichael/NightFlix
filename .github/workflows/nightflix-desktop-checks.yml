@@ -1,0 +1,37 @@
+name: NightFlix desktop checks
+
+on:
+  push:
+    branches:
+      - fix/desktop-mobile-torrent-parity-followup
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check restructured backend paths and parity settings
+        run: python -m unittest discover -s services/backend/tests -p "test_desktop_runtime_layout.py" -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        run: npm ci
+      - name: Check Node runtime files
+        working-directory: apps/desktop
+        run: |
+          node --check electron/main.cjs
+          node --check scripts/stream-engine.mjs
+      - name: Build desktop UI
+        working-directory: apps/desktop
+        run: npm run build
