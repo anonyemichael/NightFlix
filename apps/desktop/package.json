@@ -46,7 +46,15 @@
     },
     "files": [
       "dist/**/*",
-      "electron/**/*"
+      "electron/**/*",
+      "scripts/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../../services/backend",
+        "to": "backend",
+        "filter": ["**/*", "!tests/**", "!supabase/**"]
+      }
     ]
   }
 }
