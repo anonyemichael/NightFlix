@@ -54,6 +54,11 @@
         "from": "../../services/backend",
         "to": "backend",
         "filter": ["**/*", "!tests/**", "!supabase/**"]
+      },
+      {
+        "from": "runtime/aria2",
+        "to": "aria2",
+        "filter": ["**/*"]
       }
     ]
   }
