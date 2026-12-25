@@ -1,5 +1,8 @@
 name: NightFlix desktop checks
 
+permissions:
+  contents: write
+
 concurrency:
   group: nightflix-desktop-${{ github.ref }}
   cancel-in-progress: true
@@ -59,3 +62,16 @@ jobs:
           name: NightFlix-Windows-portable
           path: apps/desktop/dist-electron/*.exe
           if-no-files-found: error
+      - name: Publish NightFlix Desktop prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/desktop-mobile-torrent-parity-followup'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightflix-desktop-latest
+          target_commitish: ${{ github.sha }}
+          name: NightFlix Desktop — Windows
+          body: |
+            Windows desktop preview build from the desktop/mobile torrent parity branch.
+            This is a prerelease for testing. Android APK remains available in the separate NightFlix Android release.
+          prerelease: true
+          files: apps/desktop/dist-electron/*.exe
+          fail_on_unmatched_files: true
