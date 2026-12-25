@@ -140,6 +140,7 @@ PUBLIC_TRACKERS_STR = ",".join(PUBLIC_TRACKERS)
 # aria2 state survives restarts: DHT routing tables (fast peer discovery on launch)
 # and the session file (unfinished downloads resume instead of being orphaned).
 ARIA2_STATE_DIR = APP_DATA_DIR / "aria2_state"
+ARIA2_BINARY = os.environ.get("NF_ARIA2_BINARY") or shutil.which("aria2c") or "aria2c"
 ARIA2_SESSION = ARIA2_STATE_DIR / "session.txt"
 TRACKERS_FILE = ARIA2_STATE_DIR / "trackers.txt"
 TRACKERS_URL = "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_best.txt"
@@ -288,7 +289,7 @@ def start_aria2_process():
             return
         _aria2_last_spawn = time.time()
         cmd = [
-            "aria2c",
+            ARIA2_BINARY,
             "--enable-rpc",
             "--rpc-listen-all=false",
             f"--rpc-secret={_rpc_secret}",
