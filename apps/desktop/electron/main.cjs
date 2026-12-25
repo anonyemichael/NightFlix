@@ -111,8 +111,19 @@ async function checkAndStartBackend() {
   logger.warn(`NightFlix backend not running, launching it on port ${port}...`);
   try {
     const rootDir = path.resolve(__dirname, '../../..');
-    pyBackendProcess = spawn('python', ['-m', 'uvicorn', 'services.backend.api:app', '--host', '127.0.0.1', '--port', String(port)], {
-      cwd: rootDir,
+    const backendCwd = app.isPackaged ? path.join(process.resourcesPath, 'backend') : rootDir;
+    const backendModule = app.isPackaged ? 'api:app' : 'services.backend.api:app';
+    const backendEnv = {
+      ...process.env,
+      NIGHTFLIX_DATA_DIR: app.getPath('userData'),
+      NF_NODE_BINARY: process.execPath,
+      NF_ELECTRON_RUN_AS_NODE: '1',
+      NF_STREAM_ENGINE_SCRIPT: path.join(app.getAppPath(), 'scripts', 'stream-engine.mjs'),
+      NF_NODE_CWD: app.getPath('userData')
+    };
+    pyBackendProcess = spawn('python', ['-m', 'uvicorn', backendModule, '--host', '127.0.0.1', '--port', String(port)], {
+      cwd: backendCwd,
+      env: backendEnv,
       detached: false,
       stdio: 'ignore',
       windowsHide: true
