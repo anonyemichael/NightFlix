@@ -299,7 +299,7 @@ def start_aria2_process():
             f"--dht-listen-port={BT_LISTEN_PORT}",
             "--enable-peer-exchange=true",
             "--bt-enable-lpd=true",
-            "--bt-max-peers=120",
+            "--bt-max-peers=300",
             "--bt-request-peer-speed-limit=50M",
             "--bt-tracker-connect-timeout=10",
             "--bt-tracker-timeout=10",
