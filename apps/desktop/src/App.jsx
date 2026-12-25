@@ -139,12 +139,12 @@ import './index.css';
         }, [urls]);
 
         const filtered = movies.filter(m => {
-          const y = String(m.year || m.releaseInfo || '').match(/\\d{4}/)?.[0] || '';
+          const y = String(m.year || m.releaseInfo || '').match(/\d{4}/)?.[0] || '';
           const type = m.type === 'series' ? 'Series' : m.type === 'movie' ? 'Movies' : 'Anime';
           return (year === 'Any' || y === year) && (kind === 'All' || type === kind);
         });
         const ordered = [...filtered];
-        if (sort === 'Newest') ordered.sort((a,b) => Number(String(b.year || b.releaseInfo || '').match(/\\d{4}/)?.[0] || 0) - Number(String(a.year || a.releaseInfo || '').match(/\\d{4}/)?.[0] || 0));
+        if (sort === 'Newest') ordered.sort((a,b) => Number(String(b.year || b.releaseInfo || '').match(/\d{4}/)?.[0] || 0) - Number(String(a.year || a.releaseInfo || '').match(/\d{4}/)?.[0] || 0));
         if (sort === 'Top rated') ordered.sort((a,b) => (Number(b.imdbRating) || 0) - (Number(a.imdbRating) || 0));
         if (loading) return <div style={{padding: '50px', textAlign: 'center'}}><div className="small-spinner"></div></div>;
         if (ordered.length === 0) return <p style={{padding: '0 4%', color: '#aaa'}}>No results found.</p>;
