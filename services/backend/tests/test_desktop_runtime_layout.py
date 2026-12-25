@@ -44,6 +44,8 @@ class DesktopRuntimeLayoutTests(unittest.TestCase):
         self.assertIn('"from": "../../services/backend"', package)
         self.assertIn("app.isPackaged ? path.join(process.resourcesPath, 'backend')", electron)
         self.assertIn("NF_NODE_BINARY: process.execPath", electron)
+        self.assertIn("NF_ARIA2_BINARY: path.join(process.resourcesPath, 'aria2', 'aria2c.exe')", electron)
+        self.assertIn('"from": "runtime/aria2"', package)
         self.assertIn("APP_DATA_DIR = Path(os.environ.get(\"NIGHTFLIX_DATA_DIR\"", backend)
 
     def test_direct_downloads_use_the_nightflix_queue(self):
