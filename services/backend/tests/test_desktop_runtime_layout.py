@@ -12,7 +12,7 @@ class DesktopRuntimeLayoutTests(unittest.TestCase):
 
         self.assertTrue(engine.is_file(), f"Missing desktop stream engine: {engine}")
         self.assertIn(
-            'STREAM_ENGINE_SCRIPT = BASE_DIR / "apps" / "desktop" / "scripts" / "stream-engine.mjs"',
+            'STREAM_ENGINE_SCRIPT = Path(os.environ.get("NF_STREAM_ENGINE_SCRIPT", str(BASE_DIR / "apps" / "desktop" / "scripts" / "stream-engine.mjs")))',
             backend,
         )
         self.assertNotIn('BASE_DIR / "web" / "frontend" / "scripts" / "stream-engine.mjs"', backend)
