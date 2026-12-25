@@ -1,0 +1,38 @@
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+class DesktopRuntimeLayoutTests(unittest.TestCase):
+    def test_stream_engine_path_matches_restructured_repository(self):
+        engine = ROOT / "apps" / "desktop" / "scripts" / "stream-engine.mjs"
+        backend = (ROOT / "services" / "backend" / "api.py").read_text(encoding="utf-8")
+
+        self.assertTrue(engine.is_file(), f"Missing desktop stream engine: {engine}")
+        self.assertIn(
+            'STREAM_ENGINE_SCRIPT = BASE_DIR / "apps" / "desktop" / "scripts" / "stream-engine.mjs"',
+            backend,
+        )
+        self.assertNotIn('BASE_DIR / "web" / "frontend" / "scripts" / "stream-engine.mjs"', backend)
+
+    def test_electron_launches_restructured_fastapi_module(self):
+        electron = (ROOT / "apps" / "desktop" / "electron" / "main.cjs").read_text(encoding="utf-8")
+
+        self.assertIn("'services.backend.api:app'", electron)
+        self.assertNotIn("'web.backend.api:app'", electron)
+
+    def test_desktop_torrent_runtime_is_tuned_to_android_limits(self):
+        backend = (ROOT / "services" / "backend" / "api.py").read_text(encoding="utf-8")
+        engine = (ROOT / "apps" / "desktop" / "scripts" / "stream-engine.mjs").read_text(encoding="utf-8")
+
+        self.assertIn('"--bt-max-peers=300"', backend)
+        self.assertIn("new WebTorrent({ maxConns: 300 })", engine)
+        self.assertIn("HEAD_BYTES = 1 * 1024 * 1024", engine)
+        self.assertIn("READ_AHEAD_BYTES = 24 * 1024 * 1024", engine)
+        self.assertIn("CACHE_LIMIT = 8 * 1024 ** 3", engine)
+
+
+if __name__ == "__main__":
+    unittest.main()
