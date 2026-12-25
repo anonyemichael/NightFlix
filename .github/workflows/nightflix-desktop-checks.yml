@@ -63,7 +63,7 @@ jobs:
           path: apps/desktop/dist-electron/*.exe
           if-no-files-found: error
       - name: Publish NightFlix Desktop prerelease
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/desktop-mobile-torrent-parity-followup'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/fix/desktop-mobile-torrent-parity-followup') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/desktop-mobile-torrent-parity-followup')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightflix-desktop-latest
