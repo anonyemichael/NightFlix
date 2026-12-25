@@ -26,7 +26,7 @@ jobs:
           cache-dependency-path: apps/desktop/package-lock.json
       - name: Install desktop dependencies
         working-directory: apps/desktop
-        run: npm ci
+        run: npm ci --legacy-peer-deps
       - name: Check Node runtime files
         working-directory: apps/desktop
         run: |
