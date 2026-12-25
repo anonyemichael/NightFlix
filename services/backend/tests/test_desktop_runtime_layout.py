@@ -35,6 +35,17 @@ class DesktopRuntimeLayoutTests(unittest.TestCase):
         self.assertIn("READ_AHEAD_BYTES = 24 * 1024 * 1024", engine)
         self.assertIn("CACHE_LIMIT = 8 * 1024 ** 3", engine)
 
+    def test_packaged_desktop_includes_relocated_backend_and_stream_engine(self):
+        package = (ROOT / "apps" / "desktop" / "package.json").read_text(encoding="utf-8")
+        electron = (ROOT / "apps" / "desktop" / "electron" / "main.cjs").read_text(encoding="utf-8")
+        backend = (ROOT / "services" / "backend" / "api.py").read_text(encoding="utf-8")
+
+        self.assertIn('"scripts/**/*"', package)
+        self.assertIn('"from": "../../services/backend"', package)
+        self.assertIn("app.isPackaged ? path.join(process.resourcesPath, 'backend')", electron)
+        self.assertIn("NF_NODE_BINARY: process.execPath", electron)
+        self.assertIn("APP_DATA_DIR = Path(os.environ.get(\"NIGHTFLIX_DATA_DIR\"", backend)
+
     def test_direct_downloads_use_the_nightflix_queue(self):
         app = (ROOT / "apps" / "desktop" / "src" / "App.jsx").read_text(encoding="utf-8")
 
