@@ -12,6 +12,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import WebTorrent from 'webtorrent';
 
 const PORT = Number(process.env.NF_STREAM_PORT || 8002);
@@ -34,7 +35,12 @@ const entries = new Map(); // infoHash -> { torrent, fileIndex, wantIdx, wantNam
 
 // Created at startup so the DHT is already warm when the first stream starts:
 // a cold client took ~100s to buffer, a warm one ~16s.
-const client = new WebTorrent({ maxConns: 300 });
+// Desktop can use more swarm connections than Android, but scale to the
+// laptop's logical CPU count and keep a hard ceiling for stability.
+const LOGICAL_CPUS = Math.max(2, os.cpus()?.length || 4);
+const ADAPTIVE_PEER_LIMIT = Math.max(300, Math.min(600, LOGICAL_CPUS * 50));
+const client = new WebTorrent({ maxConns: ADAPTIVE_PEER_LIMIT });
+console.log(`[engine] adaptive peer limit: ${ADAPTIVE_PEER_LIMIT} (${LOGICAL_CPUS} logical CPUs)`);
 client.on('error', (err) => console.error('[engine] client error:', err.message));
 const getClient = () => client;
 
