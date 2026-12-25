@@ -46,6 +46,10 @@ class DesktopRuntimeLayoutTests(unittest.TestCase):
         self.assertIn("NF_NODE_BINARY: process.execPath", electron)
         self.assertIn("NF_ARIA2_BINARY: path.join(process.resourcesPath, 'aria2', 'aria2c.exe')", electron)
         self.assertIn('"from": "runtime/aria2"', package)
+        self.assertIn('ARIA2_BINARY = os.environ.get("NF_ARIA2_BINARY") or shutil.which("aria2c") or "aria2c"', backend)
+        prepare = ROOT / "apps" / "desktop" / "scripts" / "prepare-aria2.ps1"
+        self.assertTrue(prepare.is_file())
+        self.assertIn("67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288", prepare.read_text(encoding="utf-8"))
         self.assertIn("APP_DATA_DIR = Path(os.environ.get(\"NIGHTFLIX_DATA_DIR\"", backend)
 
     def test_direct_downloads_use_the_nightflix_queue(self):
