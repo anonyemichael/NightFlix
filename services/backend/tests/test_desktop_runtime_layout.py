@@ -28,10 +28,18 @@ class DesktopRuntimeLayoutTests(unittest.TestCase):
         engine = (ROOT / "apps" / "desktop" / "scripts" / "stream-engine.mjs").read_text(encoding="utf-8")
 
         self.assertIn('"--bt-max-peers=300"', backend)
+        self.assertIn('"https://tracker.tamersunion.org:443/announce"', backend)
+        self.assertIn('"--enable-upnp=true"', backend)
         self.assertIn("new WebTorrent({ maxConns: 300 })", engine)
         self.assertIn("HEAD_BYTES = 1 * 1024 * 1024", engine)
         self.assertIn("READ_AHEAD_BYTES = 24 * 1024 * 1024", engine)
         self.assertIn("CACHE_LIMIT = 8 * 1024 ** 3", engine)
+
+    def test_direct_downloads_use_the_nightflix_queue(self):
+        app = (ROOT / "apps" / "desktop" / "src" / "App.jsx").read_text(encoding="utf-8")
+
+        self.assertIn("onDownload?.({ url: href, name, filename: name })", app)
+        self.assertNotIn("browser's download manager handles site files", app)
 
 
 if __name__ == "__main__":
