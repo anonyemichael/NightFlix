@@ -332,7 +332,7 @@ def start_aria2_process():
 # Used for Watch: it downloads whatever range the player asks for first, so
 # seeking works while the file is still downloading. aria2 keeps Downloads.
 STREAM_ENGINE_PORT = 8002
-STREAM_ENGINE_SCRIPT = BASE_DIR / "web" / "frontend" / "scripts" / "stream-engine.mjs"
+STREAM_ENGINE_SCRIPT = BASE_DIR / "apps" / "desktop" / "scripts" / "stream-engine.mjs"
 STREAM_CACHE_DIR = BASE_DIR / "stream_cache"
 _engine_spawn_lock = threading.Lock()
 _engine_last_spawn = 0.0
