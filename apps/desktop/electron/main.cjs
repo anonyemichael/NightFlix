@@ -119,7 +119,8 @@ async function checkAndStartBackend() {
       NF_NODE_BINARY: process.execPath,
       NF_ELECTRON_RUN_AS_NODE: '1',
       NF_STREAM_ENGINE_SCRIPT: path.join(app.getAppPath(), 'scripts', 'stream-engine.mjs'),
-      NF_NODE_CWD: app.getPath('userData')
+      NF_NODE_CWD: app.getPath('userData'),
+      ...(app.isPackaged ? { NF_ARIA2_BINARY: path.join(process.resourcesPath, 'aria2', 'aria2c.exe') } : {})
     };
     pyBackendProcess = spawn('python', ['-m', 'uvicorn', backendModule, '--host', '127.0.0.1', '--port', String(port)], {
       cwd: backendCwd,
