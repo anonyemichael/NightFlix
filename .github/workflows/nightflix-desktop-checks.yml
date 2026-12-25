@@ -1,5 +1,9 @@
 name: NightFlix desktop checks
 
+concurrency:
+  group: nightflix-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
@@ -43,8 +47,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
       - name: Install desktop dependencies
         working-directory: apps/desktop
         run: npm ci --legacy-peer-deps
