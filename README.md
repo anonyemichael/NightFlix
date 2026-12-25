@@ -111,43 +111,43 @@ The Android app and the web client use separate backends.
 
 ## Repository layout
 
-The main application source is nested under `OneDrive/Desktop/movie_bot/`:
+The main application source is organized by concern:
 
 ```text
 NightFlix/
 ├── .github/
 │   └── workflows/                 # Android build and project quality workflows
-├── OneDrive/Desktop/movie_bot/
-│   ├── movie_bot.py               # Python terminal application
-│   ├── *.bat                      # Windows launch/install helpers
-│   ├── movie_app_android/
-│   │   ├── lib/
-│   │   │   ├── backend/           # Local API, providers, transfer and cloud clients
-│   │   │   ├── player/            # Native player and playback state
-│   │   │   ├── screens/           # Home, Explore, Anime, Details, Downloads, etc.
-│   │   │   ├── widgets/           # Shared UI and trailer widgets
-│   │   │   ├── main.dart
-│   │   │   └── native_home.dart
-│   │   └── android/               # Android manifest, Gradle and Kotlin services
-│   ├── movie_download_engine/
-│   │   ├── lib/
-│   │   │   ├── anime/
-│   │   │   ├── engine/
-│   │   │   ├── sources/
-│   │   │   └── torrent/
-│   │   ├── test/
+├── apps/
+│   ├── android/                 # Flutter mobile/desktop app
+│   │   ├── lib/                 # Dart UI, backend, player, screens, widgets
+│   │   ├── android/             # Android manifest, Gradle and Kotlin services
+│   │   ├── ios/                 # iOS runner
+│   │   ├── linux/               # Linux runner
+│   │   ├── macos/               # macOS runner
+│   │   ├── windows/             # Windows runner
+│   │   ├── web/                 # Flutter web assets
 │   │   └── pubspec.yaml
-│   └── web/
-│       ├── backend/                # FastAPI service and tests
-│       ├── backend_firebase/       # Optional Firebase Functions project
-│       └── frontend/
-│           ├── electron/           # Electron main/preload files
-│           └── src/                # React pages, player, API client and styles
-├── docs/                           # Project phase notes
-├── movie_download_engine/          # Additional root-level engine copy
-├── scripts/                        # Branding and project scripts
-├── supabase/
-│   └── omnisave_schema.sql
+│   └── desktop/                 # React + Vite interface, Electron shell
+│       ├── electron/            # Electron main/preload files
+│       ├── src/                 # React pages, player, API client and styles
+│       ├── package.json
+│       └── vite.config.js
+├── packages/
+│   └── download_engine/         # Dart download engine (transfers, HLS, checkpoints, torrent)
+│       ├── lib/
+│       ├── test/
+│       └── pubspec.yaml
+├── services/
+│   ├── backend/                 # Python FastAPI service and tests
+│   │   ├── api.py
+│   │   ├── tests/
+│   │   └── requirements.txt
+│   └── firebase/                # Optional Firebase Functions project
+├── supabase/                    # OmniSave schema
+├── scripts/                     # Branding and project scripts
+├── docs/                        # Project phase notes
+├── assets/                      # Branding and screenshots
+├── start_nightflix.bat
 ├── NIGHTFLIX_IMPLEMENTATION_AUDIT.md
 ├── NIGHTFLIX_OMNISAVE_SUPABASE_SETUP.md
 └── README.md
@@ -162,17 +162,17 @@ You need Flutter and the Android SDK (mobile), Node.js (web and desktop) and Pyt
 **Android**
 
 ```powershell
-cd .\OneDrive\Desktop\movie_bot\movie_app_android
+cd .\apps\android
 flutter pub get
 flutter run                  # or: flutter build apk --release
 ```
 
-The app depends on `../movie_download_engine`, so keep the two folders side by side.
+The app depends on `..\..\packages\download_engine`, so keep the two folders side by side.
 
 **Web and desktop**
 
 ```powershell
-cd .\OneDrive\Desktop\movie_bot\web\frontend
+cd .\apps\desktop
 npm install
 npm run dev                  # web
 npm run electron:dev         # desktop
@@ -182,20 +182,20 @@ npm run electron:build       # Windows portable build, output in dist-electron
 **Backend**
 
 ```powershell
-cd .\OneDrive\Desktop\movie_bot
+cd .\services\backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r .\web\backend\requirements.txt
-python .\web\backend\api.py
+pip install -r .\requirements.txt
+python .\api.py
 ```
 
-**Checks** (each line starts from `OneDrive\Desktop\movie_bot`)
+**Checks** (each line starts from the repository root)
 
 ```powershell
-cd movie_app_android;      flutter analyze; flutter test
-cd movie_download_engine;  dart pub get; dart test
-cd web\frontend;           npm run lint; npm run build
-python -m pytest .\web\backend\tests
+cd apps\android;      flutter analyze; flutter test
+cd packages\download_engine;  dart pub get; dart test
+cd apps\desktop;           npm run lint; npm run build
+python -m pytest .\services\backend\tests
 ```
 
 ---

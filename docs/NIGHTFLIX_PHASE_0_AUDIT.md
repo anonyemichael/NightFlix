@@ -9,12 +9,12 @@
 
 | Area | Current location | Confirmed responsibilities |
 |---|---|---|
-| Android app | `OneDrive/Desktop/movie_bot/movie_app_android/` | Flutter navigation, screens, local HTTP API, native media_kit player, download controls and local persistence |
+| Android app | `apps/android/` | Flutter navigation, screens, local HTTP API, native media_kit player, download controls and local persistence |
 | Android source client | `lib/backend/sources.dart` | TMDB, Cinemeta, AniList, Torrentio discovery, Nyaa RSS and existing OmniSave/MovieBox API calls |
 | Android local API | `lib/backend/server.dart` | Routes catalog, metadata, torrent search, download queue, stream preparation, OmniSave options and settings |
-| Python desktop backend | `OneDrive/Desktop/movie_bot/web/backend/api.py` | FastAPI, Aria2, Torrentio, Nyaa/Senpwai, local streaming, cloud-seedbox client, TMDB/Cinemeta and OmniSave endpoints |
-| React desktop UI | `OneDrive/Desktop/movie_bot/web/frontend/src/` | Main application, existing OmniSave options panel, downloads UI and web player |
-| Download engine | `OneDrive/Desktop/movie_bot/movie_download_engine/` | Separate Dart package with its own test suite |
+| Python desktop backend | `services/backend/api.py` | FastAPI, Aria2, Torrentio, Nyaa/Senpwai, local streaming, cloud-seedbox client, TMDB/Cinemeta and OmniSave endpoints |
+| React desktop UI | `apps/desktop/src/` | Main application, existing OmniSave options panel, downloads UI and web player |
+| Download engine | `packages/download_engine/` | Separate Dart package with its own test suite |
 | Android workflow | `.github/workflows/build-android-apk.yml` | Build/release workflow; not invoked during this audit |
 
 ## 2. Confirmed call paths

@@ -19,11 +19,11 @@ jobs:
           channel: stable
           cache: true
       - name: Resolve dependencies
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        working-directory: apps/android
         run: flutter pub get
       - name: Analyze
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        working-directory: apps/android
         run: flutter analyze --no-pub --no-fatal-infos
       - name: Run tests
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        working-directory: apps/android
         run: flutter test --no-pub

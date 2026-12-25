@@ -9,14 +9,14 @@ Audited against the repository state on 2026-12-17.
 - Repository contains Flutter Android, Python FastAPI desktop backend, React/Electron frontend, a separate Dart download-engine package, and one Android APK workflow.
 
 ## Architecture confirmed
-- Android app: `OneDrive/Desktop/movie_bot/movie_app_android`
+- Android app: `apps/android`
 - Android local API: `lib/backend/server.dart`; binds to loopback port 8000.
 - Android metadata/source integration: `lib/backend/sources.dart`
 - Android native player: `lib/player/native_player.dart`
 - Android downloads UI: `lib/screens/downloads_screen.dart`
-- Python desktop backend: `web/backend/api.py`
-- React/Electron frontend: `web/frontend/src/App.jsx`, `DownloadsPage.jsx`, `VideoPlayer.jsx`
-- Separate Dart engine: `movie_download_engine/lib`; package includes engine, source adapters, torrent and anime modules, plus tests.
+- Python desktop backend: `services/backend/api.py`
+- React/Electron frontend: `apps/desktop/src/App.jsx`, `DownloadsPage.jsx`, `VideoPlayer.jsx`
+- Separate Dart engine: `packages/download_engine/lib`; package includes engine, source adapters, torrent and anime modules, plus tests.
 - Android workflow: `.github/workflows/build-android-apk.yml`
 
 ## Feature matrix (static audit)
@@ -171,7 +171,7 @@ Implementation is in progress on the isolated working branch.
 - Live provider-page access and provider robots policies have not been verified; metadata fetch behavior is not yet certified against the live sites.
 
 ### Audit correction
-- Earlier Phase 1 notes referred to a `provider_metadata_scraper.py` file and JSON-LD extraction. Those details do not describe the current branch. The current implementation is `web/backend/provider_metadata.py` plus Android `lib/backend/provider_metadata.dart`; it parses title and Open Graph/Twitter/description metadata only, and does not claim JSON-LD support.
+- Earlier Phase 1 notes referred to a `provider_metadata_scraper.py` file and JSON-LD extraction. Those details do not describe the current branch. The current implementation is `services/backend/provider_metadata.py` plus Android `apps/android/lib/backend/provider_metadata.dart`; it parses title and Open Graph/Twitter/description metadata only, and does not claim JSON-LD support.
 
 ### Phase 2 closeout — provider registry and metadata integrations
 
@@ -189,7 +189,7 @@ Implementation is in progress on the isolated working branch.
 
 ## Authorised provider media framework — 2026-12-18
 
-- Added `movie_app_android/lib/backend/provider_media_integration.dart` as a provider-adapter contract for documented/official APIs. Adapters expose catalog search and resolve a selected item to a direct media endpoint; the framework does not scrape provider pages or discover hidden stream URLs.
+- Added `apps/android/lib/backend/provider_media_integration.dart` as a provider-adapter contract for documented/official APIs. Adapters expose catalog search and resolve a selected item to a direct media endpoint; the framework does not scrape provider pages or discover hidden stream URLs.
 - Added explicit adapter registration, search, resolution, provider-ID consistency checks, and a rights-confirmation gate before a source can be prepared.
 - Added a playback handoff to the existing `NativePlayerPage` / media_kit player.
 - Added an authorised direct-download handoff to the existing `DirectTransferManager`, which retains its own public-host validation and download-directory handling.

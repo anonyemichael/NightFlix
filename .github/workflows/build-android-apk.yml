@@ -6,13 +6,13 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
     paths:
-      - "OneDrive/Desktop/movie_bot/movie_app_android/**"
-      - "OneDrive/Desktop/movie_bot/movie_download_engine/**"
+      - "apps/android/**"
+      - "packages/download_engine/**"
       - ".github/workflows/build-android-apk.yml"
   push:
     paths:
-      - "OneDrive/Desktop/movie_bot/movie_app_android/**"
-      - "OneDrive/Desktop/movie_bot/movie_download_engine/**"
+      - "apps/android/**"
+      - "packages/download_engine/**"
       - ".github/workflows/build-android-apk.yml"
 
 permissions:
@@ -47,7 +47,7 @@ jobs:
       # Generate a clean wrapper scaffold and copy only the wrapper launcher
       # and JAR, preserving this project's existing Gradle configuration.
       - name: Restore Gradle wrapper files
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        working-directory: apps/android
         shell: bash
         run: |
           temp_dir="$(mktemp -d)"
@@ -58,20 +58,20 @@ jobs:
           rm -rf "$temp_dir"
 
       - name: Install Flutter dependencies
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        working-directory: apps/android
         run: flutter pub get
 
       - name: Analyze Android Dart code
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        working-directory: apps/android
         run: flutter analyze --no-fatal-infos
 
       - name: Run Android Flutter tests
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        working-directory: apps/android
         run: flutter test
 
       - name: Configure permanent NightFlix test signing
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        working-directory: apps/android
         env:
           KEYSTORE_BASE64: ${{ secrets.NIGHTFLIX_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.NIGHTFLIX_STORE_PASSWORD }}
@@ -96,14 +96,14 @@ jobs:
 
       - name: Build installable release-mode APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        working-directory: apps/android
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: flutter build apk --release --build-number="${{ github.run_number }}" --dart-define=TMDB_API_KEY="$TMDB_API_KEY"
 
       - name: Validate APK package and signature
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        working-directory: OneDrive/Desktop/movie_bot/movie_app_android
+        working-directory: apps/android
         shell: bash
         run: |
           set -euo pipefail
@@ -119,7 +119,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NightFlix-Android-APK
-          path: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-release.apk
+          path: apps/android/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -139,7 +139,7 @@ jobs:
         if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.latest.outputs.is_latest == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          APK_PATH: OneDrive/Desktop/movie_bot/movie_app_android/build/app/outputs/flutter-apk/app-release.apk
+          APK_PATH: apps/android/build/app/outputs/flutter-apk/app-release.apk
         shell: bash
         run: |
           set -euo pipefail

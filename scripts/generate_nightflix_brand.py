@@ -6,7 +6,7 @@ import cairosvg
 import io
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = ROOT / "OneDrive/Desktop/movie_bot/movie_app_android"
+APP = ROOT / "apps/android"
 BRAND = APP / "assets/branding"
 SVG = BRAND / "nightflix_mark.svg"
 BRAND.mkdir(parents=True, exist_ok=True)
