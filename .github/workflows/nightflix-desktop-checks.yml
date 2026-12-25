@@ -56,11 +56,16 @@ jobs:
       - name: Build Windows desktop package
         working-directory: apps/desktop
         run: npm run electron:build
+      - name: Package Smart App Control test bundle using signed Electron runtime
+        working-directory: apps/desktop
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-trusted-test.ps1
       - name: Upload Windows portable build
         uses: actions/upload-artifact@v4
         with:
           name: NightFlix-Windows-portable
-          path: apps/desktop/dist-electron/*.exe
+          path: |
+            apps/desktop/dist-electron/*.exe
+            apps/desktop/dist-electron/NightFlix-Test.zip
           if-no-files-found: error
       - name: Download latest Android APK
         if: (github.event_name == 'push' && github.ref == 'refs/heads/fix/desktop-mobile-torrent-parity-followup') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/desktop-mobile-torrent-parity-followup')
@@ -83,6 +88,7 @@ jobs:
           prerelease: true
           files: |
             apps/desktop/dist-electron/*.exe
+            apps/desktop/dist-electron/NightFlix-Test.zip
             apps/desktop/dist-electron/NightFlix.apk
           overwrite_files: true
           fail_on_unmatched_files: true
