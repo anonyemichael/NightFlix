@@ -29,7 +29,11 @@ if ($actual -ne $expected) {
 }
 
 if (Test-Path $extract) { Remove-Item $extract -Recurse -Force }
-Expand-Archive -Path $archive -DestinationPath $extract -Force
+New-Item -ItemType Directory -Force -Path $extract | Out-Null
+tar -xf $archive -C $extract
+if ($LASTEXITCODE -ne 0) {
+    throw "aria2 archive extraction failed (tar exit code $LASTEXITCODE)"
+}
 $source = Join-Path $extract "aria2-1.37.0-win-64bit-build1"
 New-Item -ItemType Directory -Force -Path $destination | Out-Null
 Copy-Item -Path (Join-Path $source "*") -Destination $destination -Recurse -Force
