@@ -12,6 +12,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import WebTorrent from 'webtorrent';
 
 const PORT = Number(process.env.NF_STREAM_PORT || 8002);
@@ -22,8 +23,9 @@ const PARENT_PID = Number(process.env.NF_PARENT_PID || 0);
 // info hash, which other pages don't know, so <video> can load them directly.
 const TOKEN = process.env.NF_ENGINE_TOKEN || '';
 const IDLE_MS = 10 * 60 * 1000;            // drop torrents nobody has streamed for 10 min
-const CACHE_LIMIT = 15 * 1024 ** 3;        // keep the stream cache under 15 GB
-const HEAD_BYTES = 3 * 1024 * 1024;        // "ready" once this much of the file start is local
+const CACHE_LIMIT = 8 * 1024 ** 3;         // match Android's 8 GB private stream cache
+const HEAD_BYTES = 1 * 1024 * 1024;         // match Android's 1 MB playback startup threshold
+const READ_AHEAD_BYTES = 24 * 1024 * 1024;  // match Android's 24 MB sliding read-ahead window
 const VIDEO_EXT = /\.(mkv|mp4|webm|avi|m4v|mov|ts)$/i;
 const MIME = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.ts': 'video/mp2t', '.avi': 'video/x-msvideo' };
 
@@ -33,7 +35,12 @@ const entries = new Map(); // infoHash -> { torrent, fileIndex, wantIdx, wantNam
 
 // Created at startup so the DHT is already warm when the first stream starts:
 // a cold client took ~100s to buffer, a warm one ~16s.
-const client = new WebTorrent({ maxConns: 100 });
+// Desktop can use more swarm connections than Android, but scale to the
+// laptop's logical CPU count and keep a hard ceiling for stability.
+const LOGICAL_CPUS = Math.max(2, os.cpus()?.length || 4);
+const ADAPTIVE_PEER_LIMIT = Math.max(300, Math.min(600, LOGICAL_CPUS * 50));
+const client = new WebTorrent({ maxConns: ADAPTIVE_PEER_LIMIT });
+console.log(`[engine] adaptive peer limit: ${ADAPTIVE_PEER_LIMIT} (${LOGICAL_CPUS} logical CPUs)`);
 client.on('error', (err) => console.error('[engine] client error:', err.message));
 const getClient = () => client;
 
@@ -58,6 +65,17 @@ function pickFile(entry) {
   return idx;
 }
 
+function prioritizeReadAhead(torrent, file, byteOffset) {
+  if (!torrent.pieceLength || !file.length) return;
+  const fileStart = file.offset;
+  const fileEnd = file.offset + file.length - 1;
+  const start = Math.max(fileStart, Math.min(fileEnd, fileStart + byteOffset));
+  const end = Math.min(fileEnd, start + READ_AHEAD_BYTES - 1);
+  const firstPiece = Math.floor(start / torrent.pieceLength);
+  const lastPiece = Math.floor(end / torrent.pieceLength);
+  torrent.critical(firstPiece, lastPiece);
+}
+
 function onReady(entry) {
   const { torrent } = entry;
   entry.fileIndex = pickFile(entry);
@@ -72,6 +90,7 @@ function onReady(entry) {
   const headPieces = Math.ceil(HEAD_BYTES / torrent.pieceLength);
   torrent.critical(p0, Math.min(pN, p0 + headPieces));
   torrent.critical(Math.max(p0, pN - 1), pN);
+  prioritizeReadAhead(torrent, file, 0);
   console.log(`[engine] ready ${torrent.infoHash} -> ${file.name}`);
 }
 
@@ -158,8 +177,9 @@ function serveStream(req, res, hash, index) {
     res.end();
     return;
   }
-  // createReadStream marks the pieces it needs as critical, so a seek
-  // downloads the new position first instead of waiting its turn.
+  // Keep a 24 MB window ahead of the current read/seek, matching Android's
+  // parallel read-ahead behavior while createReadStream prioritizes exact bytes.
+  prioritizeReadAhead(entry.torrent, file, start);
   entry.streams++;
   const stream = file.createReadStream({ start, end });
   const done = () => {

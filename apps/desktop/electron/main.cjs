@@ -83,36 +83,64 @@ function isFree(port) {
   });
 }
 
+async function waitForBackend(port, timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await isNightflix(port)) return true;
+    await new Promise(resolve => setTimeout(resolve, 300));
+  }
+  return false;
+}
+
 async function checkAndStartBackend() {
   for (const port of BACKEND_PORTS) {
     if (await isNightflix(port)) {
       logger.info(`NightFlix backend already running on port ${port}.`);
-      return;
+      return port;
     }
   }
   let port = null;
-  for (const p of BACKEND_PORTS) {
-    if (await isFree(p)) { port = p; break; }
+  for (const candidate of BACKEND_PORTS) {
+    if (await isFree(candidate)) { port = candidate; break; }
   }
   if (!port) {
     logger.error('No free port for the NightFlix backend (8000-8009 are all taken).');
-    return;
+    return null;
   }
-  {
-    logger.warn(`NightFlix backend not running, launching it on port ${port}...`);
-    try {
-      const rootDir = path.resolve(__dirname, '../../..');
-      pyBackendProcess = spawn('python', ['-m', 'uvicorn', 'web.backend.api:app', '--host', '127.0.0.1', '--port', String(port)], {
-        cwd: rootDir,
-        detached: false,
-        stdio: 'ignore',
-        windowsHide: true
-      });
-      pyBackendProcess.unref();
-      logger.info('Spawned Python backend process with PID: ' + (pyBackendProcess.pid || 'unknown'));
-    } catch (e) {
-      logger.error('Failed to launch background python process:', e.message);
+
+  logger.warn(`NightFlix backend not running, launching it on port ${port}...`);
+  try {
+    const rootDir = path.resolve(__dirname, '../../..');
+    const backendCwd = app.isPackaged ? path.join(process.resourcesPath, 'backend') : rootDir;
+    const backendModule = app.isPackaged ? 'api:app' : 'services.backend.api:app';
+    const backendEnv = {
+      ...process.env,
+      NIGHTFLIX_DATA_DIR: app.getPath('userData'),
+      NF_NODE_BINARY: process.execPath,
+      NF_ELECTRON_RUN_AS_NODE: '1',
+      NF_STREAM_ENGINE_SCRIPT: path.join(app.getAppPath(), 'scripts', 'stream-engine.mjs'),
+      NF_NODE_CWD: app.getPath('userData'),
+      ...(app.isPackaged ? { NF_ARIA2_BINARY: path.join(process.resourcesPath, 'aria2', 'aria2c.exe') } : {})
+    };
+    pyBackendProcess = spawn('python', ['-m', 'uvicorn', backendModule, '--host', '127.0.0.1', '--port', String(port)], {
+      cwd: backendCwd,
+      env: backendEnv,
+      detached: false,
+      stdio: 'ignore',
+      windowsHide: true
+    });
+    pyBackendProcess.once('error', error => logger.error('Python backend process failed to start:', error.message));
+    pyBackendProcess.unref();
+    logger.info('Spawned Python backend process with PID: ' + (pyBackendProcess.pid || 'unknown'));
+    if (await waitForBackend(port)) {
+      logger.info(`NightFlix backend is ready on port ${port}.`);
+      return port;
     }
+    logger.error(`NightFlix backend did not become healthy on port ${port} within 20 seconds.`);
+    return null;
+  } catch (error) {
+    logger.error('Failed to launch background python process:', error.message);
+    return null;
   }
 }
 
@@ -152,9 +180,9 @@ let wtServer;
 let wtPort = 0;
 
 app.whenReady().then(async () => {
-  // Streaming and downloads run in the Python backend (aria2 + its WebTorrent
-  // stream engine); a second torrent client here would only compete for peers.
-  checkAndStartBackend();
+  // Wait for the relocated backend before the UI discovers its API port.
+  // Streaming and downloads run in Python (aria2 + the WebTorrent stream engine).
+  await checkAndStartBackend();
 
   createWindow();
 

@@ -98,6 +98,9 @@ app.add_middleware(GZipMiddleware, minimum_size=2048)
 
 
 BASE_DIR = Path(os.path.dirname(os.path.abspath(__file__))).parent.parent
+# Keep writable runtime state outside the packaged application directory.
+APP_DATA_DIR = Path(os.environ.get("NIGHTFLIX_DATA_DIR", str(BASE_DIR))).expanduser()
+APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 # Initialize Firebase Admin
 cred_path = BASE_DIR / "serviceAccountKey.json"
@@ -127,13 +130,17 @@ PUBLIC_TRACKERS = [
     "udp://explodie.org:6969/announce",
     "udp://tracker.openbittorrent.com:6969/announce",
     "udp://opentracker.i2p.rocks:6969/announce",
-    "udp://tracker.cyberia.is:6969/announce"
+    "udp://tracker.cyberia.is:6969/announce",
+    "https://tracker.tamersunion.org:443/announce",
+    "https://tracker.gbitt.info:443/announce",
+    "https://open.tracker.cl:1337/announce"
 ]
 PUBLIC_TRACKERS_STR = ",".join(PUBLIC_TRACKERS)
 
 # aria2 state survives restarts: DHT routing tables (fast peer discovery on launch)
 # and the session file (unfinished downloads resume instead of being orphaned).
-ARIA2_STATE_DIR = BASE_DIR / "aria2_state"
+ARIA2_STATE_DIR = APP_DATA_DIR / "aria2_state"
+ARIA2_BINARY = os.environ.get("NF_ARIA2_BINARY") or shutil.which("aria2c") or "aria2c"
 ARIA2_SESSION = ARIA2_STATE_DIR / "session.txt"
 TRACKERS_FILE = ARIA2_STATE_DIR / "trackers.txt"
 TRACKERS_URL = "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_best.txt"
@@ -282,7 +289,7 @@ def start_aria2_process():
             return
         _aria2_last_spawn = time.time()
         cmd = [
-            "aria2c",
+            ARIA2_BINARY,
             "--enable-rpc",
             "--rpc-listen-all=false",
             f"--rpc-secret={_rpc_secret}",
@@ -298,17 +305,18 @@ def start_aria2_process():
             f"--listen-port={BT_LISTEN_PORT}",
             f"--dht-listen-port={BT_LISTEN_PORT}",
             "--enable-peer-exchange=true",
+            "--enable-upnp=true",
             "--bt-enable-lpd=true",
-            "--bt-max-peers=120",
-            "--bt-request-peer-speed-limit=50M",
+            f"--bt-max-peers={max(300, min(600, (os.cpu_count() or 4) * 50))}",
+            "--bt-request-peer-speed-limit=100M",
             "--bt-tracker-connect-timeout=10",
             "--bt-tracker-timeout=10",
-            "--disk-cache=64M",
+            "--disk-cache=128M",
             f"--dir={DOWNLOADS_DIR}",
             f"--max-concurrent-downloads={int(SETTINGS['maxConcurrent'])}",
             f"--max-overall-download-limit={int(SETTINGS['speedLimitKBps'])}K",
-            "--max-connection-per-server=16",
-            "--split=16",
+            "--max-connection-per-server=32",
+            "--split=32",
             "--min-split-size=1M",
             "--seed-time=0",
             f"--input-file={ARIA2_SESSION}",
@@ -332,8 +340,8 @@ def start_aria2_process():
 # Used for Watch: it downloads whatever range the player asks for first, so
 # seeking works while the file is still downloading. aria2 keeps Downloads.
 STREAM_ENGINE_PORT = 8002
-STREAM_ENGINE_SCRIPT = BASE_DIR / "web" / "frontend" / "scripts" / "stream-engine.mjs"
-STREAM_CACHE_DIR = BASE_DIR / "stream_cache"
+STREAM_ENGINE_SCRIPT = Path(os.environ.get("NF_STREAM_ENGINE_SCRIPT", str(BASE_DIR / "apps" / "desktop" / "scripts" / "stream-engine.mjs")))
+STREAM_CACHE_DIR = APP_DATA_DIR / "stream_cache"
 _engine_spawn_lock = threading.Lock()
 _engine_last_spawn = 0.0
 ENGINE_TOKEN = os.urandom(16).hex()  # only this backend may add torrents to the engine
@@ -349,8 +357,9 @@ def stream_engine_up(timeout=0.25):
 
 def start_stream_engine(wait=True):
     global _engine_last_spawn
-    node = shutil.which("node")
-    if not node or not STREAM_ENGINE_SCRIPT.exists():
+    electron_node = os.environ.get("NF_ELECTRON_RUN_AS_NODE") == "1"
+    node = os.environ.get("NF_NODE_BINARY") or shutil.which("node")
+    if not node or (not electron_node and not STREAM_ENGINE_SCRIPT.exists()):
         return False
     with _engine_spawn_lock:
         if stream_engine_up():
@@ -361,9 +370,12 @@ def start_stream_engine(wait=True):
         env = dict(os.environ, NF_STREAM_PORT=str(STREAM_ENGINE_PORT), NF_STREAM_CACHE=str(STREAM_CACHE_DIR),
                    NF_TRACKERS=PUBLIC_TRACKERS_STR, NF_PARENT_PID=str(os.getpid()),
                    NF_ENGINE_TOKEN=ENGINE_TOKEN)
+        if electron_node:
+            env["ELECTRON_RUN_AS_NODE"] = "1"
+        engine_cwd = os.environ.get("NF_NODE_CWD") or str(STREAM_ENGINE_SCRIPT.parent.parent)
         try:
             log = open(ARIA2_STATE_DIR / "stream-engine.log", "ab")
-            subprocess.Popen([node, str(STREAM_ENGINE_SCRIPT)], cwd=str(STREAM_ENGINE_SCRIPT.parent.parent),
+            subprocess.Popen([node, str(STREAM_ENGINE_SCRIPT)], cwd=engine_cwd,
                              env=env, stdout=log, stderr=subprocess.STDOUT,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except Exception as e:
@@ -652,7 +664,7 @@ def find_cached_download_file(target_name: str, downloads_dir: Path):
 # ─────────────────────────────────────────────────────────────────────
 # Disk-backed cache for Cinemeta
 # ─────────────────────────────────────────────────────────────────────
-CINEMETA_CACHE_FILE = BASE_DIR / "cinemeta_cache.json"
+CINEMETA_CACHE_FILE = APP_DATA_DIR / "cinemeta_cache.json"
 try:
     with open(CINEMETA_CACHE_FILE, 'r') as f:
         _cinemeta_cache = json.load(f)
@@ -858,7 +870,7 @@ def fetch_cinemeta_meta(kind: str, imdb_id: str):
     return data
 
 
-TMDB_KEY_FILE = BASE_DIR / "tmdb_key.txt"
+TMDB_KEY_FILE = APP_DATA_DIR / "tmdb_key.txt"
 TMDB_IMG = "https://image.tmdb.org/t/p"
 
 
