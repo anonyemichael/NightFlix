@@ -1163,18 +1163,18 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                         startStreamAction({ url: href, name, filename: cdnTier.filename }, 'download');
                         return;
                     }
-                    // Desktop: the browser's download manager handles site files
-                    const a = document.createElement('a');
-                    a.href = href;
-                    a.download = name;
-                    a.rel = 'noopener';
-                    document.body.appendChild(a);
-                    a.click();
-                    a.remove();
-                    setBufferModal({
-                        status: 'queued', pending: false, ok: true, browser: true, fileName: name, title: movie.name,
-                        message: "Downloading in your browser. Open the browser's downloads (Ctrl+J) to pause, resume or open it.",
-                    });
+                    // Desktop uses the same managed download queue as Android:
+                    // progress, pause, resume, retry and file location stay in NightFlix.
+                    setBufferModal({ status: 'queued', pending: true, fileName: name, title: movie.name, action: 'download' });
+                    Promise.resolve(onDownload?.({ url: href, name, filename: name }))
+                        .catch(() => null)
+                        .then(data => setBufferModal(prev => prev && prev.status === 'queued' ? {
+                            ...prev,
+                            pending: false,
+                            ok: data?.status === 'success',
+                            existing: Boolean(data?.existing),
+                            message: data?.message || '',
+                        } : prev));
                     return;
                 }
 
