@@ -55,6 +55,18 @@ class DesktopRuntimeLayoutTests(unittest.TestCase):
         self.assertIn("67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288", prepare.read_text(encoding="utf-8"))
         self.assertIn("APP_DATA_DIR = Path(os.environ.get(\"NIGHTFLIX_DATA_DIR\"", backend)
 
+    def test_desktop_catalog_has_android_style_sorting_and_type_groups(self):
+        app = (ROOT / "apps" / "desktop" / "src" / "App.jsx").read_text(encoding="utf-8")
+
+        self.assertIn("sort = 'Relevance', year = 'Any', kind = 'All'", app)
+        self.assertIn("sort === 'Newest'", app)
+        self.assertIn("sort === 'Top rated'", app)
+        self.assertIn("['Movies', ordered.filter(m => m.type === 'movie')]", app)
+        self.assertIn("['Series', ordered.filter(m => m.type === 'series')]", app)
+        self.assertIn("['Anime', ordered.filter", app)
+        self.assertIn('value={searchYear}', app)
+        self.assertIn('value={searchKind}', app)
+
     def test_direct_downloads_use_the_nightflix_queue(self):
         app = (ROOT / "apps" / "desktop" / "src" / "App.jsx").read_text(encoding="utf-8")
 
