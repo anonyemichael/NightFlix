@@ -376,7 +376,7 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
       setQualities([]);
       setSelectedQuality(-1);
     };
-  }, [mode, url, playUrl, probing, isHls, fix]);
+  }, [mode, url, playUrl, isHls, fix]);
 
   // Volume / speed follow state
   useEffect(() => {
