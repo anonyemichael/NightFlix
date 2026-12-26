@@ -42,11 +42,10 @@
       "target": [
         "portable"
       ],
-      "icon": "public/nightflix-mark.ico"
+      "icon": "public/nightflix-mark.svg"
     },
     "files": [
       "dist/**/*",
-      "public/nightflix-mark.ico",
       "electron/**/*",
       "scripts/**/*"
     ],
