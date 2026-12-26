@@ -74,7 +74,21 @@ const srtToVtt = (srt, shift = 0) => {
   return `WEBVTT\n\n${body}`;
 };
 
-export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, season, episode, episodeTitle, onNext, nextLabel }) => {
+export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates = [], title, fileName, poster, onClose, movie, season, episode, episodeTitle, onNext, nextLabel }) => {
+  const [url, setUrl] = useState(initialUrl || '');
+  useEffect(() => { setUrl(initialUrl || ''); }, [initialUrl]);
+  const candidateQueue = useMemo(() => {
+    const list = Array.isArray(streamCandidates) && streamCandidates.length
+      ? streamCandidates
+      : (streamCandidate ? [streamCandidate] : []);
+    const seen = new Set();
+    return list.filter(c => {
+      const target = c?.url || c?.magnet || '';
+      if (!/^magnet:/i.test(target) || seen.has(target)) return false;
+      seen.add(target);
+      return true;
+    });
+  }, [streamCandidate, streamCandidates]);
   const imdbId = movie?.imdb_id || (movie?.id && String(movie.id).startsWith('tt') ? movie.id : null);
   const isSeries = movie?.type === 'series' || Boolean(season && episode);
   const sNum = parseInt(season, 10) || 1;
@@ -97,7 +111,7 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
   // Inside the Android app: hand the video to the native player (libmpv), which
   // plays every codec including Dolby/DTS audio, then close this web player.
   const handedOff = useRef(false);
-  const inAppHandoff = typeof window !== 'undefined' && Boolean(window.flutter_inappwebview) && canNative;
+  const inAppHandoff = typeof window !== 'undefined' && Boolean(window.flutter_inappwebview) && canNative && Boolean(url);
   useEffect(() => {
     const bridge = typeof window !== 'undefined' && window.flutter_inappwebview;
     if (!bridge || !canNative || handedOff.current) return;
@@ -145,6 +159,71 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
   const [flash, setFlash] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
+
+  // Android-style instant Watch: this player is already open while the desktop
+  // WebTorrent engine resolves metadata and fetches the first playback range.
+  // The engine continues its 24 MB read-ahead/cache in parallel with playback.
+  useEffect(() => {
+    if (initialUrl || candidateQueue.length === 0) return undefined;
+    let cancelled = false;
+    let timer = null;
+    let candidateIndex = 0;
+    setError(null);
+    setWaiting(true);
+
+    const tryCandidate = (index) => {
+      if (cancelled) return;
+      if (index >= candidateQueue.length) {
+        setError('No source could start playback. Try another source or retry.');
+        setWaiting(false);
+        return;
+      }
+      candidateIndex = index;
+      const candidate = candidateQueue[index];
+      const magnet = candidate.url || candidate.magnet;
+      const name = candidate.name || candidate.title || fileName || title || 'video';
+      const query = new URLSearchParams({ magnet, name, action: 'watch' });
+      if (candidate.fileIdx != null) query.set('fileIdx', String(candidate.fileIdx));
+      const deadline = Date.now() + 65000;
+      let failures = 0;
+
+      const poll = async () => {
+        if (cancelled || candidateIndex !== index) return;
+        try {
+          const response = await fetch(`${BACKEND}/prepare_stream?${query.toString()}`);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          if (cancelled || candidateIndex !== index) return;
+          failures = 0;
+          if (data.status === 'ready' && data.streamUrl) {
+            setError(null);
+            setUrl(data.streamUrl);
+            return;
+          }
+          if (data.status === 'error') {
+            tryCandidate(index + 1);
+            return;
+          }
+        } catch (_) {
+          failures++;
+        }
+        if (Date.now() >= deadline || failures >= 8) {
+          tryCandidate(index + 1);
+          return;
+        }
+        timer = setTimeout(poll, 650);
+      };
+      poll();
+    };
+
+    tryCandidate(0);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [initialUrl, candidateQueue, fileName, title]);
+
+
   const [upNext, setUpNext] = useState(null); // seconds left
   const [launching, setLaunching] = useState(false);
 
@@ -256,7 +335,7 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
   // Attach the source
   useEffect(() => {
     const v = videoRef.current;
-    if (mode !== 'native' || !v || !url || probing) return undefined;
+    if (mode !== 'native' || !v || !url) return undefined;
     setError(null);
     setWaiting(true);
     setTime(0);
