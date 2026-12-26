@@ -572,6 +572,8 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             return () => Preloader.resume();
         }, []);
         const [showTrailer, setShowTrailer] = React.useState(false);
+        const [selectedTrailerIndex, setSelectedTrailerIndex] = React.useState(0);
+        const [trailerEmbedFailed, setTrailerEmbedFailed] = React.useState(false);
         const [logoFailed, setLogoFailed] = React.useState(false);
         React.useEffect(() => {
             setMeta(null);
@@ -595,6 +597,16 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             }
             return merged;
         }, [baseMovie, meta]);
+        const trailerVideos = React.useMemo(() => {
+            const candidates = Array.isArray(movie.trailerVideos) ? movie.trailerVideos : [];
+            const normalized = candidates.filter(v => v && v.key).map(v => ({
+                key: String(v.key), name: v.name || v.type || 'Trailer',
+                type: v.type || 'Trailer', official: Boolean(v.official),
+            }));
+            if (normalized.length) return normalized;
+            return movie.trailer ? [{ key: String(movie.trailer), name: 'Trailer', type: 'Trailer', official: false }] : [];
+        }, [movie.trailerVideos, movie.trailer]);
+        const activeTrailer = trailerVideos[selectedTrailerIndex] || trailerVideos[0] || null;
         useLibrary(React); // re-render when My List changes
         const saved = inList(baseMovie?.imdb_id || baseMovie?.id);
         const episodeInfo = React.useCallback((s, ep) =>
@@ -2257,23 +2269,48 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                             <button className="btn-main-download-opt" onClick={() => toggleList(movie)} aria-pressed={saved}>
                                 {saved ? '✓ In My List' : '＋ My List'}
                             </button>
-                            {movie.trailer && (
-                                <button className="btn-main-download-opt" onClick={() => setShowTrailer(true)}>
+                            {trailerVideos.length > 0 && (
+                                <button className="btn-main-download-opt" onClick={() => {
+                                    setSelectedTrailerIndex(0);
+                                    setTrailerEmbedFailed(false);
+                                    setShowTrailer(true);
+                                }}>
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M10 15l5.19-3L10 9v6m11.56-7.83c.13.47.22 1.1.28 1.9.07.8.1 1.49.1 2.09L22 12c0 2.19-.16 3.8-.44 4.83-.25.9-.83 1.48-1.73 1.73-.47.13-1.33.22-2.65.28-1.3.07-2.49.1-3.59.1L12 19c-4.19 0-6.8-.16-7.83-.44-.9-.25-1.48-.83-1.73-1.73-.13-.47-.22-1.1-.28-1.9-.07-.8-.1-1.49-.1-2.09L2 12c0-2.19.16-3.8.44-4.83.25-.9.83-1.48 1.73-1.73.47-.13 1.33-.22 2.65-.28 1.3-.07 2.49-.1 3.59-.1L12 5c4.19 0 6.8.16 7.83.44.9.25 1.48.83 1.73 1.73z"/></svg>
                                     Trailer
                                 </button>
                             )}
                         </div>
-                        {showTrailer && movie.trailer && (
+                        {showTrailer && activeTrailer && (
                             <div className="trailer-overlay" onClick={() => setShowTrailer(false)}>
                                 <div className="trailer-frame" onClick={e => e.stopPropagation()}>
                                     <button className="trailer-close" onClick={() => setShowTrailer(false)} aria-label="Close trailer">✕</button>
-                                    <iframe
-                                        src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(movie.trailer)}?autoplay=1&rel=0`}
-                                        title={`${movie.name} trailer`}
-                                        allow="autoplay; encrypted-media; picture-in-picture"
-                                        allowFullScreen
-                                    />
+                                    <div className="trailer-video-wrap">
+                                        <iframe
+                                            key={activeTrailer.key}
+                                            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeTrailer.key)}?autoplay=1&rel=0`}
+                                            title={`${movie.name} — ${activeTrailer.name}`}
+                                            allow="autoplay; encrypted-media; picture-in-picture"
+                                            allowFullScreen
+                                            onError={() => setTrailerEmbedFailed(true)}
+                                        />
+                                    </div>
+                                    <div className="trailer-options">
+                                        <div className="trailer-options__list">
+                                            {trailerVideos.map((video, index) => (
+                                                <button key={video.key} type="button"
+                                                    className={`trailer-option ${index === selectedTrailerIndex ? 'is-active' : ''}`}
+                                                    onClick={() => { setSelectedTrailerIndex(index); setTrailerEmbedFailed(false); }}>
+                                                    {video.type || 'Video'}{video.official ? ' · Official' : ''}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <a className="trailer-youtube-link"
+                                            href={`https://www.youtube.com/watch?v=${encodeURIComponent(activeTrailer.key)}`}
+                                            target="_blank" rel="noopener noreferrer">
+                                            Open on YouTube ↗
+                                        </a>
+                                        {trailerEmbedFailed && <span role="status">The embedded video could not load. Try another version or open it on YouTube.</span>}
+                                    </div>
                                 </div>
                             </div>
                         )}
