@@ -4,12 +4,11 @@ import './index.css'
 import App from './App.jsx'
 import { discoverBackend } from './api.js'
 
-// Find which port the backend is on before the first request goes out
-// (bounded: each probe times out after 1.5s)
-discoverBackend().finally(() => {
-  createRoot(document.getElementById('root')).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  )
-})
+// Render the shell immediately; backend discovery runs in parallel so a
+// slow health probe never blocks the home screen or navigation from mounting.
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+discoverBackend().catch(() => {})
