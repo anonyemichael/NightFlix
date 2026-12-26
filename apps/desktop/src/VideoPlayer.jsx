@@ -8,6 +8,70 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const HIDE_AFTER_MS = 2800;
 const UP_NEXT_SECONDS = 10;
 
+const QUALITY_ORDER = ['1080p', '720p', '480p', '420p', '360p', '320p', '2160p', 'Other'];
+const sourceQuality = (item) => {
+  const raw = String(item?.quality || item?.title || item?.name || '');
+  const match = raw.match(/2160p?|4k|uhd|1080p?|720p?|480p?|420p?|360p?|320p?/i);
+  if (!match) return 'Other';
+  const q = match[0].toLowerCase();
+  return q === '4k' || q === 'uhd' || q === '2160' || q === '2160p' ? '2160p' : q.endsWith('p') ? q : q + 'p';
+};
+const sourceSizeBytes = (item) => {
+  const bytes = Number(item?.sizeBytes || item?.size_bytes || 0);
+  if (bytes > 0) return bytes;
+  const m = String(item?.size || '').match(/([0-9.]+)\s*(TB|GB|MB|KB|B)?/i);
+  if (!m) return 0;
+  const n = Number(m[1]); const unit = (m[2] || 'MB').toUpperCase();
+  const mult = { TB: 1024 ** 4, GB: 1024 ** 3, MB: 1024 ** 2, KB: 1024, B: 1 };
+  return Number.isFinite(n) ? Math.round(n * (mult[unit] || 1024 ** 2)) : 0;
+};
+const isJunkSource = (name) => /^(readme|sample|trailer|teaser|password|pass|info|install|setup|bonus|extras?|featurette)\b|\b(sample|readme|password[\s._-]?protected)\.(mkv|mp4|avi|mov|wmv)$/i.test(String(name || '').trim());
+const isMultiAudioSource = (name) => /\b(multi[\s._-]?audio|multi)\b/i.test(String(name || '')) && !/\bmulti[\s._-]?subs?\b/i.test(String(name || ''));
+const isForeignDubSource = (name) => /\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish|korean|chinese|japanese)\b.*\b(dub|dubbed|sub|subbed)\b|\b(dub|dubbed)\b.*\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish)\b/i.test(String(name || ''));
+const scoreAndroidSource = (item, isEpisode, preferredAudio = 'Original') => {
+  const name = String(item?.name || item?.title || '');
+  const quality = sourceQuality(item);
+  const kind = String(item?.sourceKind || (String(item?.magnet || item?.url || '').startsWith('magnet:') ? 'torrent' : 'direct'));
+  const size = sourceSizeBytes(item);
+  const seeds = Number(item?.seeds || item?.seeders || 0);
+  const audioBucket = String(item?.audioBucket || 'Original');
+  let score = kind === 'direct' ? 1200 : 0;
+  score += ({'480p':460,'420p':460,'720p':440,'360p':400,'320p':400,'1080p':300,'2160p':80})[quality] ?? -100;
+  if (size > 0) {
+    const gb = size / (1024 ** 3);
+    if (isEpisode) {
+      if (gb >= .05 && gb <= .35) score += 200;
+      else if (gb > .35 && gb <= .65) score += 120;
+      else if (gb > .65 && gb <= 1.2) score -= 20;
+      else if (gb > 1.2 && gb <= 2) score -= 200;
+      else if (gb > 2) score -= 480 + (gb - 2) * 60;
+    } else {
+      if (gb >= .15 && gb <= .9) score += 200;
+      else if (gb > .9 && gb <= 1.6) score += 110;
+      else if (gb > 1.6 && gb <= 2.8) score -= 40;
+      else if (gb > 2.8 && gb <= 4) score -= 180;
+      else if (gb > 4) score -= 460 + (gb - 4) * 40;
+    }
+  } else if (kind === 'torrent') score -= 40;
+  if (kind === 'torrent') {
+    score += seeds <= 0 ? -1000 : Math.min(seeds, 150) * 1.4 + (seeds >= 10 ? 100 : 0) + (seeds >= 30 ? 60 : 0);
+  }
+  if (item?.audioOk !== false) score += 55;
+  if (preferredAudio && preferredAudio !== 'All' && (audioBucket === preferredAudio || audioBucket === 'Dual')) score += 45;
+  if (isJunkSource(name)) score -= 2000;
+  if (isMultiAudioSource(name)) score -= 260;
+  if (preferredAudio === 'Original' && isForeignDubSource(name)) score -= 1500;
+  if (/\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|screener|scr|workprint|hdtc|dvdscr)\b/i.test(name)) score -= 800;
+  if (/\b(remux|bluray[\s._-]?remux)\b/i.test(name)) score -= 350;
+  if (kind === 'torrent') {
+    if (/\bav1\b/i.test(name)) score -= 220;
+    else if (/\b(hevc|x265|h\.?265)\b/i.test(name)) score -= /\b10[\s._-]?bit\b/i.test(name) ? 140 : 50;
+    if (/\b(x264|h\.?264|avc)\b/i.test(name)) score += 60;
+  }
+  return score;
+};
+
+
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, v) { try { localStorage.setItem(key, v); } catch { /* private mode */ } },
@@ -77,6 +141,7 @@ const srtToVtt = (srt, shift = 0) => {
 export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates = [], streamRequest, title, fileName, poster, onClose, movie, season, episode, episodeTitle, onNext, nextLabel }) => {
   const [url, setUrl] = useState(initialUrl || '');
   const [discoveredCandidates, setDiscoveredCandidates] = useState([]);
+  const [preferredSourceQuality, setPreferredSourceQuality] = useState('Auto');
   useEffect(() => { setUrl(initialUrl || ''); }, [initialUrl]);
   const candidateQueue = useMemo(() => {
     const supplied = Array.isArray(streamCandidates) && streamCandidates.length
@@ -84,32 +149,38 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
       : (streamCandidate ? [streamCandidate] : []);
     const list = [...supplied, ...discoveredCandidates];
     const seen = new Set();
-    return list.filter(c => {
+    const unique = list.filter(c => {
       const target = c?.url || c?.magnet || '';
       if (!/^magnet:/i.test(target) || seen.has(target)) return false;
       seen.add(target);
       return true;
     });
-  }, [streamCandidate, streamCandidates, discoveredCandidates]);
+    if (preferredSourceQuality !== 'Auto') {
+      unique.sort((a, b) => Number(sourceQuality(b) === preferredSourceQuality) - Number(sourceQuality(a) === preferredSourceQuality));
+    }
+    return unique;
+  }, [streamCandidate, streamCandidates, discoveredCandidates, preferredSourceQuality]);
   const imdbId = movie?.imdb_id || (movie?.id && String(movie.id).startsWith('tt') ? movie.id : null);
   const isSeries = movie?.type === 'series' || Boolean(season && episode);
   const sNum = parseInt(season, 10) || 1;
   const epNum = parseInt(episode, 10) || 1;
 
-  // Third-party embed servers, kept as a fallback when we have no direct file
-  const servers = useMemo(() => [
-    { id: 'vidsrc', name: 'Server 1', url: imdbId ? (isSeries ? `https://vidsrc.cc/v2/embed/tv/${imdbId}/${sNum}/${epNum}` : `https://vidsrc.cc/v2/embed/movie/${imdbId}`) : null },
-    { id: 'multiembed', name: 'Server 2', url: imdbId ? (isSeries ? `https://multiembed.mov/?video_id=${imdbId}&s=${sNum}&e=${epNum}` : `https://multiembed.mov/?video_id=${imdbId}`) : null },
-    { id: 'autoembed', name: 'Server 3', url: imdbId ? (isSeries ? `https://autoembed.co/tv/imdb/${imdbId}/${sNum}/${epNum}` : `https://autoembed.co/movie/imdb/${imdbId}`) : null },
-    { id: '2embed', name: 'Server 4', url: imdbId ? (isSeries ? `https://www.2embed.cc/embedtv/${imdbId}&s=${sNum}&e=${epNum}` : `https://www.2embed.cc/embed/${imdbId}`) : null },
-  ].filter(s => s.url), [imdbId, isSeries, sNum, epNum]);
+  // Android uses a ranked native stream, not numbered third-party embed servers.
+  const qualityOptions = useMemo(() => {
+    const bestByQuality = new Map();
+    for (const candidate of candidateQueue) {
+      const quality = sourceQuality(candidate);
+      if (!bestByQuality.has(quality)) bestByQuality.set(quality, candidate);
+    }
+    return [...bestByQuality.entries()].sort((a, b) => QUALITY_ORDER.indexOf(a[0]) - QUALITY_ORDER.indexOf(b[0]));
+  }, [candidateQueue]);
 
   // Our own backend stream (torrent engine or downloaded file) plays natively whatever the extension
   const isLocalStream = Boolean(url && (url.includes('/api/stream_file/') || /127\.0\.0\.1:8002\/stream\//.test(url)));
   const isHls = Boolean(url && url.includes('.m3u8'));
   const hasStreamRequest = Boolean(streamRequest?.imdbId || streamRequest?.title);
   const canNative = Boolean(candidateQueue.length || hasStreamRequest || (url && (isLocalStream || isHls || /\.(mp4|webm|m4v)(\?|$)/i.test(url))));
-  const [mode, setMode] = useState(canNative ? 'native' : 'embed');
+  const [mode] = useState('native');
 
   // Inside the Android app: hand the video to the native player (libmpv), which
   // plays every codec including Dolby/DTS audio, then close this web player.
@@ -126,8 +197,6 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
       .then(ok => { if (ok) onClose?.(); })
       .catch(() => {});
   }, [canNative, url, title, isSeries, sNum, epNum, episodeTitle, onClose]);
-  const [serverId, setServerId] = useState(servers[0]?.id || null);
-  const activeServer = servers.find(s => s.id === serverId) || servers[0];
 
   const rootRef = useRef(null);
   const videoRef = useRef(null);
@@ -184,23 +253,12 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
       .then(response => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
       .then(data => {
         const torrents = Array.isArray(data.torrents) ? data.torrents : [];
+        const isEpisodeRequest = kind === 'series' && streamRequest.episode != null;
+        const preferredAudio = kind === 'anime' ? 'Sub' : 'Original';
         const ranked = torrents
           .filter(item => String(item.magnet || item.url || '').startsWith('magnet:'))
-          .map(item => {
-            const name = `${item.name || ''} ${item.title || ''}`;
-            const seeds = Number(item.seeds) || 0;
-            const sizeMatch = String(item.size || '').match(/([0-9.]+)\s*(GB|MB)/i);
-            const sizeGb = sizeMatch ? Number(sizeMatch[1]) / (sizeMatch[2].toUpperCase() === 'MB' ? 1024 : 1) : null;
-            let score = Math.log10(seeds + 1) * 10;
-            if (/2160p|4k|dolby.?vision|\bhdr\b/i.test(name)) score -= 30;
-            if (/1080p/i.test(name)) score += 6;
-            else if (/720p/i.test(name)) score += 4;
-            if (/aac/i.test(name)) score += 5;
-            if (/ddp|e-?ac-?3|dts|truehd|atmos/i.test(name)) score -= 25;
-            if (sizeGb != null) score -= Math.max(0, sizeGb - (kind === 'series' ? 0.8 : 2.5)) * 10;
-            return { item, score };
-          })
-          .filter(entry => entry.score > -100)
+          .map(item => ({ item, score: scoreAndroidSource(item, isEpisodeRequest, preferredAudio) }))
+          .filter(entry => entry.score > -1000 && Number(entry.item.seeds || entry.item.seeders || 0) > 0)
           .sort((a, b) => b.score - a.score)
           .map(entry => entry.item);
         if (ranked.length) setDiscoveredCandidates(ranked);
@@ -649,8 +707,7 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
   };
   const onVideoError = () => {
     if (isLocalStream || fix) setError('This file could not be played in the app. Its format may not be supported by the browser.');
-    else if (servers.length) { setMode('embed'); setNotice('Direct stream failed, switched to an online server.'); }
-    else setError('This stream could not be loaded.');
+    else setError('This Android-ranked stream could not be played. Choose another video quality or retry.');
   };
 
   // ── Seek bar ──
@@ -724,7 +781,7 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
       ) : (
         <iframe
           className="nfp__embed"
-          src={activeServer?.url}
+          src={undefined}
           title={title}
           allowFullScreen
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
@@ -744,20 +801,19 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
         <div className="nfp__top-actions">
           <div className="nfp__menu-wrap">
             <button className="nfp__chip" onClick={() => setMenu(m => (m === 'source' ? null : 'source'))} aria-expanded={menu === 'source'}>
-              {mode === 'native' ? (fix ? 'NightFlix · audio fix' : 'NightFlix stream') : activeServer?.name}
+              Video quality
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
             </button>
             {menu === 'source' && (
               <div className="nfp__menu nfp__menu--down" role="menu">
-                {canNative && (
-                  <button role="menuitem" className={mode === 'native' ? 'is-on' : ''} onClick={() => { setMode('native'); setMenu(null); }}>
-                    NightFlix stream <small>direct, best quality</small>
-                  </button>
-                )}
-                {servers.map(s => (
-                  <button key={s.id} role="menuitem" className={mode === 'embed' && s.id === activeServer?.id ? 'is-on' : ''}
-                          onClick={() => { setServerId(s.id); setMode('embed'); setMenu(null); }}>
-                    {s.name} <small>online server</small>
+                <button role="menuitem" className={preferredSourceQuality === 'Auto' ? 'is-on' : ''}
+                        onClick={() => { setPreferredSourceQuality('Auto'); setMenu(null); }}>
+                  Auto <small>Android recommended source</small>
+                </button>
+                {qualityOptions.map(([quality, candidate]) => (
+                  <button key={quality} role="menuitem" className={preferredSourceQuality === quality ? 'is-on' : ''}
+                          onClick={() => { setUrl(''); setPreferredSourceQuality(quality); setMenu(null); }}>
+                    {quality === '2160p' ? '4K' : quality} <small>{candidate.size || candidate.sizeLabel || 'best available source'}</small>
                   </button>
                 ))}
                 <button role="menuitem" onClick={() => { setMenu(null); launchSystemPlayer(); }} disabled={launching}>
@@ -816,9 +872,7 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
                 <button className="nfp__btn nfp__btn--primary" onClick={launchSystemPlayer} disabled={launching}>
                   <Icon d={I.ext} size={18} /> Open in VLC / system player
                 </button>
-                {servers.length > 0 && (
-                  <button className="nfp__btn" onClick={() => { setError(null); setMode('embed'); }}>Try an online server</button>
-                )}
+
               </div>
             </div>
           )}

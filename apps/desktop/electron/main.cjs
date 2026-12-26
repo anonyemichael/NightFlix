@@ -145,14 +145,11 @@ async function checkAndStartBackend() {
 }
 
 function createWindow() {
-  const iconPath = path.join(__dirname, '../public/app_icon.ico');
-
   mainWindow = new BrowserWindow({
     width: 1240,
     height: 820,
     minWidth: 900,
     minHeight: 600,
-    icon: iconPath,
     backgroundColor: '#0a0f16',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
