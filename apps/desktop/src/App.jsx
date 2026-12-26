@@ -14,16 +14,19 @@ import './index.css';
       // Robust in-memory caching system to prevent redundant network requests
       const ApiCache = {
           data: {},
+          inflight: {},
           TTL: 10 * 60 * 1000, // 10 minutes cache
           async get(url) {
               const now = Date.now();
               if (this.data[url] && (now - this.data[url].timestamp < this.TTL)) {
                   return this.data[url].payload;
               }
+              if (this.inflight[url]) return this.inflight[url];
               const isKitsu = url.includes('kitsu.io');
               const targetUrl = url;
               
-              const res = await fetch(targetUrl);
+              const request = (async () => {
+              const res = await fetch(targetUrl, { signal: AbortSignal.timeout?.(12000) });
               if (!res.ok) throw new Error("Network response was not ok");
               const data = await res.json();
               
@@ -43,8 +46,12 @@ import './index.css';
                       }))
                   };
               }
-              this.data[url] = { payload: payload, timestamp: now };
+              this.data[url] = { payload: payload, timestamp: Date.now() };
               return payload;
+              })();
+              this.inflight[url] = request;
+              try { return await request; }
+              finally { delete this.inflight[url]; }
           }
       };
 
@@ -2273,7 +2280,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                                     <div className="trailer-video-wrap">
                                         <iframe
                                             key={activeTrailer.key}
-                                            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeTrailer.key)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&origin=${encodeURIComponent('https://com.nightflix.app')}&widget_referrer=${encodeURIComponent('https://com.nightflix.app/')}`}
+                                            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeTrailer.key)}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
                                             title={`${movie.name} — ${activeTrailer.name}`}
                                             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                                             referrerPolicy="strict-origin-when-cross-origin"
