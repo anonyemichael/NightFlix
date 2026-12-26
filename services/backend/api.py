@@ -942,7 +942,12 @@ def get_meta(kind: str, imdb_id: str):
     key = f"metafull:{kind}:{imdb_id}"
     entry = _cinemeta_cache.get(key)
     if entry and time.time() - entry.get("ts", 0) < 6 * 3600:
-        return entry["data"]
+        cached_data = entry.get("data") or {}
+        # A title may have been cached while TMDB_API_KEY was absent, or while
+        # TMDB timed out. Do not keep serving that incomplete record for six
+        # hours once a key is available: retry TMDB so trailerVideos can appear.
+        if not _tmdb_key() or cached_data.get("trailerVideos"):
+            return cached_data
 
     tmdb_future = _bg_pool.submit(_tmdb_extras, kind, imdb_id)
     m = fetch_cinemeta_meta(kind, imdb_id)
@@ -972,8 +977,12 @@ def get_meta(kind: str, imdb_id: str):
                      for v in (m.get("videos") or []) if v.get("season")],
     }
     try:
-        extras = tmdb_future.result(timeout=6)
-    except Exception:
+        # TMDB's IMDb lookup and details/videos requests are sequential.
+        # Six seconds was too short on slower connections and caused an empty
+        # result to be cached for six hours; allow a more realistic window.
+        extras = tmdb_future.result(timeout=15)
+    except Exception as exc:
+        print(f"TMDB enrichment did not finish for {imdb_id}: {exc}")
         extras = {}
     # TMDB fills gaps and adds photos; Cinemeta stays the base
     for k, v in extras.items():
