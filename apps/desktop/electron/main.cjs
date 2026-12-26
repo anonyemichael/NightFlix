@@ -145,7 +145,7 @@ async function checkAndStartBackend() {
 }
 
 function createWindow() {
-  const iconPath = path.join(__dirname, '../public/app_icon.ico');
+  const iconPath = path.join(__dirname, '../public/nightflix-mark.ico');
 
   mainWindow = new BrowserWindow({
     width: 1240,
