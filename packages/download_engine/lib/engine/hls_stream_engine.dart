@@ -96,21 +96,29 @@ class HlsStreamDownloadEngine {
 
     var segmentIndex = 0;
 
+    Object? segmentFailure;
+
     Future<void> worker() async {
       while (true) {
         if (_isCancelled) break;
-        int currentIdx;
         if (segmentIndex >= totalSegments) break;
-        currentIdx = segmentIndex++;
-
+        final currentIdx = segmentIndex++;
         final segUrl = segments[currentIdx];
-        try {
-          final res = await _dio.get<List<int>>(
-            segUrl,
-            options: Options(responseType: ResponseType.bytes),
-          );
+        Object? lastError;
 
-          if (res.data != null) {
+        // Retry each segment twice after the initial request. A failed segment
+        // must fail the playlist instead of being silently treated as complete.
+        for (var attempt = 0; attempt < 3; attempt++) {
+          if (_isCancelled) break;
+          try {
+            final res = await _dio.get<List<int>>(
+              segUrl,
+              options: Options(responseType: ResponseType.bytes),
+            );
+            if (res.data == null || res.data!.isEmpty) {
+              throw StateError('The HLS segment response was empty.');
+            }
+
             final bytes = Uint8List.fromList(res.data!);
             segmentDataMap[currentIdx] = bytes;
             totalDownloadedBytes += bytes.length;
@@ -141,15 +149,30 @@ class HlsStreamDownloadEngine {
                 status: DownloadStatus.downloading,
               ),
             );
+            lastError = null;
+            break;
+          } catch (error) {
+            lastError = error;
+            if (attempt < 2 && !_isCancelled) {
+              await Future<void>.delayed(
+                Duration(milliseconds: 250 * (1 << attempt)),
+              );
+            }
           }
-        } catch (_) {}
+        }
+
+        if (lastError != null && !_isCancelled) {
+          segmentFailure ??= StateError(
+            'HLS segment failed after 3 attempts: $lastError',
+          );
+        }
       }
     }
 
     final workers = List.generate(concurrentWorkers, (_) => worker());
     await Future.wait(workers);
 
-    // Flush any remaining segments
+    // Flush any remaining contiguous segments before reporting a failure.
     while (segmentDataMap.containsKey(nextSegmentToWrite)) {
       final readyBytes = segmentDataMap.remove(nextSegmentToWrite)!;
       fileSink.add(readyBytes);
@@ -158,6 +181,10 @@ class HlsStreamDownloadEngine {
 
     await fileSink.flush();
     await fileSink.close();
+
+    if (segmentFailure != null && !_isCancelled) {
+      throw segmentFailure!;
+    }
 
     _progressController.add(
       HlsStreamProgress(
