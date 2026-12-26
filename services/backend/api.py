@@ -3502,6 +3502,89 @@ if frontend_dir.exists():
     
     app.mount("/", StaticFiles(directory=str(frontend_dir)), name="frontend")
 
+
+@app.get("/api/resolve_sources")
+def resolve_sources(title: str = "", imdb_id: str = "", type: str = "movie",
+                    season: int = None, episode: int = None, animeQuery: str = "",
+                    preferredAudio: str = "Original"):
+    """Desktop source resolver using Android's cached providers and compact-first ranking."""
+    is_anime = type == "anime" or bool(animeQuery.strip())
+    is_episode = episode is not None and episode > 0
+    if is_anime:
+        query = animeQuery.strip() or title.strip()
+        result = search_anime(query)
+    elif is_episode and re.fullmatch(r"tt\d+", imdb_id or ""):
+        result = episode_sources(imdb_id, int(season or 1), int(episode))
+    elif re.fullmatch(r"tt\d+", imdb_id or ""):
+        result = search_movie(imdb_id, type if type in ("movie", "series") else None, False)
+    else:
+        result = {"torrents": []}
+
+    preferred = preferredAudio or ("Sub" if is_anime else "Original")
+    quality_points = {"480p": 460, "420p": 460, "720p": 440, "360p": 400,
+                      "320p": 400, "1080p": 300, "2160p": 80}
+    candidates = []
+    for item in result.get("torrents", []):
+        name = str(item.get("name") or item.get("title") or "Video")
+        magnet = str(item.get("magnet") or item.get("url") or "")
+        if not magnet.startswith("magnet:"):
+            continue
+        low = name.lower()
+        raw_quality = str(item.get("quality") or "").lower()
+        quality = "Other"
+        for token in ("2160p", "4k", "1080p", "720p", "480p", "420p", "360p", "320p"):
+            if token in raw_quality or token in low:
+                quality = "2160p" if token == "4k" else token
+                break
+        size = item.get("size") or "Unknown"
+        size_bytes = int(_size_bytes(size) or 0)
+        try:
+            seeds = int(item.get("seeds") or item.get("seeders") or 0)
+        except (TypeError, ValueError):
+            seeds = 0
+        audio = str(item.get("audio") or "Original")
+        audio_low = audio.lower()
+        audio_bucket = "Dual" if "dual" in audio_low else "Dub" if "dub" in audio_low else "Sub" if "sub" in audio_low else "Original"
+        score = quality_points.get(quality, -100)
+        gb = size_bytes / (1024 ** 3) if size_bytes else 0
+        if size_bytes:
+            if is_episode:
+                score += 200 if .05 <= gb <= .35 else 120 if gb <= .65 else -20 if gb <= 1.2 else -200 if gb <= 2 else -480 - (gb - 2) * 60
+            else:
+                score += 200 if .15 <= gb <= .9 else 110 if gb <= 1.6 else -40 if gb <= 2.8 else -180 if gb <= 4 else -460 - (gb - 4) * 40
+        else:
+            score -= 40
+        score += min(seeds, 150) * 1.4 + (100 if seeds >= 10 else 0) + (60 if seeds >= 30 else 0)
+        if item.get("audioOk") is not False:
+            score += 55
+        if preferred in ("Original", "Sub", "Dub") and audio_bucket in (preferred, "Dual"):
+            score += 45
+        if re.search(r"^(readme|sample|trailer|teaser|password|pass|info|install|setup|bonus|extras?)\b", low):
+            score -= 2000
+        if re.search(r"\b(multi[\s._-]?audio|multi)\b", low):
+            score -= 260
+        if preferred == "Original" and re.search(r"\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish|korean|chinese|japanese)\b.*\b(dub|dubbed|sub|subbed)\b", low):
+            score -= 1500
+        if re.search(r"\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|screener|scr|workprint)\b", low):
+            score -= 800
+        if re.search(r"\bav1\b", low):
+            score -= 220
+        elif re.search(r"\b(hevc|x265|h\.?265)\b", low):
+            score -= 50
+        if re.search(r"\b(x264|h\.?264|avc)\b", low):
+            score += 60
+        candidates.append({
+            "id": str(_magnet_hash(magnet) or magnet) + ":" + str(item.get("fileIdx") or ""),
+            "title": name, "name": name, "url": magnet, "magnet": magnet,
+            "sourceKind": "torrent", "quality": quality, "sizeBytes": size_bytes,
+            "size": str(size), "seeds": seeds, "audioBucket": audio_bucket,
+            "audio": audio, "audioOk": item.get("audioOk", True),
+            "fileIdx": item.get("fileIdx"), "score": score, "captions": []
+        })
+    candidates.sort(key=lambda candidate: candidate["score"], reverse=True)
+    return {"status": "ok" if candidates else "not_found", "candidates": candidates[:40], "captions": []}
+
+
 if __name__ == "__main__":
     # Local only: the API can start downloads and open files, so it must not be
     # reachable from other devices on the network

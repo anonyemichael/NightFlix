@@ -4,8 +4,8 @@ import './index.css'
 import App from './App.jsx'
 import { discoverBackend } from './api.js'
 
-// Find which port the backend is on before the first request goes out
-// (bounded: each probe times out after 1.5s)
+// The Electron main process starts the local API before opening this
+// window. Resolve its port quickly before mounting pages that fetch data.
 discoverBackend().finally(() => {
   createRoot(document.getElementById('root')).render(
     <StrictMode>
