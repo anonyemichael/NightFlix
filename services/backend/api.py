@@ -909,9 +909,21 @@ def _tmdb_extras(kind: str, imdb_id: str):
                      "poster": f"{TMDB_IMG}/w342{r['poster_path']}" if r.get("poster_path") else None}
                     for r in (d.get("recommendations") or {}).get("results", [])[:12]],
     }
-    vids = [v for v in (d.get("videos") or {}).get("results", []) if v.get("site") == "YouTube"]
-    vids.sort(key=lambda v: (v.get("type") != "Trailer", not v.get("official")))
+    # Match Android: retain every YouTube Trailer/Teaser and rank official
+    # trailers first. A single blocked studio embed must not hide alternatives.
+    vids = [
+        v for v in (d.get("videos") or {}).get("results", [])
+        if v.get("site") == "YouTube"
+        and v.get("type") in ("Trailer", "Teaser")
+        and v.get("key")
+    ]
+    vids.sort(key=lambda v: (0 if v.get("type") == "Trailer" else 2) + (0 if v.get("official") is True else 1))
     if vids:
+        out["trailerVideos"] = [
+            {"key": v["key"], "name": v.get("name") or v.get("type") or "Video",
+             "type": v.get("type"), "official": bool(v.get("official"))}
+            for v in vids[:10]
+        ]
         out["trailer"] = vids[0]["key"]
     logos = (d.get("images") or {}).get("logos") or []
     if logos:

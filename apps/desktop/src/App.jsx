@@ -572,6 +572,8 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             return () => Preloader.resume();
         }, []);
         const [showTrailer, setShowTrailer] = React.useState(false);
+        const [selectedTrailerIndex, setSelectedTrailerIndex] = React.useState(0);
+        const [trailerEmbedFailed, setTrailerEmbedFailed] = React.useState(false);
         const [logoFailed, setLogoFailed] = React.useState(false);
         React.useEffect(() => {
             setMeta(null);
@@ -595,6 +597,16 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             }
             return merged;
         }, [baseMovie, meta]);
+        const trailerVideos = React.useMemo(() => {
+            const candidates = Array.isArray(movie.trailerVideos) ? movie.trailerVideos : [];
+            const normalized = candidates.filter(v => v && v.key).map(v => ({
+                key: String(v.key), name: v.name || v.type || 'Trailer',
+                type: v.type || 'Trailer', official: Boolean(v.official),
+            }));
+            if (normalized.length) return normalized;
+            return movie.trailer ? [{ key: String(movie.trailer), name: 'Trailer', type: 'Trailer', official: false }] : [];
+        }, [movie.trailerVideos, movie.trailer]);
+        const activeTrailer = trailerVideos[selectedTrailerIndex] || trailerVideos[0] || null;
         useLibrary(React); // re-render when My List changes
         const saved = inList(baseMovie?.imdb_id || baseMovie?.id);
         const episodeInfo = React.useCallback((s, ep) =>
@@ -824,18 +836,35 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [baseMovie, retryKey]);
 
-        const startStreamAction = async (torrent, action = 'watch') => {
+        const startStreamAction = async (torrent, action = 'watch', fallbackCandidates = []) => {
             if (!torrent) return;
             const targetUrl = torrent.url || torrent.magnet || '';
             const tName = torrent.name || torrent.title || 'video.mkv';
 
-            if (action === 'watch' && (targetUrl.startsWith('http://') || targetUrl.startsWith('https://'))) {
-                setStreamInfo({ url: targetUrl, title: movie.name, fileName: tName, movie, season: torrent.season, episode: torrent.episode });
+            // Match Android: open the player immediately. Source preparation and
+            // parallel read-ahead happen behind the player, never in a blocking modal.
+            if (action === 'watch') {
+                setStreamInfo({
+                    url: (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) ? targetUrl : null,
+                    streamCandidate: targetUrl.startsWith('magnet:') ? torrent : null,
+                    streamCandidates: fallbackCandidates.length ? fallbackCandidates : [torrent],
+                    streamRequest: {
+                        imdbId: movie.imdb_id || movie.id,
+                        mediaType: movie.type || 'movie',
+                        title: movie.name,
+                        season: torrent.season ?? selectedSeason,
+                        episode: torrent.episode ?? selectedEpisode
+                    },
+                    title: movie.name,
+                    fileName: tName,
+                    movie,
+                    season: torrent.season ?? selectedSeason,
+                    episode: torrent.episode ?? selectedEpisode
+                });
                 return;
             }
 
-            // Downloads (torrent or direct link) go to the background queue on the
-            // Downloads page rather than the browser or a popup that must stay open.
+            // Downloads (torrent or direct link) stay in the managed background queue.
             if (action === 'download') {
                 setBufferModal({ status: 'queued', pending: true, fileName: tName, title: movie.name, action });
                 const data = await Promise.resolve(onDownload?.(torrent)).catch(() => null);
@@ -846,116 +875,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                     existing: Boolean(data?.existing),
                     message: data?.message || '',
                 } : prev);
-                return;
             }
-
-            // Electron uses the same backend stream engine as the browser build
-            // Set buffer modal state
-            setBufferModal({
-                active: true,
-                title: movie.name,
-                fileName: tName,
-                status: 'buffering',
-                progress: 0,
-                speed: 'Connecting...',
-                seeds: torrent.seeds || 0,
-                buffered: '0 MB',
-                action,
-                targetUrl,
-                downloadUrl: null,
-                message: 'Connecting to swarm and checking cache...'
-            });
-
-            clearTimeout(bufferPollRef.current);
-            const gen = ++bufferGenRef.current;
-            let failures = 0;
-
-            // Returns true while we should keep polling
-            const checkStream = async () => {
-                try {
-                    const res = await fetch(`${API_URL}/prepare_stream?magnet=${encodeURIComponent(targetUrl)}&name=${encodeURIComponent(tName)}&action=${action}${torrent.fileIdx != null ? `&fileIdx=${torrent.fileIdx}` : ''}`);
-                    const data = await res.json();
-                    if (gen !== bufferGenRef.current) return false;
-                    failures = 0;
-
-                    if (data.status === 'ready') {
-                        setBufferModal(prev => prev ? {
-                            ...prev,
-                            status: 'ready',
-                            progress: 100,
-                            speed: data.speed || 'Ready',
-                            seeds: data.seeds || prev.seeds,
-                            buffered: data.bufferedBytes ? `${(data.bufferedBytes / (1024*1024)).toFixed(1)} MB` : 'Ready',
-                            downloadUrl: data.downloadUrl,
-                            fileName: data.fileName || tName
-                        } : null);
-
-                        setTimeout(() => {
-                            if (gen !== bufferGenRef.current) return; // closed meanwhile
-                            if (action === 'watch') {
-                                setBufferModal(null);
-                                setStreamInfo({
-                                    url: data.streamUrl,
-                                    title: movie.name,
-                                    fileName: data.fileName || tName,
-                                    movie: movie,
-                                    season: torrent.season ?? selectedSeason,
-                                    episode: torrent.episode ?? selectedEpisode
-                                });
-                            } else {
-                                const dl = document.createElement('a');
-                                dl.href = data.downloadUrl;
-                                dl.download = data.fileName || tName;
-                                document.body.appendChild(dl);
-                                dl.click();
-                                document.body.removeChild(dl);
-                                setTimeout(() => setBufferModal(null), 3000);
-                            }
-                        }, 400);
-                        return false;
-                    } else if (data.status === 'buffering') {
-                        setBufferModal(prev => prev ? {
-                            ...prev,
-                            progress: data.progress || 5,
-                            speed: data.speed || 'Buffering...',
-                            seeds: data.seeds || prev.seeds,
-                            message: data.message || prev.message,
-                            fileName: data.fileName || prev.fileName,
-                            buffered: data.bufferedBytes ? `${(data.bufferedBytes / (1024*1024)).toFixed(1)} MB` : 'Connecting...'
-                        } : null);
-                    } else if (data.status === 'error') {
-                        setBufferModal(prev => prev ? {
-                            ...prev,
-                            status: 'error',
-                            message: data.message || 'Encountered an error connecting to swarm.'
-                        } : null);
-                        return false;
-                    }
-                    return true;
-                } catch (err) {
-                    console.error("prepare_stream error:", err);
-                    if (gen !== bufferGenRef.current) return false;
-                    // Stop instead of polling a dead backend forever
-                    if (++failures >= 8) {
-                        setBufferModal(prev => prev ? {
-                            ...prev,
-                            status: 'error',
-                            message: "Lost connection to the NightFlix backend. Check that it's running and try again."
-                        } : null);
-                        return false;
-                    }
-                    return true;
-                }
-            };
-
-            // Self-scheduling loop: a slow response never overlaps the next poll
-            const loop = async () => {
-                const keepGoing = await checkStream();
-                if (keepGoing && gen === bufferGenRef.current) {
-                    bufferPollRef.current = setTimeout(loop, document.hidden ? 3000 : 1000);
-                }
-            };
-            loop();
         };
 
         const cancelBufferModal = () => {
@@ -1056,7 +976,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
 
         // Pick the torrent most likely to start fast and play in the browser:
         // well seeded, modest bitrate, and no audio codecs Chromium can't decode.
-        const pickStreamSource = (list) => {
+        const rankStreamSources = (list) => {
             const sizeGB = (s) => {
                 const m = String(s || '').match(/([0-9.]+)\s*(GB|MB)/i);
                 return m ? parseFloat(m[1]) / (m[2].toUpperCase() === 'MB' ? 1024 : 1) : null;
@@ -1079,7 +999,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                 })
                 .filter(x => x.seeds > 0 || x.t.seeds === '?');
             scored.sort((a, b) => b.score - a.score);
-            return scored[0]?.t || null;
+            return scored.map(x => x.t);
         };
 
         const handleWatchOnline = (targetEp = null) => {
@@ -1101,16 +1021,25 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                 (t.url.endsWith('.mp4') || t.url.endsWith('.webm') || t.url.includes('.m3u8'))
             );
 
-            // Prefer our own torrent stream; the embed servers stay available in the player
-            const best = !directVideo && pickStreamSource(torrents);
+            // Match Android's compact/fast auto-selection and keep ranked backups
+            // ready for automatic failover if the first swarm cannot start.
+            const rankedSources = !directVideo ? rankStreamSources(torrents) : [];
+            const best = rankedSources[0];
             if (best) {
-                startStreamAction(best, 'watch');
+                startStreamAction(best, 'watch', rankedSources);
                 return;
             }
 
             // Instant Online Stream without downloading
             setStreamInfo({
                 url: directVideo ? directVideo.url : null,
+                streamRequest: {
+                    imdbId: movie.imdb_id || movie.id,
+                    mediaType: movie.type || 'movie',
+                    title: movie.name,
+                    season: s,
+                    episode: ep
+                },
                 title: movie.name,
                 fileName: directVideo?.name || movie.name,
                 season: s,
@@ -2032,6 +1961,8 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                         <VideoPlayer
                             key={streamInfo.url || `${s}:${ep}`}
                             url={streamInfo.url}
+                            streamCandidate={streamInfo.streamCandidate}
+                            streamCandidates={streamInfo.streamCandidates}
                             title={streamInfo.title || movie.name}
                             fileName={streamInfo.fileName}
                             poster={movie.background || movie.poster}
@@ -2257,23 +2188,48 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                             <button className="btn-main-download-opt" onClick={() => toggleList(movie)} aria-pressed={saved}>
                                 {saved ? '✓ In My List' : '＋ My List'}
                             </button>
-                            {movie.trailer && (
-                                <button className="btn-main-download-opt" onClick={() => setShowTrailer(true)}>
+                            {trailerVideos.length > 0 && (
+                                <button className="btn-main-download-opt" onClick={() => {
+                                    setSelectedTrailerIndex(0);
+                                    setTrailerEmbedFailed(false);
+                                    setShowTrailer(true);
+                                }}>
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M10 15l5.19-3L10 9v6m11.56-7.83c.13.47.22 1.1.28 1.9.07.8.1 1.49.1 2.09L22 12c0 2.19-.16 3.8-.44 4.83-.25.9-.83 1.48-1.73 1.73-.47.13-1.33.22-2.65.28-1.3.07-2.49.1-3.59.1L12 19c-4.19 0-6.8-.16-7.83-.44-.9-.25-1.48-.83-1.73-1.73-.13-.47-.22-1.1-.28-1.9-.07-.8-.1-1.49-.1-2.09L2 12c0-2.19.16-3.8.44-4.83.25-.9.83-1.48 1.73-1.73.47-.13 1.33-.22 2.65-.28 1.3-.07 2.49-.1 3.59-.1L12 5c4.19 0 6.8.16 7.83.44.9.25 1.48.83 1.73 1.73z"/></svg>
                                     Trailer
                                 </button>
                             )}
                         </div>
-                        {showTrailer && movie.trailer && (
+                        {showTrailer && activeTrailer && (
                             <div className="trailer-overlay" onClick={() => setShowTrailer(false)}>
                                 <div className="trailer-frame" onClick={e => e.stopPropagation()}>
                                     <button className="trailer-close" onClick={() => setShowTrailer(false)} aria-label="Close trailer">✕</button>
-                                    <iframe
-                                        src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(movie.trailer)}?autoplay=1&rel=0`}
-                                        title={`${movie.name} trailer`}
-                                        allow="autoplay; encrypted-media; picture-in-picture"
-                                        allowFullScreen
-                                    />
+                                    <div className="trailer-video-wrap">
+                                        <iframe
+                                            key={activeTrailer.key}
+                                            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeTrailer.key)}?autoplay=1&rel=0`}
+                                            title={`${movie.name} — ${activeTrailer.name}`}
+                                            allow="autoplay; encrypted-media; picture-in-picture"
+                                            allowFullScreen
+                                            onError={() => setTrailerEmbedFailed(true)}
+                                        />
+                                    </div>
+                                    <div className="trailer-options">
+                                        <div className="trailer-options__list">
+                                            {trailerVideos.map((video, index) => (
+                                                <button key={video.key} type="button"
+                                                    className={`trailer-option ${index === selectedTrailerIndex ? 'is-active' : ''}`}
+                                                    onClick={() => { setSelectedTrailerIndex(index); setTrailerEmbedFailed(false); }}>
+                                                    {video.type || 'Video'}{video.official ? ' · Official' : ''}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <a className="trailer-youtube-link"
+                                            href={`https://www.youtube.com/watch?v=${encodeURIComponent(activeTrailer.key)}`}
+                                            target="_blank" rel="noopener noreferrer">
+                                            Open on YouTube ↗
+                                        </a>
+                                        {trailerEmbedFailed && <span role="status">The embedded video could not load. Try another version or open it on YouTube.</span>}
+                                    </div>
                                 </div>
                             </div>
                         )}
@@ -2594,16 +2550,7 @@ function App() {
                   onClick={() => { setFilterGenre('All'); setSearchQuery(''); setActiveTab('home'); setVisibleRowCount(5); window.scrollTo({top: 0, behavior: 'smooth'}); }}
                 >
                   <div className="nav-brand-badge">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="url(#nf-logo-grad)" />
-                      <polygon points="10 8 16 12 10 16 10 8" fill="#ffffff" />
-                      <defs>
-                        <linearGradient id="nf-logo-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stopColor="#e50914" />
-                          <stop offset="100%" stopColor="#ff4b59" />
-                        </linearGradient>
-                      </defs>
-                    </svg>
+                    <img src="/nightflix-mark.svg" alt="NightFlix" width="28" height="28" />
                   </div>
                   <div className="nav-brand-title">
                     <span className="logo-main">NIGHTFLIX</span>

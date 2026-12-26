@@ -455,21 +455,34 @@ export default function DownloadsPage({ apiUrl, onPlay, showToast }) {
     </ul>
   );
 
-  // Natural sort so "E2" comes before "E10"
+  // Natural sort so episode 2 comes before episode 10. Group season files even
+  // when the download engine saved them as separate files instead of one folder.
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   const renderLibrary = (list) => {
     const groups = new Map();
     for (const d of list) {
-      const key = d.folder ? `dir:${d.folder}` : `one:${d.id}`;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(d);
+      const clean = prettyName(d.name || '');
+      const episode = clean.match(/^(.*?)[ ._-]+S(\d{1,2})[ ._-]*E\d{1,3}\\b/i);
+      const seasonPack = clean.match(/^(.*?)[ ._-]+S(\d{1,2})\\b/i);
+      const title = episode?.[1]?.trim() || seasonPack?.[1]?.trim();
+      const season = episode?.[2] || seasonPack?.[2];
+      const inferred = title && season
+        ? { key: `series:${title.toLowerCase().replace(/[^a-z0-9]+/g, '')}:s${Number(season)}`,
+            label: `${title} · Season ${Number(season)}` }
+        : null;
+      const group = d.folder
+        ? { key: `dir:${d.folder}`, label: prettyName(d.folder) }
+        : inferred;
+      const key = group?.key || `one:${d.id}`;
+      if (!groups.has(key)) groups.set(key, { label: group?.label || '', members: [] });
+      groups.get(key).members.push(d);
     }
     return (
       <ul className="dl-list">
-        {[...groups.entries()].map(([key, members]) => (members.length > 1
-          ? <DownloadGroup key={key} folder={members[0].folder} items={[...members].sort(byName)}
+        {[...groups.entries()].map(([key, group]) => (group.members.length > 1
+          ? <DownloadGroup key={key} folder={group.label} items={[...group.members].sort(byName)}
                            busyIds={busyIds} rowProps={rowProps} defaultOpen={Boolean(query.trim())} />
-          : <DownloadRow key={key} item={members[0]} busy={busyIds.has(members[0].id)} {...rowProps} />))}
+          : <DownloadRow key={key} item={group.members[0]} busy={busyIds.has(group.members[0].id)} {...rowProps} />))}
       </ul>
     );
   };

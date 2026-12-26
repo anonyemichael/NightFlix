@@ -74,7 +74,23 @@ const srtToVtt = (srt, shift = 0) => {
   return `WEBVTT\n\n${body}`;
 };
 
-export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, season, episode, episodeTitle, onNext, nextLabel }) => {
+export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates = [], streamRequest, title, fileName, poster, onClose, movie, season, episode, episodeTitle, onNext, nextLabel }) => {
+  const [url, setUrl] = useState(initialUrl || '');
+  const [discoveredCandidates, setDiscoveredCandidates] = useState([]);
+  useEffect(() => { setUrl(initialUrl || ''); }, [initialUrl]);
+  const candidateQueue = useMemo(() => {
+    const supplied = Array.isArray(streamCandidates) && streamCandidates.length
+      ? streamCandidates
+      : (streamCandidate ? [streamCandidate] : []);
+    const list = [...supplied, ...discoveredCandidates];
+    const seen = new Set();
+    return list.filter(c => {
+      const target = c?.url || c?.magnet || '';
+      if (!/^magnet:/i.test(target) || seen.has(target)) return false;
+      seen.add(target);
+      return true;
+    });
+  }, [streamCandidate, streamCandidates, discoveredCandidates]);
   const imdbId = movie?.imdb_id || (movie?.id && String(movie.id).startsWith('tt') ? movie.id : null);
   const isSeries = movie?.type === 'series' || Boolean(season && episode);
   const sNum = parseInt(season, 10) || 1;
@@ -91,16 +107,17 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
   // Our own backend stream (torrent engine or downloaded file) plays natively whatever the extension
   const isLocalStream = Boolean(url && (url.includes('/api/stream_file/') || /127\.0\.0\.1:8002\/stream\//.test(url)));
   const isHls = Boolean(url && url.includes('.m3u8'));
-  const canNative = Boolean(url && (isLocalStream || isHls || /\.(mp4|webm|m4v)(\?|$)/i.test(url)));
+  const hasStreamRequest = Boolean(streamRequest?.imdbId || streamRequest?.title);
+  const canNative = Boolean(candidateQueue.length || hasStreamRequest || (url && (isLocalStream || isHls || /\.(mp4|webm|m4v)(\?|$)/i.test(url))));
   const [mode, setMode] = useState(canNative ? 'native' : 'embed');
 
   // Inside the Android app: hand the video to the native player (libmpv), which
   // plays every codec including Dolby/DTS audio, then close this web player.
   const handedOff = useRef(false);
-  const inAppHandoff = typeof window !== 'undefined' && Boolean(window.flutter_inappwebview) && canNative;
+  const inAppHandoff = typeof window !== 'undefined' && Boolean(window.flutter_inappwebview) && canNative && Boolean(url);
   useEffect(() => {
     const bridge = typeof window !== 'undefined' && window.flutter_inappwebview;
-    if (!bridge || !canNative || handedOff.current) return;
+    if (!bridge || !canNative || !url || handedOff.current) return;
     handedOff.current = true;
     // The native player doesn't report progress back; list it in Continue Watching now
     recordProgress(movie, season, episode, 0, 0);
@@ -132,7 +149,9 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
   const [rate, setRate] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsOn, setControlsOn] = useState(true);
-  const [menu, setMenu] = useState(null); // 'speed' | 'source' | 'subs' | null
+  const [menu, setMenu] = useState(null); // 'quality' | 'speed' | 'source' | 'subs' | null
+  const [qualities, setQualities] = useState([]);
+  const [selectedQuality, setSelectedQuality] = useState(-1);
   // Subtitles from OpenSubtitles (Stremio's free addon): list, chosen language, track
   const [subs, setSubs] = useState([]);
   const [subLang, setSubLang] = useState(() => store.get('nf:sublang') || null);
@@ -143,6 +162,126 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
   const [flash, setFlash] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
+
+  // If the details page has not supplied a cached source list yet, resolve it
+  // from the same desktop backend while this player is already visible.
+  useEffect(() => {
+    if (initialUrl || candidateQueue.length || !streamRequest) return undefined;
+    const id = String(streamRequest.imdbId || imdbId || '');
+    const kind = String(streamRequest.mediaType || movie?.type || 'movie');
+    const s = Number(streamRequest.season || season || 1);
+    const ep = Number(streamRequest.episode || episode || 1);
+    const queryTitle = String(streamRequest.title || title || '');
+    const path = id.startsWith('tt')
+      ? (kind === 'series' && streamRequest.episode != null
+          ? `/episodeSources?imdb_id=${encodeURIComponent(id)}&season=${s}&episode=${ep}`
+          : `/searchMovie?imdb_id=${encodeURIComponent(id)}&type=${encodeURIComponent(kind === 'series' ? 'series' : 'movie')}`)
+      : `/searchAnime?query=${encodeURIComponent(kind === 'anime' && streamRequest.episode != null ? `${queryTitle} S${String(s).padStart(2, '0')}E${String(ep).padStart(2, '0')}` : queryTitle)}`;
+    const controller = new AbortController();
+    setError(null);
+    setWaiting(true);
+    fetch(`${BACKEND}${path}`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
+      .then(data => {
+        const torrents = Array.isArray(data.torrents) ? data.torrents : [];
+        const ranked = torrents
+          .filter(item => String(item.magnet || item.url || '').startsWith('magnet:'))
+          .map(item => {
+            const name = `${item.name || ''} ${item.title || ''}`;
+            const seeds = Number(item.seeds) || 0;
+            const sizeMatch = String(item.size || '').match(/([0-9.]+)\s*(GB|MB)/i);
+            const sizeGb = sizeMatch ? Number(sizeMatch[1]) / (sizeMatch[2].toUpperCase() === 'MB' ? 1024 : 1) : null;
+            let score = Math.log10(seeds + 1) * 10;
+            if (/2160p|4k|dolby.?vision|\bhdr\b/i.test(name)) score -= 30;
+            if (/1080p/i.test(name)) score += 6;
+            else if (/720p/i.test(name)) score += 4;
+            if (/aac/i.test(name)) score += 5;
+            if (/ddp|e-?ac-?3|dts|truehd|atmos/i.test(name)) score -= 25;
+            if (sizeGb != null) score -= Math.max(0, sizeGb - (kind === 'series' ? 0.8 : 2.5)) * 10;
+            return { item, score };
+          })
+          .filter(entry => entry.score > -100)
+          .sort((a, b) => b.score - a.score)
+          .map(entry => entry.item);
+        if (ranked.length) setDiscoveredCandidates(ranked);
+        else {
+          setError('No playable sources were found for this title right now.');
+          setWaiting(false);
+        }
+      })
+      .catch(error => {
+        if (error.name !== 'AbortError') {
+          setError('Could not find sources. Check your connection and retry.');
+          setWaiting(false);
+        }
+      });
+    return () => controller.abort();
+  }, [initialUrl, candidateQueue.length, streamRequest, imdbId, movie?.type, season, episode, title]);
+
+  // Android-style instant Watch: this player is already open while the desktop
+  // WebTorrent engine resolves metadata and fetches the first playback range.
+  // The engine continues its 24 MB read-ahead/cache in parallel with playback.
+  useEffect(() => {
+    if (initialUrl || candidateQueue.length === 0) return undefined;
+    let cancelled = false;
+    let timer = null;
+    let candidateIndex = 0;
+    setError(null);
+    setWaiting(true);
+
+    const tryCandidate = (index) => {
+      if (cancelled) return;
+      if (index >= candidateQueue.length) {
+        setError('No source could start playback. Try another source or retry.');
+        setWaiting(false);
+        return;
+      }
+      candidateIndex = index;
+      const candidate = candidateQueue[index];
+      const magnet = candidate.url || candidate.magnet;
+      const name = candidate.name || candidate.title || fileName || title || 'video';
+      const query = new URLSearchParams({ magnet, name, action: 'watch' });
+      if (candidate.fileIdx != null) query.set('fileIdx', String(candidate.fileIdx));
+      const deadline = Date.now() + 65000;
+      let failures = 0;
+
+      const poll = async () => {
+        if (cancelled || candidateIndex !== index) return;
+        try {
+          const response = await fetch(`${BACKEND}/prepare_stream?${query.toString()}`);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          if (cancelled || candidateIndex !== index) return;
+          failures = 0;
+          if (data.status === 'ready' && data.streamUrl) {
+            setError(null);
+            setUrl(data.streamUrl);
+            return;
+          }
+          if (data.status === 'error') {
+            tryCandidate(index + 1);
+            return;
+          }
+        } catch (_) {
+          failures++;
+        }
+        if (Date.now() >= deadline || failures >= 8) {
+          tryCandidate(index + 1);
+          return;
+        }
+        timer = setTimeout(poll, 650);
+      };
+      poll();
+    };
+
+    tryCandidate(0);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [initialUrl, candidateQueue, fileName, title]);
+
+
   const [upNext, setUpNext] = useState(null); // seconds left
   const [launching, setLaunching] = useState(false);
 
@@ -254,7 +393,7 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
   // Attach the source
   useEffect(() => {
     const v = videoRef.current;
-    if (mode !== 'native' || !v || !url || probing) return undefined;
+    if (mode !== 'native' || !v || !url) return undefined;
     setError(null);
     setWaiting(true);
     setTime(0);
@@ -263,6 +402,13 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
         if (window.Hls?.isSupported()) {
           hlsRef.current?.destroy();
           const hls = new window.Hls({ enableWorker: true });
+          hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+            const levels = (hls.levels || []).map((level, index) => ({
+              index, height: level.height || 0, bitrate: level.bitrate || 0,
+            })).sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
+            setQualities(levels);
+            setSelectedQuality(-1);
+          });
           hls.loadSource(url);
           hls.attachMedia(v);
           hlsRef.current = hls;
@@ -285,8 +431,10 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
     return () => {
       hlsRef.current?.destroy();
       hlsRef.current = null;
+      setQualities([]);
+      setSelectedQuality(-1);
     };
-  }, [mode, url, playUrl, probing, isHls, fix]);
+  }, [mode, url, playUrl, isHls, fix]);
 
   // Volume / speed follow state
   useEffect(() => {
@@ -758,6 +906,31 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
                           <button key={s.lang} role="menuitemradio" aria-checked={subLang === s.lang}
                                   className={subLang === s.lang ? 'is-on' : ''} onClick={() => chooseSubs(s.lang)}>
                             {langName(s.lang)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {mode === 'native' && qualities.length > 1 && (
+                  <div className="nfp__menu-wrap">
+                    <button className="nfp__chip" onClick={() => setMenu(m => (m === 'quality' ? null : 'quality'))}
+                            aria-label="Video quality" aria-expanded={menu === 'quality'} title="Video quality">
+                      {selectedQuality < 0 ? 'Auto' : `${qualities.find(q => q.index === selectedQuality)?.height || 'HD'}p`}
+                    </button>
+                    {menu === 'quality' && (
+                      <div className="nfp__menu nfp__menu--up" role="menu">
+                        <span className="nfp__menu-title">Video quality</span>
+                        <button role="menuitemradio" aria-checked={selectedQuality < 0}
+                                className={selectedQuality < 0 ? 'is-on' : ''}
+                                onClick={() => { if (hlsRef.current) hlsRef.current.currentLevel = -1; setSelectedQuality(-1); setMenu(null); }}>
+                          Auto
+                        </button>
+                        {qualities.map(q => (
+                          <button key={q.index} role="menuitemradio" aria-checked={selectedQuality === q.index}
+                                  className={selectedQuality === q.index ? 'is-on' : ''}
+                                  onClick={() => { if (hlsRef.current) hlsRef.current.currentLevel = q.index; setSelectedQuality(q.index); setMenu(null); }}>
+                            {q.height ? `${q.height}p` : `Level ${q.index + 1}`}
                           </button>
                         ))}
                       </div>

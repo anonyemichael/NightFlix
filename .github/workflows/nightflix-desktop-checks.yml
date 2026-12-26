@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - fix/desktop-mobile-torrent-parity-followup
+      - main
   pull_request:
     branches:
       - main
@@ -63,13 +64,13 @@ jobs:
           path: apps/desktop/dist-electron/*.exe
           if-no-files-found: error
       - name: Download latest Android APK
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/fix/desktop-mobile-torrent-parity-followup') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/desktop-mobile-torrent-parity-followup')
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/desktop-mobile-torrent-parity-followup')) || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/desktop-mobile-torrent-parity-followup')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download nightflix-latest --repo ${{ github.repository }} --pattern "NightFlix.apk" --dir apps/desktop/dist-electron
 
       - name: Publish combined NightFlix prerelease
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/fix/desktop-mobile-torrent-parity-followup') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/desktop-mobile-torrent-parity-followup')
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/desktop-mobile-torrent-parity-followup')) || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/desktop-mobile-torrent-parity-followup')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightflix-desktop-latest
