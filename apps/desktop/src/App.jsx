@@ -836,18 +836,28 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [baseMovie, retryKey]);
 
-        const startStreamAction = async (torrent, action = 'watch') => {
+        const startStreamAction = async (torrent, action = 'watch', fallbackCandidates = []) => {
             if (!torrent) return;
             const targetUrl = torrent.url || torrent.magnet || '';
             const tName = torrent.name || torrent.title || 'video.mkv';
 
-            if (action === 'watch' && (targetUrl.startsWith('http://') || targetUrl.startsWith('https://'))) {
-                setStreamInfo({ url: targetUrl, title: movie.name, fileName: tName, movie, season: torrent.season, episode: torrent.episode });
+            // Match Android: open the player immediately. Source preparation and
+            // parallel read-ahead happen behind the player, never in a blocking modal.
+            if (action === 'watch') {
+                setStreamInfo({
+                    url: /^https?:\\/\\//i.test(targetUrl) ? targetUrl : null,
+                    streamCandidate: /^magnet:/i.test(targetUrl) ? torrent : null,
+                    streamCandidates: fallbackCandidates.length ? fallbackCandidates : [torrent],
+                    title: movie.name,
+                    fileName: tName,
+                    movie,
+                    season: torrent.season ?? selectedSeason,
+                    episode: torrent.episode ?? selectedEpisode
+                });
                 return;
             }
 
-            // Downloads (torrent or direct link) go to the background queue on the
-            // Downloads page rather than the browser or a popup that must stay open.
+            // Downloads (torrent or direct link) stay in the managed background queue.
             if (action === 'download') {
                 setBufferModal({ status: 'queued', pending: true, fileName: tName, title: movie.name, action });
                 const data = await Promise.resolve(onDownload?.(torrent)).catch(() => null);
@@ -858,116 +868,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                     existing: Boolean(data?.existing),
                     message: data?.message || '',
                 } : prev);
-                return;
             }
-
-            // Electron uses the same backend stream engine as the browser build
-            // Set buffer modal state
-            setBufferModal({
-                active: true,
-                title: movie.name,
-                fileName: tName,
-                status: 'buffering',
-                progress: 0,
-                speed: 'Connecting...',
-                seeds: torrent.seeds || 0,
-                buffered: '0 MB',
-                action,
-                targetUrl,
-                downloadUrl: null,
-                message: 'Connecting to swarm and checking cache...'
-            });
-
-            clearTimeout(bufferPollRef.current);
-            const gen = ++bufferGenRef.current;
-            let failures = 0;
-
-            // Returns true while we should keep polling
-            const checkStream = async () => {
-                try {
-                    const res = await fetch(`${API_URL}/prepare_stream?magnet=${encodeURIComponent(targetUrl)}&name=${encodeURIComponent(tName)}&action=${action}${torrent.fileIdx != null ? `&fileIdx=${torrent.fileIdx}` : ''}`);
-                    const data = await res.json();
-                    if (gen !== bufferGenRef.current) return false;
-                    failures = 0;
-
-                    if (data.status === 'ready') {
-                        setBufferModal(prev => prev ? {
-                            ...prev,
-                            status: 'ready',
-                            progress: 100,
-                            speed: data.speed || 'Ready',
-                            seeds: data.seeds || prev.seeds,
-                            buffered: data.bufferedBytes ? `${(data.bufferedBytes / (1024*1024)).toFixed(1)} MB` : 'Ready',
-                            downloadUrl: data.downloadUrl,
-                            fileName: data.fileName || tName
-                        } : null);
-
-                        setTimeout(() => {
-                            if (gen !== bufferGenRef.current) return; // closed meanwhile
-                            if (action === 'watch') {
-                                setBufferModal(null);
-                                setStreamInfo({
-                                    url: data.streamUrl,
-                                    title: movie.name,
-                                    fileName: data.fileName || tName,
-                                    movie: movie,
-                                    season: torrent.season ?? selectedSeason,
-                                    episode: torrent.episode ?? selectedEpisode
-                                });
-                            } else {
-                                const dl = document.createElement('a');
-                                dl.href = data.downloadUrl;
-                                dl.download = data.fileName || tName;
-                                document.body.appendChild(dl);
-                                dl.click();
-                                document.body.removeChild(dl);
-                                setTimeout(() => setBufferModal(null), 3000);
-                            }
-                        }, 400);
-                        return false;
-                    } else if (data.status === 'buffering') {
-                        setBufferModal(prev => prev ? {
-                            ...prev,
-                            progress: data.progress || 5,
-                            speed: data.speed || 'Buffering...',
-                            seeds: data.seeds || prev.seeds,
-                            message: data.message || prev.message,
-                            fileName: data.fileName || prev.fileName,
-                            buffered: data.bufferedBytes ? `${(data.bufferedBytes / (1024*1024)).toFixed(1)} MB` : 'Connecting...'
-                        } : null);
-                    } else if (data.status === 'error') {
-                        setBufferModal(prev => prev ? {
-                            ...prev,
-                            status: 'error',
-                            message: data.message || 'Encountered an error connecting to swarm.'
-                        } : null);
-                        return false;
-                    }
-                    return true;
-                } catch (err) {
-                    console.error("prepare_stream error:", err);
-                    if (gen !== bufferGenRef.current) return false;
-                    // Stop instead of polling a dead backend forever
-                    if (++failures >= 8) {
-                        setBufferModal(prev => prev ? {
-                            ...prev,
-                            status: 'error',
-                            message: "Lost connection to the NightFlix backend. Check that it's running and try again."
-                        } : null);
-                        return false;
-                    }
-                    return true;
-                }
-            };
-
-            // Self-scheduling loop: a slow response never overlaps the next poll
-            const loop = async () => {
-                const keepGoing = await checkStream();
-                if (keepGoing && gen === bufferGenRef.current) {
-                    bufferPollRef.current = setTimeout(loop, document.hidden ? 3000 : 1000);
-                }
-            };
-            loop();
         };
 
         const cancelBufferModal = () => {
@@ -1068,7 +969,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
 
         // Pick the torrent most likely to start fast and play in the browser:
         // well seeded, modest bitrate, and no audio codecs Chromium can't decode.
-        const pickStreamSource = (list) => {
+        const rankStreamSources = (list) => {
             const sizeGB = (s) => {
                 const m = String(s || '').match(/([0-9.]+)\s*(GB|MB)/i);
                 return m ? parseFloat(m[1]) / (m[2].toUpperCase() === 'MB' ? 1024 : 1) : null;
@@ -1091,8 +992,10 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                 })
                 .filter(x => x.seeds > 0 || x.t.seeds === '?');
             scored.sort((a, b) => b.score - a.score);
-            return scored[0]?.t || null;
+            return scored.map(x => x.t);
         };
+
+        const pickStreamSource = (list) => rankStreamSources(list)[0] || null;
 
         const handleWatchOnline = (targetEp = null) => {
             let torrents = [];
@@ -1113,10 +1016,12 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                 (t.url.endsWith('.mp4') || t.url.endsWith('.webm') || t.url.includes('.m3u8'))
             );
 
-            // Prefer our own torrent stream; the embed servers stay available in the player
-            const best = !directVideo && pickStreamSource(torrents);
+            // Match Android's compact/fast auto-selection and keep ranked backups
+            // ready for automatic failover if the first swarm cannot start.
+            const rankedSources = !directVideo ? rankStreamSources(torrents) : [];
+            const best = rankedSources[0];
             if (best) {
-                startStreamAction(best, 'watch');
+                startStreamAction(best, 'watch', rankedSources);
                 return;
             }
 
@@ -2044,6 +1949,8 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                         <VideoPlayer
                             key={streamInfo.url || `${s}:${ep}`}
                             url={streamInfo.url}
+                            streamCandidate={streamInfo.streamCandidate}
+                            streamCandidates={streamInfo.streamCandidates}
                             title={streamInfo.title || movie.name}
                             fileName={streamInfo.fileName}
                             poster={movie.background || movie.poster}
