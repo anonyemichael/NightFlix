@@ -1008,7 +1008,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             const isEpisode = movie.type === 'series' && (selectedEpisode != null || selectedSeason != null);
             const isAnime = movie.type === 'anime' || String(movie.id || '').startsWith('anilist:');
             const preferredAudio = isAnime ? 'Sub' : 'Original';
-            const junk = /^(readme|sample|trailer|teaser|password|pass|info|install|setup|bonus|extras?|featurette)\\b|\\b(sample|readme|password[\\s._-]?protected)\\.(mkv|mp4|avi|mov|wmv)$/i;
+            const junk = /^(readme|sample|trailer|teaser|password|pass|info|install|setup|bonus|extras?|featurette)\b|\b(sample|readme|password[\s._-]?protected)\.(mkv|mp4|avi|mov|wmv)$/i;
             const seen = new Set();
             const scored = (list || [])
                 .filter(t => String(t.magnet || t.url || '').startsWith('magnet:'))
@@ -1023,12 +1023,12 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                         : /420p/.test(qualityRaw) ? '420p'
                         : /360p/.test(qualityRaw) ? '360p'
                         : /320p/.test(qualityRaw) ? '320p' : 'Other';
-                    const seeds = Number.parseInt(String(t.seeds ?? t.seeders ?? 0).match(/\\d+/)?.[0] || '0', 10);
+                    const seeds = Number.parseInt(String(t.seeds ?? t.seeders ?? 0).match(/\d+/)?.[0] || '0', 10);
                     const sizeGB = getSizeBytes(t) / 1024;
                     const sizeBytes = sizeGB < 999999 ? sizeGB * 1024 * 1024 * 1024 : 0;
-                    const multiAudio = /\\b(multi[\\s._-]?audio|multi)\\b/i.test(name) && !/\\bmulti[\\s._-]?subs?\\b/i.test(name);
-                    const foreignDub = /\\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish|korean|chinese|japanese)\\b.*\\b(dub|dubbed|sub|subbed)\\b|\\b(dub|dubbed)\\b.*\\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish)\\b/i.test(name);
-                    const audioBucket = t.audioBucket || (/dual[\\s._-]*audio/i.test(name) ? 'Dual' : /\\b(dub|dubbed|eng[\\s._-]?dub)\\b/i.test(name) ? 'Dub' : /\\b(sub|subbed|eng[\\s._-]?sub)\\b/i.test(name) ? 'Sub' : 'Original');
+                    const multiAudio = /\b(multi[\s._-]?audio|multi)\b/i.test(name) && !/\bmulti[\s._-]?subs?\b/i.test(name);
+                    const foreignDub = /\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish|korean|chinese|japanese)\b.*\b(dub|dubbed|sub|subbed)\b|\b(dub|dubbed)\b.*\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish)\b/i.test(name);
+                    const audioBucket = t.audioBucket || (/dual[\s._-]*audio/i.test(name) ? 'Dual' : /\b(dub|dubbed|eng[\s._-]?dub)\b/i.test(name) ? 'Dub' : /\b(sub|subbed|eng[\s._-]?sub)\b/i.test(name) ? 'Sub' : 'Original');
                     let score = ({'480p':460,'420p':460,'720p':440,'360p':400,'320p':400,'1080p':300,'2160p':80})[quality] ?? -100;
                     if (sizeBytes > 0) {
                         if (isEpisode) {
@@ -1051,11 +1051,11 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                     if (junk.test(name)) score -= 2000;
                     if (multiAudio) score -= 260;
                     if (preferredAudio === 'Original' && foreignDub) score -= 1500;
-                    if (/\\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|screener|scr|workprint|hdtc|dvdscr)\\b/i.test(lower)) score -= 800;
-                    if (/\\b(remux|bluray[\\s._-]?remux)\\b/i.test(lower)) score -= 350;
-                    if (/\\bav1\\b/i.test(lower)) score -= 220;
-                    else if (/\\b(hevc|x265|h\\.?265)\\b/i.test(lower)) score -= /\\b10[\\s._-]?bit\\b/i.test(lower) ? 140 : 50;
-                    if (/\\b(x264|h\\.?264|avc)\\b/i.test(lower)) score += 60;
+                    if (/\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|screener|scr|workprint|hdtc|dvdscr)\b/i.test(lower)) score -= 800;
+                    if (/\b(remux|bluray[\s._-]?remux)\b/i.test(lower)) score -= 350;
+                    if (/\bav1\b/i.test(lower)) score -= 220;
+                    else if (/\b(hevc|x265|h\.?265)\b/i.test(lower)) score -= /\b10[\s._-]?bit\b/i.test(lower) ? 140 : 50;
+                    if (/\b(x264|h\.?264|avc)\b/i.test(lower)) score += 60;
                     const hash = String(t.magnet || '').match(/btih:([a-f0-9]{40}|[a-z2-7]{32})/i)?.[1]?.toLowerCase();
                     const key = hash ? `bt:${hash}:${t.fileIdx ?? 'a'}` : String(t.magnet || '').split('&')[0];
                     return { t, score, seeds, key };
