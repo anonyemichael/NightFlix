@@ -1024,8 +1024,9 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                         : /360p/.test(qualityRaw) ? '360p'
                         : /320p/.test(qualityRaw) ? '320p' : 'Other';
                     const seeds = Number.parseInt(String(t.seeds ?? t.seeders ?? 0).match(/\d+/)?.[0] || '0', 10);
-                    const sizeGB = getSizeBytes(t) / 1024;
-                    const sizeBytes = sizeGB < 999999 ? sizeGB * 1024 * 1024 * 1024 : 0;
+                    const sizeMB = getSizeBytes(t);
+                    const sizeGB = sizeMB < 999999 ? sizeMB / 1024 : 0;
+                    const sizeBytes = sizeGB > 0 ? sizeGB * 1024 * 1024 * 1024 : 0;
                     const multiAudio = /\b(multi[\s._-]?audio|multi)\b/i.test(name) && !/\bmulti[\s._-]?subs?\b/i.test(name);
                     const foreignDub = /\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish|korean|chinese|japanese)\b.*\b(dub|dubbed|sub|subbed)\b|\b(dub|dubbed)\b.*\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish)\b/i.test(name);
                     const audioBucket = t.audioBucket || (/dual[\s._-]*audio/i.test(name) ? 'Dual' : /\b(dub|dubbed|eng[\s._-]?dub)\b/i.test(name) ? 'Dub' : /\b(sub|subbed|eng[\s._-]?sub)\b/i.test(name) ? 'Sub' : 'Original');
