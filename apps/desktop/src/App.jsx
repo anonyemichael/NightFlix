@@ -1155,18 +1155,13 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                 ));
             }
 
-            // Direct first, then highest quality
-            const tierRank = (t) => {
-                const s = String(t.label || t.tierId || '').toUpperCase();
-                if (/2160|4K/.test(s)) return 2160;
-                const m = s.match(/(\d{3,4})P?/);
-                return m ? parseInt(m[1], 10) : 0;
-            };
-            displayTiers = [...displayTiers].sort((a, b) => (b.isCdn ? 1 : 0) - (a.isCdn ? 1 : 0) || tierRank(b) - tierRank(a));
+            // Android order: direct files first, then compact-first quality tiers.
+            const androidQualityOrder = ['480P','720P','1080P','360P','420P','320P','4K','OTHER'];
+            displayTiers = [...displayTiers].sort((a, b) =>
+                (b.isCdn ? 1 : 0) - (a.isCdn ? 1 : 0) ||
+                androidQualityOrder.indexOf(a.tierId) - androidQualityOrder.indexOf(b.tierId));
 
-            const activeTier = displayTiers.find(q => q.tierId === selectedQualityTier)
-                || displayTiers.find(q => q.isCdn && /1080/.test(q.label))
-                || displayTiers.find(q => /1080/.test(q.label)) || displayTiers[0] || null;
+            const activeTier = displayTiers.find(q => q.tierId === selectedQualityTier) || displayTiers[0] || null;
             const activeTorrent = activeTier && !activeTier.isCdn ? activeTier.torrent : null;
             const inApp = typeof window !== 'undefined' && Boolean(window.flutter_inappwebview);
 
@@ -1255,7 +1250,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                                                 }
                                                 const pool = list.filter(matchesAudioFilter);
                                                 const tiers = getQualityTiers(pool.length ? pool : list);
-                                                const best = (tiers.find(t => t.tierId === '1080P') || tiers.find(t => t.tierId === '720P') || tiers[0])?.torrent;
+                                                const best = tiers[0]?.torrent; // Android-ranked best compact/reliable source
                                                 if (!best) { missing++; continue; }
                                                 const r = await Promise.resolve(onDownload?.(best)).catch(() => null);
                                                 if (r?.status === 'success') queued++; else missing++;
