@@ -926,55 +926,63 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             return 999999;
         };
 
+        // Match Android SourceSelector.filterForDownload + rankAll:
+        // discard junk/dead/oversized and bloated audio options where possible,
+        // then pick the highest-ranked healthy source in each quality group.
         const getQualityTiers = (torrentsList) => {
-            if (!torrentsList || torrentsList.length === 0) return [];
-            const tierDefs = [
-                { id: '1080P', label: '1080P', star: true, pattern: /1080p|fhd/i },
-                { id: '720P', label: '720P', star: false, pattern: /720p/i },
-                { id: '480P', label: '480P', star: false, pattern: /480p|420p|576p|\bsd\b|dvdrip/i },
-                { id: '360P', label: '360P', star: false, pattern: /360p/i },
-                { id: '4K', label: '4K UHD', star: false, pattern: /2160p|4k|uhd/i },
-            ];
-
-            const foundTiers = [];
-            tierDefs.forEach(td => {
-                const matches = torrentsList.filter(t => {
-                    const raw = t.name || t.title || '';
-                    return td.pattern.test(raw) || (t.quality && t.quality.toLowerCase().includes(td.id.toLowerCase()));
-                });
-                if (matches.length > 0) {
-                    // Fastest download wins: seeders first (the smallest file often has
-                    // one seeder and crawls), audio that plays everywhere, sane size.
-                    const tierScore = (t) => {
-                        const seeds = typeof t.seeds === 'number' ? t.seeds : parseInt(String(t.seeds||0).match(/\d+/)?.[0] || '0', 10);
-                        const gb = getSizeBytes(t) / 1024;
-                        const cap = t.episode != null ? 2.5 : 8;
-                        let s = Math.log10(seeds + 1) * 20;
-                        if (t.audioOk) s += 8;
-                        if (gb < 900) s -= Math.max(0, gb - cap) * 3;
-                        return s;
-                    };
-                    matches.sort((a, b) => tierScore(b) - tierScore(a));
-                    const best = matches[0];
-                    const raw = best.name || best.title || '';
-                    const format = /\.mkv/i.test(raw) || /mkv/i.test(raw) ? 'MKV' : 'MP4';
-                    foundTiers.push({
-                        tierId: td.id,
-                        label: td.label,
-                        star: td.star,
-                        format: format,
-                        audioOk: best.audioOk !== false,
-                        audioCodec: best.audioCodec,
-                        seeds: best.seeds,
-                        size: best.size && best.size !== 'Unknown' ? best.size : (best.sizeNumGB ? `${(best.sizeNumGB * 1024).toFixed(0)} MB` : 'Fast Stream'),
-                        torrent: best
-                    });
+            if (!torrentsList?.length) return [];
+            const isEpisode = movie.type === 'series';
+            const isAnime = movie.type === 'anime' || String(movie.id || '').startsWith('anilist:');
+            const maxBytes = isEpisode ? 1.2 * 1024 ** 3 : 3.2 * 1024 ** 3;
+            const junk = /^(readme|sample|trailer|teaser|password|pass|info|install|setup|bonus|extras?|featurette)\b|\b(sample|readme|password[\s._-]?protected)\.(mkv|mp4|avi|mov|wmv)$/i;
+            const multiAudio = (name) => /\b(multi[\s._-]?audio|multi)\b/i.test(name) && !/\bmulti[\s._-]?subs?\b/i.test(name);
+            const foreignDub = /\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish|korean|chinese|japanese)\b.*\b(dub|dubbed|sub|subbed)\b|\b(dub|dubbed)\b.*\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish)\b/i;
+            const sizeBytes = (t) => {
+                const n = Number(t.sizeBytes || t.size_bytes || 0);
+                if (n > 0) return n;
+                const mb = getSizeBytes(t);
+                return mb < 999999 ? mb * 1024 * 1024 : 0;
+            };
+            const qualityOf = (t) => {
+                const raw = `${t.quality || ''} ${t.name || t.title || ''}`.toLowerCase();
+                if (/2160p?|4k|uhd/.test(raw)) return '2160p';
+                for (const q of ['1080','720','480','420','360','320']) {
+                    if (new RegExp('\\b' + q + 'p?\\b').test(raw)) return q + 'p';
                 }
+                return 'Other';
+            };
+            const eligible = torrentsList.filter(t => {
+                const name = String(t.name || t.title || '');
+                const seeds = Number.parseInt(String(t.seeds ?? t.seeders ?? 0).match(/\d+/)?.[0] || '0', 10);
+                const bytes = sizeBytes(t);
+                return String(t.magnet || t.url || '').startsWith('magnet:') &&
+                    seeds > 0 && !junk.test(name) &&
+                    (bytes === 0 || bytes <= maxBytes) && !multiAudio(name) && (isAnime || !foreignDub.test(name));
             });
-
-            if (foundTiers.length > 0 && !foundTiers.some(r => r.tierId === '1080P')) {
-                foundTiers[0].star = true;
+            // Android keeps a fallback list if every source is large/multi-audio.
+            const pool = eligible.length ? eligible : torrentsList;
+            const ranked = rankStreamSources(pool);
+            const byQuality = new Map();
+            for (const t of ranked) {
+                const q = qualityOf(t);
+                if (!byQuality.has(q)) byQuality.set(q, t);
             }
+            const order = ['480p','720p','1080p','360p','420p','320p','2160p','Other'];
+            const labels = {'480p':'480P','720p':'720P','1080p':'1080P','360p':'360P','420p':'420P','320p':'320P','2160p':'4K UHD','Other':'Other'};
+            const ids = {'480p':'480P','720p':'720P','1080p':'1080P','360p':'360P','420p':'420P','320p':'320P','2160p':'4K','Other':'OTHER'};
+            const foundTiers = [...byQuality.entries()]
+                .sort((a,b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+                .map(([quality, best]) => {
+                    const raw = best.name || best.title || '';
+                    return {
+                        tierId: ids[quality], label: labels[quality], star: quality === '1080p',
+                        format: /\.mkv/i.test(raw) ? 'MKV' : 'MP4',
+                        audioOk: best.audioOk !== false, audioCodec: best.audioCodec, seeds: best.seeds,
+                        size: best.size && best.size !== 'Unknown' ? best.size : 'Size unknown',
+                        torrent: best
+                    };
+                });
+            if (foundTiers.length && !foundTiers.some(t => t.tierId === '1080P')) foundTiers[0].star = true;
             return foundTiers;
         };
 
@@ -1148,18 +1156,13 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                 ));
             }
 
-            // Direct first, then highest quality
-            const tierRank = (t) => {
-                const s = String(t.label || t.tierId || '').toUpperCase();
-                if (/2160|4K/.test(s)) return 2160;
-                const m = s.match(/(\d{3,4})P?/);
-                return m ? parseInt(m[1], 10) : 0;
-            };
-            displayTiers = [...displayTiers].sort((a, b) => (b.isCdn ? 1 : 0) - (a.isCdn ? 1 : 0) || tierRank(b) - tierRank(a));
+            // Android order: direct files first, then compact-first quality tiers.
+            const androidQualityOrder = ['480P','720P','1080P','360P','420P','320P','4K','OTHER'];
+            displayTiers = [...displayTiers].sort((a, b) =>
+                (b.isCdn ? 1 : 0) - (a.isCdn ? 1 : 0) ||
+                androidQualityOrder.indexOf(a.tierId) - androidQualityOrder.indexOf(b.tierId));
 
-            const activeTier = displayTiers.find(q => q.tierId === selectedQualityTier)
-                || displayTiers.find(q => q.isCdn && /1080/.test(q.label))
-                || displayTiers.find(q => /1080/.test(q.label)) || displayTiers[0] || null;
+            const activeTier = displayTiers.find(q => q.tierId === selectedQualityTier) || displayTiers[0] || null;
             const activeTorrent = activeTier && !activeTier.isCdn ? activeTier.torrent : null;
             const inApp = typeof window !== 'undefined' && Boolean(window.flutter_inappwebview);
 
@@ -1248,7 +1251,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                                                 }
                                                 const pool = list.filter(matchesAudioFilter);
                                                 const tiers = getQualityTiers(pool.length ? pool : list);
-                                                const best = (tiers.find(t => t.tierId === '1080P') || tiers.find(t => t.tierId === '720P') || tiers[0])?.torrent;
+                                                const best = tiers[0]?.torrent; // Android-ranked best compact/reliable source
                                                 if (!best) { missing++; continue; }
                                                 const r = await Promise.resolve(onDownload?.(best)).catch(() => null);
                                                 if (r?.status === 'success') queued++; else missing++;
@@ -1258,7 +1261,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                                                 message: `${queued} episode${queued === 1 ? '' : 's'} of season ${currentSeason} queued${missing ? `, ${missing} had no source` : ''}.`,
                                             } : prev);
                                         }}
-                                        title="Queue every episode of this season (best 1080p/720p source each)"
+                                        title="Queue every episode of this season (best Android-ranked source each)"
                                     >
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><polyline points="9 11 12 14 22 4"/></svg>
                                         Download season
