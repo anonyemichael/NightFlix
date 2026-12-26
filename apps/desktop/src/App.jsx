@@ -1259,7 +1259,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                                                 message: `${queued} episode${queued === 1 ? '' : 's'} of season ${currentSeason} queued${missing ? `, ${missing} had no source` : ''}.`,
                                             } : prev);
                                         }}
-                                        title="Queue every episode of this season (best 1080p/720p source each)"
+                                        title="Queue every episode of this season (best Android-ranked source each)"
                                     >
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><polyline points="9 11 12 14 22 4"/></svg>
                                         Download season
