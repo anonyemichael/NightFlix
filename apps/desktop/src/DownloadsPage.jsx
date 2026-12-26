@@ -462,8 +462,8 @@ export default function DownloadsPage({ apiUrl, onPlay, showToast }) {
     const groups = new Map();
     for (const d of list) {
       const clean = prettyName(d.name || '');
-      const episode = clean.match(/^(.*?)[ ._-]+S(\\d{1,2})[ ._-]*E\\d{1,3}\\b/i);
-      const seasonPack = clean.match(/^(.*?)[ ._-]+S(\\d{1,2})\\b/i);
+      const episode = clean.match(/^(.*?)[ ._-]+S(\d{1,2})[ ._-]*E\d{1,3}\\b/i);
+      const seasonPack = clean.match(/^(.*?)[ ._-]+S(\d{1,2})\\b/i);
       const title = episode?.[1]?.trim() || seasonPack?.[1]?.trim();
       const season = episode?.[2] || seasonPack?.[2];
       const inferred = title && season
