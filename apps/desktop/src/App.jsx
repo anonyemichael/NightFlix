@@ -939,7 +939,9 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             const foreignDub = /\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish|korean|chinese|japanese)\b.*\b(dub|dubbed|sub|subbed)\b|\b(dub|dubbed)\b.*\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish)\b/i;
             const sizeBytes = (t) => {
                 const n = Number(t.sizeBytes || t.size_bytes || 0);
-                return n > 0 ? n : getSizeBytes(t) * 1024 * 1024;
+                if (n > 0) return n;
+                const mb = getSizeBytes(t);
+                return mb < 999999 ? mb * 1024 * 1024 : 0;
             };
             const qualityOf = (t) => {
                 const raw = `${t.quality || ''} ${t.name || t.title || ''}`.toLowerCase();
