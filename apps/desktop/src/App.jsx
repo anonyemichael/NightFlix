@@ -1005,7 +1005,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
         // Port Android SourceSelector.scoreCandidate/rankAll so desktop Watch
         // chooses the same compact, reliable first source and keeps ranked backups.
         const rankStreamSources = (list) => {
-            const isEpisode = movie.type === 'series' && (selectedEpisode != null || selectedSeason != null);
+            const isEpisode = movie.type === 'series';
             const isAnime = movie.type === 'anime' || String(movie.id || '').startsWith('anilist:');
             const preferredAudio = isAnime ? 'Sub' : 'Original';
             const junk = /^(readme|sample|trailer|teaser|password|pass|info|install|setup|bonus|extras?|featurette)\b|\b(sample|readme|password[\s._-]?protected)\.(mkv|mp4|avi|mov|wmv)$/i;
@@ -1061,7 +1061,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                     const key = hash ? `bt:${hash}:${t.fileIdx ?? 'a'}` : String(t.magnet || '').split('&')[0];
                     return { t, score, seeds, key };
                 })
-                .filter(x => x.seeds > 0 && !seen.has(x.key) && seen.add(x.key));
+                .filter(x => (x.seeds > 0 || x.t.seeds === '?') && !seen.has(x.key) && seen.add(x.key));
             scored.sort((a, b) => b.score - a.score);
             return scored.map(x => x.t);
         };
