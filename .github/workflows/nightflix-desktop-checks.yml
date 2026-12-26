@@ -1,3 +1,4 @@
+# Rebuild Windows installer/portable EXE and refresh the combined prerelease after desktop fixes.
 name: NightFlix desktop checks
 
 permissions:
