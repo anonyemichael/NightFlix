@@ -848,6 +848,13 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                     url: (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) ? targetUrl : null,
                     streamCandidate: targetUrl.startsWith('magnet:') ? torrent : null,
                     streamCandidates: fallbackCandidates.length ? fallbackCandidates : [torrent],
+                    streamRequest: {
+                        imdbId: movie.imdb_id || movie.id,
+                        mediaType: movie.type || 'movie',
+                        title: movie.name,
+                        season: torrent.season ?? selectedSeason,
+                        episode: torrent.episode ?? selectedEpisode
+                    },
                     title: movie.name,
                     fileName: tName,
                     movie,
@@ -1026,6 +1033,13 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             // Instant Online Stream without downloading
             setStreamInfo({
                 url: directVideo ? directVideo.url : null,
+                streamRequest: {
+                    imdbId: movie.imdb_id || movie.id,
+                    mediaType: movie.type || 'movie',
+                    title: movie.name,
+                    season: s,
+                    episode: ep
+                },
                 title: movie.name,
                 fileName: directVideo?.name || movie.name,
                 season: s,
