@@ -1966,7 +1966,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
               icon: const Icon(Icons.swap_horiz_rounded), label: const Text('Change source'))),
             const SizedBox(height: 10),
             SizedBox(width: double.infinity, child: TextButton.icon(onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.arrow_back_rounded), label: const Text('Back to NightFlix')),
+              icon: const Icon(Icons.arrow_back_rounded), label: const Text('Back to NightFlix'))),
           ]))),
       ]) : _buildPlayerStage(showLoading),
     );
