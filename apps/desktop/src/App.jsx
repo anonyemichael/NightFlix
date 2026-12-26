@@ -2550,16 +2550,7 @@ function App() {
                   onClick={() => { setFilterGenre('All'); setSearchQuery(''); setActiveTab('home'); setVisibleRowCount(5); window.scrollTo({top: 0, behavior: 'smooth'}); }}
                 >
                   <div className="nav-brand-badge">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="url(#nf-logo-grad)" />
-                      <polygon points="10 8 16 12 10 16 10 8" fill="#ffffff" />
-                      <defs>
-                        <linearGradient id="nf-logo-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stopColor="#e50914" />
-                          <stop offset="100%" stopColor="#ff4b59" />
-                        </linearGradient>
-                      </defs>
-                    </svg>
+                    <img src="/nightflix-mark.svg" alt="NightFlix" width="28" height="28" />
                   </div>
                   <div className="nav-brand-title">
                     <span className="logo-main">NIGHTFLIX</span>
