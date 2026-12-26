@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, session } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -176,6 +176,24 @@ function createWindow() {
 
 let wtServer;
 let wtPort = 0;
+
+
+// Electron's file:// origin does not send an HTTP Referer. YouTube rejects
+// otherwise valid embeds with player error 153, so identify the official
+// NightFlix embedder just as the Android WebView does.
+app.whenReady().then(() => {
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['https://www.youtube.com/*', 'https://www.youtube-nocookie.com/*'] },
+    (details, callback) => {
+      const requestHeaders = { ...details.requestHeaders };
+      if (details.url.includes('/embed/')) {
+        requestHeaders.Referer = 'https://com.nightflix.app/';
+        requestHeaders.Origin = 'https://com.nightflix.app';
+      }
+      callback({ requestHeaders });
+    }
+  );
+});
 
 app.whenReady().then(async () => {
   // Wait for the relocated backend before the UI discovers its API port.
