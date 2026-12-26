@@ -14,7 +14,7 @@ export let API_URL = configured || LOCAL;
 
 const isNightflix = async (base) => {
   try {
-    const r = await fetch(`${base}/health`, { signal: AbortSignal.timeout?.(1500) });
+    const r = await fetch(`${base}/health`, { signal: AbortSignal.timeout?.(700) });
     if (!r.ok) return false;
     return (await r.json())?.service === 'nightflix';
   } catch {
