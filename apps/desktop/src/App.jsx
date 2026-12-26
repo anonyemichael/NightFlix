@@ -933,11 +933,10 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             if (!torrentsList?.length) return [];
             const isEpisode = movie.type === 'series';
             const isAnime = movie.type === 'anime' || String(movie.id || '').startsWith('anilist:');
-            const preferredAudio = audioFilter === 'Dub' ? 'Dub' : (isAnime ? 'Sub' : 'Original');
             const maxBytes = isEpisode ? 1.2 * 1024 ** 3 : 3.2 * 1024 ** 3;
-            const junk = /^(readme|sample|trailer|teaser|password|pass|info|install|setup|bonus|extras?|featurette)\\b|\\b(sample|readme|password[\\s._-]?protected)\\.(mkv|mp4|avi|mov|wmv)$/i;
-            const multiAudio = (name) => /\\b(multi[\\s._-]?audio|multi)\\b/i.test(name) && !/\\bmulti[\\s._-]?subs?\\b/i.test(name);
-            const foreignDub = /\\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish|korean|chinese|japanese)\\b.*\\b(dub|dubbed|sub|subbed)\\b|\\b(dub|dubbed)\\b.*\\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish)\\b/i;
+            const junk = /^(readme|sample|trailer|teaser|password|pass|info|install|setup|bonus|extras?|featurette)\b|\b(sample|readme|password[\s._-]?protected)\.(mkv|mp4|avi|mov|wmv)$/i;
+            const multiAudio = (name) => /\b(multi[\s._-]?audio|multi)\b/i.test(name) && !/\bmulti[\s._-]?subs?\b/i.test(name);
+            const foreignDub = /\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish|korean|chinese|japanese)\b.*\b(dub|dubbed|sub|subbed)\b|\b(dub|dubbed)\b.*\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish)\b/i;
             const sizeBytes = (t) => {
                 const n = Number(t.sizeBytes || t.size_bytes || 0);
                 return n > 0 ? n : getSizeBytes(t) * 1024 * 1024;
@@ -946,17 +945,17 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                 const raw = `${t.quality || ''} ${t.name || t.title || ''}`.toLowerCase();
                 if (/2160p?|4k|uhd/.test(raw)) return '2160p';
                 for (const q of ['1080','720','480','420','360','320']) {
-                    if (new RegExp('\\\\b' + q + 'p?\\\\b').test(raw)) return q + 'p';
+                    if (new RegExp('\\b' + q + 'p?\\b').test(raw)) return q + 'p';
                 }
                 return 'Other';
             };
             const eligible = torrentsList.filter(t => {
                 const name = String(t.name || t.title || '');
-                const seeds = Number.parseInt(String(t.seeds ?? t.seeders ?? 0).match(/\\d+/)?.[0] || '0', 10);
+                const seeds = Number.parseInt(String(t.seeds ?? t.seeders ?? 0).match(/\d+/)?.[0] || '0', 10);
                 const bytes = sizeBytes(t);
                 return String(t.magnet || t.url || '').startsWith('magnet:') &&
                     seeds > 0 && !junk.test(name) &&
-                    (bytes <= maxBytes || multiAudio(name) || (!isAnime && foreignDub.test(name)) || bytes === 0);
+                    (bytes === 0 || bytes <= maxBytes) && !multiAudio(name) && (isAnime || !foreignDub.test(name));
             });
             // Android keeps a fallback list if every source is large/multi-audio.
             const pool = eligible.length ? eligible : torrentsList;
@@ -975,7 +974,7 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                     const raw = best.name || best.title || '';
                     return {
                         tierId: ids[quality], label: labels[quality], star: quality === '1080p',
-                        format: /\\.mkv/i.test(raw) ? 'MKV' : 'MP4',
+                        format: /\.mkv/i.test(raw) ? 'MKV' : 'MP4',
                         audioOk: best.audioOk !== false, audioCodec: best.audioCodec, seeds: best.seeds,
                         size: best.size && best.size !== 'Unknown' ? best.size : 'Size unknown',
                         torrent: best
