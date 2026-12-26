@@ -42,7 +42,7 @@
       "target": [
         "portable"
       ],
-      "icon": "public/nightflix-mark.png"
+      "icon": "public/app_icon.ico"
     },
     "files": [
       "dist/**/*",
