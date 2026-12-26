@@ -706,8 +706,7 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
   };
   const onVideoError = () => {
     if (isLocalStream || fix) setError('This file could not be played in the app. Its format may not be supported by the browser.');
-    else if (servers.length) { setMode('embed'); setNotice('Direct stream failed, switched to an online server.'); }
-    else setError('This stream could not be loaded.');
+    else setError('This Android-ranked stream could not be played. Choose another video quality or retry.');
   };
 
   // ── Seek bar ──
