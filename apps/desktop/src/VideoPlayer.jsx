@@ -28,7 +28,7 @@ const sourceSizeBytes = (item) => {
 const isJunkSource = (name) => /^(readme|sample|trailer|teaser|password|pass|info|install|setup|bonus|extras?|featurette)\b|\b(sample|readme|password[\s._-]?protected)\.(mkv|mp4|avi|mov|wmv)$/i.test(String(name || '').trim());
 const isMultiAudioSource = (name) => /\b(multi[\s._-]?audio|multi)\b/i.test(String(name || '')) && !/\bmulti[\s._-]?subs?\b/i.test(String(name || ''));
 const isForeignDubSource = (name) => /\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish|korean|chinese|japanese)\b.*\b(dub|dubbed|sub|subbed)\b|\b(dub|dubbed)\b.*\b(french|arabic|hindi|tamil|telugu|russian|spanish|german|italian|portuguese|urdu|turkish|persian|tagalog|vietnamese|thai|polish)\b/i.test(String(name || ''));
-const scoreAndroidSource = (item, isEpisode) => {
+const scoreAndroidSource = (item, isEpisode, preferredAudio = 'Original') => {
   const name = String(item?.name || item?.title || '');
   const quality = sourceQuality(item);
   const kind = String(item?.sourceKind || (String(item?.magnet || item?.url || '').startsWith('magnet:') ? 'torrent' : 'direct'));
@@ -57,10 +57,10 @@ const scoreAndroidSource = (item, isEpisode) => {
     score += seeds <= 0 ? -1000 : Math.min(seeds, 150) * 1.4 + (seeds >= 10 ? 100 : 0) + (seeds >= 30 ? 60 : 0);
   }
   if (item?.audioOk !== false) score += 55;
-  if (audioBucket === 'Original' || audioBucket === 'Dual') score += 45;
+  if (preferredAudio && preferredAudio !== 'All' && (audioBucket === preferredAudio || audioBucket === 'Dual')) score += 45;
   if (isJunkSource(name)) score -= 2000;
   if (isMultiAudioSource(name)) score -= 260;
-  if (isForeignDubSource(name)) score -= 1500;
+  if (preferredAudio === 'Original' && isForeignDubSource(name)) score -= 1500;
   if (/\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|screener|scr|workprint|hdtc|dvdscr)\b/i.test(name)) score -= 800;
   if (/\b(remux|bluray[\s._-]?remux)\b/i.test(name)) score -= 350;
   if (kind === 'torrent') {
@@ -254,9 +254,10 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
       .then(data => {
         const torrents = Array.isArray(data.torrents) ? data.torrents : [];
         const isEpisodeRequest = kind === 'series' && streamRequest.episode != null;
+        const preferredAudio = kind === 'anime' ? 'Sub' : 'Original';
         const ranked = torrents
           .filter(item => String(item.magnet || item.url || '').startsWith('magnet:'))
-          .map(item => ({ item, score: scoreAndroidSource(item, isEpisodeRequest) }))
+          .map(item => ({ item, score: scoreAndroidSource(item, isEpisodeRequest, preferredAudio) }))
           .filter(entry => entry.score > -1000 && Number(entry.item.seeds || entry.item.seeders || 0) > 0)
           .sort((a, b) => b.score - a.score)
           .map(entry => entry.item);
