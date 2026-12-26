@@ -598,14 +598,42 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             return merged;
         }, [baseMovie, meta]);
         const trailerVideos = React.useMemo(() => {
-            const candidates = Array.isArray(movie.trailerVideos) ? movie.trailerVideos : [];
-            const normalized = candidates.filter(v => v && v.key).map(v => ({
-                key: String(v.key), name: v.name || v.type || 'Trailer',
-                type: v.type || 'Trailer', official: Boolean(v.official),
-            }));
-            if (normalized.length) return normalized;
-            return movie.trailer ? [{ key: String(movie.trailer), name: 'Trailer', type: 'Trailer', official: false }] : [];
-        }, [movie.trailerVideos, movie.trailer]);
+            const candidates = [
+                ...(Array.isArray(movie.trailerVideos) ? movie.trailerVideos : []),
+                ...(Array.isArray(movie.trailers) ? movie.trailers : []),
+                ...(movie.trailer ? [movie.trailer] : []),
+            ];
+            const parseTrailer = (value) => {
+                const item = value && typeof value === 'object' ? value : { key: value };
+                const site = String(item.site || 'youtube').toLowerCase();
+                if (site && site !== 'youtube') return null;
+                const raw = String(item.key || item.id || item.source || item.url || '').trim();
+                if (!raw) return null;
+                let key = raw;
+                try {
+                    const url = new URL(raw);
+                    if (url.hostname.includes('youtu.be')) key = url.pathname.split('/').filter(Boolean)[0] || '';
+                    else if (url.hostname.includes('youtube.com')) key = url.searchParams.get('v') || url.pathname.split('/embed/')[1]?.split(/[?&/]/)[0] || '';
+                    else return null;
+                } catch { /* raw YouTube video id */ }
+                if (!/^[A-Za-z0-9_-]{6,}$/.test(key)) return null;
+                return {
+                    key, name: item.name || item.type || 'Trailer',
+                    type: item.type || 'Trailer', official: Boolean(item.official),
+                };
+            };
+            const seen = new Set();
+            const normalized = candidates.map(parseTrailer).filter(v => {
+                if (!v || seen.has(v.key)) return false;
+                seen.add(v.key);
+                return true;
+            });
+            // Match Android: official trailers first, then other trailers, then teasers.
+            normalized.sort((a, b) =>
+                ((a.type === 'Trailer' ? 0 : 2) + (a.official ? 0 : 1)) -
+                ((b.type === 'Trailer' ? 0 : 2) + (b.official ? 0 : 1)));
+            return normalized.slice(0, 10);
+        }, [movie.trailerVideos, movie.trailers, movie.trailer]);
         const activeTrailer = trailerVideos[selectedTrailerIndex] || trailerVideos[0] || null;
         useLibrary(React); // re-render when My List changes
         const saved = inList(baseMovie?.imdb_id || baseMovie?.id);
@@ -2206,10 +2234,12 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
                                     <div className="trailer-video-wrap">
                                         <iframe
                                             key={activeTrailer.key}
-                                            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeTrailer.key)}?autoplay=1&rel=0`}
+                                            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeTrailer.key)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&origin=${encodeURIComponent('https://com.nightflix.app')}&widget_referrer=${encodeURIComponent('https://com.nightflix.app/')}`}
                                             title={`${movie.name} — ${activeTrailer.name}`}
-                                            allow="autoplay; encrypted-media; picture-in-picture"
+                                            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                                            referrerPolicy="strict-origin-when-cross-origin"
                                             allowFullScreen
+                                            onLoad={() => setTrailerEmbedFailed(false)}
                                             onError={() => setTrailerEmbedFailed(true)}
                                         />
                                     </div>
