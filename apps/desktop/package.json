@@ -46,6 +46,7 @@
     },
     "files": [
       "dist/**/*",
+      "public/nightflix-mark.ico",
       "electron/**/*",
       "scripts/**/*"
     ],
