@@ -995,8 +995,6 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             return scored.map(x => x.t);
         };
 
-        const pickStreamSource = (list) => rankStreamSources(list)[0] || null;
-
         const handleWatchOnline = (targetEp = null) => {
             let torrents = [];
             const s = selectedSeason || '1';
