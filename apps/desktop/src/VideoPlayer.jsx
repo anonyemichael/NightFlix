@@ -132,7 +132,9 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
   const [rate, setRate] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsOn, setControlsOn] = useState(true);
-  const [menu, setMenu] = useState(null); // 'speed' | 'source' | 'subs' | null
+  const [menu, setMenu] = useState(null); // 'quality' | 'speed' | 'source' | 'subs' | null
+  const [qualities, setQualities] = useState([]);
+  const [selectedQuality, setSelectedQuality] = useState(-1);
   // Subtitles from OpenSubtitles (Stremio's free addon): list, chosen language, track
   const [subs, setSubs] = useState([]);
   const [subLang, setSubLang] = useState(() => store.get('nf:sublang') || null);
@@ -263,6 +265,13 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
         if (window.Hls?.isSupported()) {
           hlsRef.current?.destroy();
           const hls = new window.Hls({ enableWorker: true });
+          hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+            const levels = (hls.levels || []).map((level, index) => ({
+              index, height: level.height || 0, bitrate: level.bitrate || 0,
+            })).sort((a, b) => b.height - a.height || b.bitrate - a.bitrate);
+            setQualities(levels);
+            setSelectedQuality(-1);
+          });
           hls.loadSource(url);
           hls.attachMedia(v);
           hlsRef.current = hls;
@@ -285,6 +294,8 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
     return () => {
       hlsRef.current?.destroy();
       hlsRef.current = null;
+      setQualities([]);
+      setSelectedQuality(-1);
     };
   }, [mode, url, playUrl, probing, isHls, fix]);
 
@@ -758,6 +769,31 @@ export const VideoPlayer = ({ url, title, fileName, poster, onClose, movie, seas
                           <button key={s.lang} role="menuitemradio" aria-checked={subLang === s.lang}
                                   className={subLang === s.lang ? 'is-on' : ''} onClick={() => chooseSubs(s.lang)}>
                             {langName(s.lang)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {mode === 'native' && qualities.length > 1 && (
+                  <div className="nfp__menu-wrap">
+                    <button className="nfp__chip" onClick={() => setMenu(m => (m === 'quality' ? null : 'quality'))}
+                            aria-label="Video quality" aria-expanded={menu === 'quality'} title="Video quality">
+                      {selectedQuality < 0 ? 'Auto' : `${qualities.find(q => q.index === selectedQuality)?.height || 'HD'}p`}
+                    </button>
+                    {menu === 'quality' && (
+                      <div className="nfp__menu nfp__menu--up" role="menu">
+                        <span className="nfp__menu-title">Video quality</span>
+                        <button role="menuitemradio" aria-checked={selectedQuality < 0}
+                                className={selectedQuality < 0 ? 'is-on' : ''}
+                                onClick={() => { if (hlsRef.current) hlsRef.current.currentLevel = -1; setSelectedQuality(-1); setMenu(null); }}>
+                          Auto
+                        </button>
+                        {qualities.map(q => (
+                          <button key={q.index} role="menuitemradio" aria-checked={selectedQuality === q.index}
+                                  className={selectedQuality === q.index ? 'is-on' : ''}
+                                  onClick={() => { if (hlsRef.current) hlsRef.current.currentLevel = q.index; setSelectedQuality(q.index); setMenu(null); }}>
+                            {q.height ? `${q.height}p` : `Level ${q.index + 1}`}
                           </button>
                         ))}
                       </div>
