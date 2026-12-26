@@ -845,8 +845,8 @@ const DetailsPage = ({ movie: baseMovie, onClose, onDownload, onOpenDownloads })
             // parallel read-ahead happen behind the player, never in a blocking modal.
             if (action === 'watch') {
                 setStreamInfo({
-                    url: /^https?:\\/\\//i.test(targetUrl) ? targetUrl : null,
-                    streamCandidate: /^magnet:/i.test(targetUrl) ? torrent : null,
+                    url: (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) ? targetUrl : null,
+                    streamCandidate: targetUrl.startsWith('magnet:') ? torrent : null,
                     streamCandidates: fallbackCandidates.length ? fallbackCandidates : [torrent],
                     title: movie.name,
                     fileName: tName,
