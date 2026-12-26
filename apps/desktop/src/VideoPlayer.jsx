@@ -90,7 +90,7 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
       seen.add(target);
       return true;
     });
-  }, [streamCandidate, streamCandidates]);
+  }, [streamCandidate, streamCandidates, discoveredCandidates]);
   const imdbId = movie?.imdb_id || (movie?.id && String(movie.id).startsWith('tt') ? movie.id : null);
   const isSeries = movie?.type === 'series' || Boolean(season && episode);
   const sNum = parseInt(season, 10) || 1;
