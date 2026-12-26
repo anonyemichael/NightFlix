@@ -189,10 +189,10 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
           .map(item => {
             const name = `${item.name || ''} ${item.title || ''}`;
             const seeds = Number(item.seeds) || 0;
-            const sizeMatch = String(item.size || '').match(/([0-9.]+)\\s*(GB|MB)/i);
+            const sizeMatch = String(item.size || '').match(/([0-9.]+)\s*(GB|MB)/i);
             const sizeGb = sizeMatch ? Number(sizeMatch[1]) / (sizeMatch[2].toUpperCase() === 'MB' ? 1024 : 1) : null;
             let score = Math.log10(seeds + 1) * 10;
-            if (/2160p|4k|dolby.?vision|\\bhdr\\b/i.test(name)) score -= 30;
+            if (/2160p|4k|dolby.?vision|\bhdr\b/i.test(name)) score -= 30;
             if (/1080p/i.test(name)) score += 6;
             else if (/720p/i.test(name)) score += 4;
             if (/aac/i.test(name)) score += 5;
