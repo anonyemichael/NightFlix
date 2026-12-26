@@ -547,10 +547,41 @@ class Aria2RPC:
             options['dir'] = dir_path
         if extra_options:
             options.update(extra_options)
-        if not self.available():
+        # A download must not call XML-RPC until aria2 has actually bound
+        # its RPC socket. Previously start_aria2_process() waited only ~2s,
+        # then addUri() ran immediately; on slower Windows starts this raised
+        # WinError 10061 (connection refused).
+        if not aria2_port_open():
             start_aria2_process()
+            deadline = time.monotonic() + 12.0
+            while time.monotonic() < deadline and not aria2_port_open(timeout=0.5):
+                time.sleep(0.2)
+        if not aria2_port_open(timeout=0.5):
+            self._local.proxy = None
+            raise RuntimeError(
+                "NightFlix download engine did not start. Please retry in a few seconds."
+            )
+
         self.invalidate()
-        return self.server.aria2.addUri([uri], options)
+        # ServerProxy keeps a connection per thread. Drop it before the first
+        # call after a restart so it cannot reuse a stale socket.
+        self._local.proxy = None
+        try:
+            return self.server.aria2.addUri([uri], options)
+        except (OSError, socket.error, xmlrpc.client.ProtocolError):
+            # The RPC process can exit between the socket probe and the call.
+            # Restart once, wait for readiness, then retry with a fresh proxy.
+            self._local.proxy = None
+            start_aria2_process()
+            deadline = time.monotonic() + 8.0
+            while time.monotonic() < deadline and not aria2_port_open(timeout=0.5):
+                time.sleep(0.2)
+            if not aria2_port_open(timeout=0.5):
+                raise RuntimeError(
+                    "NightFlix download engine stopped responding. Please retry."
+                )
+            self._local.proxy = None
+            return self.server.aria2.addUri([uri], options)
 
     def tell_active(self):
         return list(self.snapshot()[0])
