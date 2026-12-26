@@ -4,11 +4,12 @@ import './index.css'
 import App from './App.jsx'
 import { discoverBackend } from './api.js'
 
-// Render the shell immediately; backend discovery runs in parallel so a
-// slow health probe never blocks the home screen or navigation from mounting.
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
-discoverBackend().catch(() => {})
+// The Electron main process starts the local API before opening this
+// window. Resolve its port quickly before mounting pages that fetch data.
+discoverBackend().finally(() => {
+  createRoot(document.getElementById('root')).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+})
