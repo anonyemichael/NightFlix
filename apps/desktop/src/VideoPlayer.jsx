@@ -241,26 +241,21 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
     const s = Number(streamRequest.season || season || 1);
     const ep = Number(streamRequest.episode || episode || 1);
     const queryTitle = String(streamRequest.title || title || '');
-    const path = id.startsWith('tt')
-      ? (kind === 'series' && streamRequest.episode != null
-          ? `/episodeSources?imdb_id=${encodeURIComponent(id)}&season=${s}&episode=${ep}`
-          : `/searchMovie?imdb_id=${encodeURIComponent(id)}&type=${encodeURIComponent(kind === 'series' ? 'series' : 'movie')}`)
-      : `/searchAnime?query=${encodeURIComponent(kind === 'anime' && streamRequest.episode != null ? `${queryTitle} S${String(s).padStart(2, '0')}E${String(ep).padStart(2, '0')}` : queryTitle)}`;
+    const query = new URLSearchParams({
+      title: queryTitle,
+      type: kind,
+      preferredAudio: kind === 'anime' ? 'Sub' : 'Original',
+      ...(id.startsWith('tt') ? { imdb_id: id } : {}),
+      ...(kind === 'anime' ? { animeQuery: streamRequest.animeQuery || queryTitle } : {}),
+      ...(streamRequest.episode != null ? { season: String(s), episode: String(ep) } : {}),
+    });
     const controller = new AbortController();
     setError(null);
     setWaiting(true);
-    fetch(`${BACKEND}${path}`, { signal: controller.signal })
+    fetch(`${BACKEND}/resolve_sources?${query.toString()}`, { signal: controller.signal })
       .then(response => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
       .then(data => {
-        const torrents = Array.isArray(data.torrents) ? data.torrents : [];
-        const isEpisodeRequest = kind === 'series' && streamRequest.episode != null;
-        const preferredAudio = kind === 'anime' ? 'Sub' : 'Original';
-        const ranked = torrents
-          .filter(item => String(item.magnet || item.url || '').startsWith('magnet:'))
-          .map(item => ({ item, score: scoreAndroidSource(item, isEpisodeRequest, preferredAudio) }))
-          .filter(entry => entry.score > -1000 && Number(entry.item.seeds || entry.item.seeders || 0) > 0)
-          .sort((a, b) => b.score - a.score)
-          .map(entry => entry.item);
+        const ranked = Array.isArray(data.candidates) ? data.candidates : [];
         if (ranked.length) setDiscoveredCandidates(ranked);
         else {
           setError('No playable sources were found for this title right now.');
