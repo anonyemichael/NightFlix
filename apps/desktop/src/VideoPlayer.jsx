@@ -105,7 +105,7 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
   // Our own backend stream (torrent engine or downloaded file) plays natively whatever the extension
   const isLocalStream = Boolean(url && (url.includes('/api/stream_file/') || /127\.0\.0\.1:8002\/stream\//.test(url)));
   const isHls = Boolean(url && url.includes('.m3u8'));
-  const canNative = Boolean(url && (isLocalStream || isHls || /\.(mp4|webm|m4v)(\?|$)/i.test(url)));
+  const canNative = Boolean(candidateQueue.length || (url && (isLocalStream || isHls || /\.(mp4|webm|m4v)(\?|$)/i.test(url))));
   const [mode, setMode] = useState(canNative ? 'native' : 'embed');
 
   // Inside the Android app: hand the video to the native player (libmpv), which
@@ -114,7 +114,7 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
   const inAppHandoff = typeof window !== 'undefined' && Boolean(window.flutter_inappwebview) && canNative && Boolean(url);
   useEffect(() => {
     const bridge = typeof window !== 'undefined' && window.flutter_inappwebview;
-    if (!bridge || !canNative || handedOff.current) return;
+    if (!bridge || !canNative || !url || handedOff.current) return;
     handedOff.current = true;
     // The native player doesn't report progress back; list it in Continue Watching now
     recordProgress(movie, season, episode, 0, 0);
