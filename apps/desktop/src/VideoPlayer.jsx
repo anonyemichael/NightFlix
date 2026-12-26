@@ -74,13 +74,15 @@ const srtToVtt = (srt, shift = 0) => {
   return `WEBVTT\n\n${body}`;
 };
 
-export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates = [], title, fileName, poster, onClose, movie, season, episode, episodeTitle, onNext, nextLabel }) => {
+export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates = [], streamRequest, title, fileName, poster, onClose, movie, season, episode, episodeTitle, onNext, nextLabel }) => {
   const [url, setUrl] = useState(initialUrl || '');
+  const [discoveredCandidates, setDiscoveredCandidates] = useState([]);
   useEffect(() => { setUrl(initialUrl || ''); }, [initialUrl]);
   const candidateQueue = useMemo(() => {
-    const list = Array.isArray(streamCandidates) && streamCandidates.length
+    const supplied = Array.isArray(streamCandidates) && streamCandidates.length
       ? streamCandidates
       : (streamCandidate ? [streamCandidate] : []);
+    const list = [...supplied, ...discoveredCandidates];
     const seen = new Set();
     return list.filter(c => {
       const target = c?.url || c?.magnet || '';
@@ -105,7 +107,8 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
   // Our own backend stream (torrent engine or downloaded file) plays natively whatever the extension
   const isLocalStream = Boolean(url && (url.includes('/api/stream_file/') || /127\.0\.0\.1:8002\/stream\//.test(url)));
   const isHls = Boolean(url && url.includes('.m3u8'));
-  const canNative = Boolean(candidateQueue.length || (url && (isLocalStream || isHls || /\.(mp4|webm|m4v)(\?|$)/i.test(url))));
+  const hasStreamRequest = Boolean(streamRequest?.imdbId || streamRequest?.title);
+  const canNative = Boolean(candidateQueue.length || hasStreamRequest || (url && (isLocalStream || isHls || /\.(mp4|webm|m4v)(\?|$)/i.test(url))));
   const [mode, setMode] = useState(canNative ? 'native' : 'embed');
 
   // Inside the Android app: hand the video to the native player (libmpv), which
@@ -159,6 +162,61 @@ export const VideoPlayer = ({ url: initialUrl, streamCandidate, streamCandidates
   const [flash, setFlash] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
+
+  // If the details page has not supplied a cached source list yet, resolve it
+  // from the same desktop backend while this player is already visible.
+  useEffect(() => {
+    if (initialUrl || candidateQueue.length || !streamRequest) return undefined;
+    const id = String(streamRequest.imdbId || imdbId || '');
+    const kind = String(streamRequest.mediaType || movie?.type || 'movie');
+    const s = Number(streamRequest.season || season || 1);
+    const ep = Number(streamRequest.episode || episode || 1);
+    const queryTitle = String(streamRequest.title || title || '');
+    const path = id.startsWith('tt')
+      ? (kind === 'series' && streamRequest.episode != null
+          ? `/episodeSources?imdb_id=${encodeURIComponent(id)}&season=${s}&episode=${ep}`
+          : `/searchMovie?imdb_id=${encodeURIComponent(id)}&type=${encodeURIComponent(kind === 'series' ? 'series' : 'movie')}`)
+      : `/searchAnime?query=${encodeURIComponent(kind === 'anime' && streamRequest.episode != null ? `${queryTitle} S${String(s).padStart(2, '0')}E${String(ep).padStart(2, '0')}` : queryTitle)}`;
+    const controller = new AbortController();
+    setError(null);
+    setWaiting(true);
+    fetch(`${BACKEND}${path}`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
+      .then(data => {
+        const torrents = Array.isArray(data.torrents) ? data.torrents : [];
+        const ranked = torrents
+          .filter(item => String(item.magnet || item.url || '').startsWith('magnet:'))
+          .map(item => {
+            const name = `${item.name || ''} ${item.title || ''}`;
+            const seeds = Number(item.seeds) || 0;
+            const sizeMatch = String(item.size || '').match(/([0-9.]+)\\s*(GB|MB)/i);
+            const sizeGb = sizeMatch ? Number(sizeMatch[1]) / (sizeMatch[2].toUpperCase() === 'MB' ? 1024 : 1) : null;
+            let score = Math.log10(seeds + 1) * 10;
+            if (/2160p|4k|dolby.?vision|\\bhdr\\b/i.test(name)) score -= 30;
+            if (/1080p/i.test(name)) score += 6;
+            else if (/720p/i.test(name)) score += 4;
+            if (/aac/i.test(name)) score += 5;
+            if (/ddp|e-?ac-?3|dts|truehd|atmos/i.test(name)) score -= 25;
+            if (sizeGb != null) score -= Math.max(0, sizeGb - (kind === 'series' ? 0.8 : 2.5)) * 10;
+            return { item, score };
+          })
+          .filter(entry => entry.score > -100)
+          .sort((a, b) => b.score - a.score)
+          .map(entry => entry.item);
+        if (ranked.length) setDiscoveredCandidates(ranked);
+        else {
+          setError('No playable sources were found for this title right now.');
+          setWaiting(false);
+        }
+      })
+      .catch(error => {
+        if (error.name !== 'AbortError') {
+          setError('Could not find sources. Check your connection and retry.');
+          setWaiting(false);
+        }
+      });
+    return () => controller.abort();
+  }, [initialUrl, candidateQueue.length, streamRequest, imdbId, movie?.type, season, episode, title]);
 
   // Android-style instant Watch: this player is already open while the desktop
   // WebTorrent engine resolves metadata and fetches the first playback range.
